@@ -729,6 +729,16 @@ def test_config_inheritance():
     assert dask.config.get("array.svg.size", config=config) == 150
 
 
+def test_config_inheritance_does_not_leak_serialized_config():
+    config = collect_env(
+        {
+            "DASK_INTERNAL_INHERIT_CONFIG": serialize({"array": {"svg": {"size": 150}}}),
+            "DASK_FOO": "1",
+        }
+    )
+    assert config == {"array": {"svg": {"size": 150}}, "foo": 1}
+
+
 def test__get_paths(monkeypatch):
     # These settings are used by Dask's config system. We temporarily
     # remove them to avoid interference from the machine where tests

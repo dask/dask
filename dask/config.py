@@ -270,6 +270,8 @@ def collect_env(env: Mapping[str, str] | None = None) -> dict:
         d = {}
 
     for name, value in env.items():
+        if name == "DASK_INTERNAL_INHERIT_CONFIG":
+            continue
         if name.startswith("DASK_"):
             varname = name[5:].lower().replace("__", ".")
             d[varname] = interpret_value(value)
