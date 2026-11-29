@@ -3442,9 +3442,9 @@ class DataFrame(FrameBase):
             ``'p2p'`` for distributed operation.  Will be inferred by your
             current scheduler.
         compute: bool, default False
-            Whether or not to trigger an immediate computation. Defaults to False.
-            Note, that even if you set ``compute=False``, an immediate computation
-            will still be triggered if ``divisions`` is ``None``.
+            Ignored. Call ``.compute()`` on the result to materialize it.
+            When sorting without explicit divisions, Dask may compute index
+            statistics to infer the new divisions.
         partition_size: int, optional
             Desired size of each partitions in bytes.
             Only used when ``npartitions='auto'``
