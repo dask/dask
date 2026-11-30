@@ -345,6 +345,7 @@ def test_split_every_invalid():
     with pytest.raises(TypeError):
         checkpoint(t, split_every={0: 2})  # This is legal for dask.array but not here
 
+
 @pytest.mark.skipif("not da")
 @pytest.mark.parametrize("layer", ["getitem", "slice"])
 def test_bind_sliced_array(layer):
