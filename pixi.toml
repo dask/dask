@@ -56,7 +56,7 @@ packaging = "=20.0"
 numpy = "=1.24.0"
 
 [feature.mindeps-dataframe.dependencies]
-numpy = "=1.24.0"
+numpy = "=1.24.1"  # Fixes pandas->numpy warnings
 pandas = "=2.0"
 pyarrow = "=16.0"
 
@@ -67,7 +67,7 @@ platforms = ["linux-64", "osx-arm64", "win-64"]
 packaging = "=21.3"  # xarray requires >=21.3
 
 # Core optional dependencies
-numpy = "=1.24.0"
+numpy = "=1.24.1"  # Fixes pandas->numpy warnings
 pandas = "=2.0"
 pyarrow = "=16.0"
 
@@ -76,6 +76,9 @@ boto3 = "=1.17.0"
 botocore = "=1.20.106"
 moto = "=2.2.0"
 s3fs = "=2021.9.0"
+flask = "=1.1.2"
+itsdangerous = "=1.1.0"
+werkzeug = "=2.0.3"
 
 # Optional dependencies pulled in by pip install dask[diagnostics]
 bokeh = "=3.1.0"
@@ -120,7 +123,7 @@ sparse = "=0.13.0"
 sqlalchemy = "=1.4.26"
 tblib = "=1.6.0"
 tiledb-py = "=0.27.0"
-xarray = "=2023.5.0"
+xarray = "=2023.8.0"
 zarr = "=2.12.0"
 
 [feature.optional.dependencies]

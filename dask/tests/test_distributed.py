@@ -294,7 +294,7 @@ def test_to_hdf_scheduler_distributed(xfail, npartitions, c):
     from dask._pandas_compat import PANDAS_GE_230
 
     if not PANDAS_GE_230:
-        xfail(reason="Poor support for StringDtype")
+        xfail(reason="Poor support for StringDtype", strict=False)
 
     from dask.dataframe.io.tests.test_hdf import test_to_hdf_schedulers
 
