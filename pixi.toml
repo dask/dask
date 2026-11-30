@@ -42,11 +42,15 @@ python = "=3.10"
 click = "=8.1"
 cloudpickle = "=3.0.0"
 fsspec = "=2021.9.0"
-packaging = "=20.0"
 partd = "=1.4.0"
 pyyaml = "=5.4.1"
 toolz = "=0.12.0"
 importlib-metadata = "=4.13.0"
+
+[feature.mindeps-packaging.dependencies]
+# Pinned in mindeps-{non-optional,array,dataframe,distributed}.
+# mindeps-optional uses a higher version required by xarray.
+packaging = "=20.0"
 
 [feature.mindeps-array.dependencies]
 numpy = "=1.24.0"
@@ -60,16 +64,7 @@ pyarrow = "=16.0"
 platforms = ["linux-64", "osx-arm64", "win-64"]
 
 [feature.mindeps-optional.dependencies]
-# Same as mindeps-non-optional, except packaging
-python = "=3.10"
-click = "=8.1"
-cloudpickle = "=3.0.0"
-fsspec = "=2021.9.0"
 packaging = "=21.3"  # xarray requires >=21.3
-partd = "=1.4.0"
-pyyaml = "=5.4.1"
-toolz = "=0.12.0"
-importlib-metadata = "=4.13.0"
 
 # Core optional dependencies
 numpy = "=1.24.0"
@@ -340,11 +335,11 @@ description = "Upload to anaconda.org. Requires ANACONDA_API_TOKEN env variable 
 
 [environments]
 default = ["py315", "optional", "optional-gil", "test", "distributed"]  # Same as py315
-mindeps-non-optional = ["mindeps-non-optional", "test"]
-mindeps-array = ["mindeps-non-optional", "mindeps-array", "test"]
-mindeps-dataframe = ["mindeps-non-optional", "mindeps-dataframe", "test"]
-mindeps-distributed = ["mindeps-non-optional", "test", "distributed"]
-mindeps-optional = ["mindeps-optional", "test", "distributed"]
+mindeps-non-optional = ["mindeps-non-optional", "mindeps-packaging", "test"]
+mindeps-array = ["mindeps-non-optional", "mindeps-packaging", "mindeps-array", "test"]
+mindeps-dataframe = ["mindeps-non-optional", "mindeps-packaging", "mindeps-dataframe", "test"]
+mindeps-distributed = ["mindeps-non-optional", "mindeps-packaging", "test", "distributed"]
+mindeps-optional = ["mindeps-non-optional", "mindeps-optional", "test", "distributed"]
 py310 = ["py310", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
 py311 = ["py311", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
 py312 = ["py312", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
