@@ -49,10 +49,10 @@ toolz = "=0.12.0"
 importlib-metadata = "=4.13.0"
 
 [feature.mindeps-array.dependencies]
-numpy = "=1.24.4"
+numpy = "=1.24.0"
 
 [feature.mindeps-dataframe.dependencies]
-numpy = "=1.24.4"
+numpy = "=1.24.0"
 pandas = "=2.0"
 pyarrow = "=16.0"
 
@@ -72,7 +72,7 @@ toolz = "=0.12.0"
 importlib-metadata = "=4.13.0"
 
 # Core optional dependencies
-numpy = "=1.24.4"
+numpy = "=1.24.0"
 pandas = "=2.0"
 pyarrow = "=16.0"
 

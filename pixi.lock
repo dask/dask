@@ -2580,7 +2580,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/libxcrypt-4.4.38-h280c20c_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda
       - conda: https://prefix.dev/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.4-py310ha4c1d20_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.0-py310h08bbf29_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/python-3.10.22-h267e890_0_cpython.conda
       - conda: https://prefix.dev/conda-forge/linux-64/pyyaml-5.4.1-py310h5764c6d_4.tar.bz2
@@ -2643,7 +2643,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-aarch64/libxcrypt-4.4.38-h80f16a2_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/libzlib-1.3.2-hdc9db2a_3.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/ncurses-6.6-h2b6f883_1.conda
-      - conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.4-py310h7f380f4_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.0-py310h812c0df_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/openssl-3.6.5-he6ad1d5_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/python-3.10.22-h4f76b5d_0_cpython.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/pyyaml-5.4.1-py310h761cc84_4.tar.bz2
@@ -2729,7 +2729,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/libzlib-1.3.2-h8088a28_3.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/llvm-openmp-23.1.6-hdb3d66b_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.4-py310haa1e00c_0.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.0-py310h5d7c261_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/openssl-3.6.5-h55eecbc_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/python-3.10.22-hac0b6dc_0_cpython.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/pyyaml-5.4.1-py310h8e9501a_4.tar.bz2
@@ -2785,7 +2785,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/libzlib-1.3.2-hfd05255_3.conda
       - conda: https://prefix.dev/conda-forge/win-64/llvm-openmp-23.1.6-ha52be66_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/mkl-2026.2.1-h5461014_12.conda
-      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.4-py310hd02465a_0.conda
+      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.0-py310h4a8f9c9_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/python-3.10.22-hc20f281_0_cpython.conda
       - conda: https://prefix.dev/conda-forge/win-64/pyyaml-5.4.1-py310h8d17308_4.tar.bz2
@@ -2870,7 +2870,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/libzlib-1.3.2-h25fd6f3_3.conda
       - conda: https://prefix.dev/conda-forge/linux-64/lz4-c-1.9.4-hcb278e6_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.4-py310ha4c1d20_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.0-py310h08bbf29_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/orc-2.0.0-h17fec99_1.conda
       - conda: https://prefix.dev/conda-forge/linux-64/pandas-2.0.3-py310h7cbd5c2_1.conda
@@ -2985,7 +2985,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-aarch64/libzlib-1.3.2-hdc9db2a_3.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/lz4-c-1.9.4-hd600fc2_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/ncurses-6.6-h2b6f883_1.conda
-      - conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.4-py310h7f380f4_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.0-py310h812c0df_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/openssl-3.6.5-he6ad1d5_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/orc-2.0.0-hd7aaf90_1.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/pandas-2.0.3-py310h913788e_1.conda
@@ -3125,7 +3125,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/llvm-openmp-23.1.6-hdb3d66b_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/lz4-c-1.9.4-hb7217d7_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.4-py310haa1e00c_0.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.0-py310h5d7c261_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/openssl-3.6.5-h55eecbc_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/orc-2.0.0-h4aad248_1.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/pandas-2.0.3-py310h1cdf563_1.conda
@@ -3228,7 +3228,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/llvm-openmp-23.1.6-ha52be66_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/lz4-c-1.9.4-hcfcfb64_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/mkl-2026.2.1-h5461014_12.conda
-      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.4-py310hd02465a_0.conda
+      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.0-py310h4a8f9c9_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/orc-2.0.0-h7e885a9_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/pandas-2.0.3-py310h1c4a608_1.conda
@@ -3888,7 +3888,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/numba-0.59.1-py310h7dc5dd1_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/numcodecs-0.13.1-py310h5eaa309_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/numexpr-2.14.1-py310h34a7263_102.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.4-py310ha4c1d20_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.0-py310h08bbf29_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/openjpeg-2.5.4-heb1ab33_2.conda
       - conda: https://prefix.dev/conda-forge/linux-64/openldap-2.6.10-he970967_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda
@@ -4426,7 +4426,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/numba-0.59.1-py310hdf1f89a_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/numcodecs-0.13.1-py310h3420790_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/numexpr-2.14.1-py310h889b3d0_2.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.4-py310haa1e00c_0.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.0-py310h5d7c261_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/openjpeg-2.5.4-h4d1e80c_2.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/openssl-3.6.5-h55eecbc_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/orc-2.0.0-h4aad248_1.conda
@@ -4775,7 +4775,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/numba-0.59.1-py310h9ccaf4f_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/numcodecs-0.13.1-py310hb4db72f_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/numexpr-2.14.1-mkl_py310h4c4f63a_1.conda
-      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.4-py310hd02465a_0.conda
+      - conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.0-py310h4a8f9c9_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/openjpeg-2.5.4-h90fa87c_2.conda
       - conda: https://prefix.dev/conda-forge/win-64/openssl-3.6.5-hf411b9b_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/orc-2.0.0-h7e885a9_1.conda
@@ -26650,9 +26650,9 @@ packages:
   run_exports: {}
   size: 222598
   timestamp: 1789120202574
-- conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.4-py310ha4c1d20_0.conda
-  sha256: 99d21a8b6c5777320257a74b61f5be3be9f6cb58625265ccb50bd0bddebe3917
-  md5: 6fedacfc835e461b4c37fd8e73712753
+- conda: https://prefix.dev/conda-forge/linux-64/numpy-1.24.0-py310h08bbf29_0.conda
+  sha256: 4a24d0b7d4597568ac9142c1e6034fcd3f3c8bc248465bf2e77c3c3ab85ca9a3
+  md5: d14a8960a052bd82cca0542a9ed15784
   depends:
   - libblas >=3.9.0,<4.0a0
   - libcblas >=3.9.0,<4.0a0
@@ -26667,9 +26667,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - numpy >=1.24.4,<2.0a0
-  size: 6751237
-  timestamp: 1687808746109
+    - numpy >=1.24.0,<2.0a0
+  size: 6623020
+  timestamp: 1671485295346
 - conda: https://prefix.dev/conda-forge/linux-64/numpy-1.26.4-py310hb13e2d6_0.conda
   sha256: 028fe2ea8e915a0a032b75165f11747770326f3d767e642880540c60a3256425
   md5: 6593de64c935768b6bad3e19b3e978be
@@ -41098,9 +41098,9 @@ packages:
   run_exports: {}
   size: 219934
   timestamp: 1789120157136
-- conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.4-py310h7f380f4_0.conda
-  sha256: 4c3d88c8df26667d2e2cc335ff66ea3858624709493179318930a80c47b372a3
-  md5: 508ea19b1ddfc503169d56cb9c1444f7
+- conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.24.0-py310h812c0df_0.conda
+  sha256: 63feb53f24ff7a213c86c7adb8144d57f17e51de9dc9f1d07c39c7bfe6397f51
+  md5: d9579d8124faa0c0e3206400b09567f9
   depends:
   - libblas >=3.9.0,<4.0a0
   - libcblas >=3.9.0,<4.0a0
@@ -41116,9 +41116,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - numpy >=1.24.4,<2.0a0
-  size: 6124944
-  timestamp: 1687808682120
+    - numpy >=1.24.0,<2.0a0
+  size: 6121670
+  timestamp: 1671485358453
 - conda: https://prefix.dev/conda-forge/linux-aarch64/numpy-1.26.4-py310hcbab775_0.conda
   sha256: 027b2d9a63d074ada499727a3cd1af7c4c28a91ecad19bf84dca5b9b5663eff4
   md5: 2cb108b5220653a4024a029e60cf2c66
@@ -60918,13 +60918,13 @@ packages:
   run_exports: {}
   size: 201749
   timestamp: 1789120232404
-- conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.4-py310haa1e00c_0.conda
-  sha256: 1b75412b0efbf73a49f3c89b27a16d3060bd21412beb8f41458476ef262c8ddb
-  md5: 46dabb7e75e135894ff149ff30c2fe58
+- conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.24.0-py310h5d7c261_0.conda
+  sha256: 5c2abba3ef6ea8917cf95b312018ad1ee5639a05a09183f9fbb7701df5dd590a
+  md5: 1d174d7667aaa344b533a8a38c2f7f35
   depends:
   - libblas >=3.9.0,<4.0a0
   - libcblas >=3.9.0,<4.0a0
-  - libcxx >=15.0.7
+  - libcxx >=14.0.6
   - liblapack >=3.9.0,<4.0a0
   - python >=3.10,<3.11.0a0
   - python >=3.10,<3.11.0a0 *_cpython
@@ -60935,9 +60935,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - numpy >=1.24.4,<2.0a0
-  size: 5645514
-  timestamp: 1687809117801
+    - numpy >=1.24.0,<2.0a0
+  size: 5213313
+  timestamp: 1671485815249
 - conda: https://prefix.dev/conda-forge/osx-arm64/numpy-1.26.4-py310hd45542a_0.conda
   sha256: e3078108a4973e73c813b89228f4bd8095ec58f96ca29f55d2e45a6223a9a1db
   md5: 267ee89a3a0b8c8fa838a2353f9ea0c0
@@ -74538,9 +74538,9 @@ packages:
   run_exports: {}
   size: 213773
   timestamp: 1789120370809
-- conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.4-py310hd02465a_0.conda
-  sha256: 2412531bd722651d3d31f7f145faf836638c526a571c5f648c7d551e43c5b987
-  md5: 243e868369165ebc2a960d5acfb38a3f
+- conda: https://prefix.dev/conda-forge/win-64/numpy-1.24.0-py310h4a8f9c9_0.conda
+  sha256: 51eb6d196efa91658f2d2d09da127a15d56e8d35e7d647e6dca55d72a9a22189
+  md5: b61fa0dbcf89dc94e7b1c9088b5df552
   depends:
   - libblas >=3.9.0,<4.0a0
   - libcblas >=3.9.0,<4.0a0
@@ -74549,16 +74549,16 @@ packages:
   - python_abi 3.10.* *_cp310
   - ucrt >=10.0.20348.0
   - vc >=14.2,<15
-  - vc14_runtime >=14.29.30139
+  - vs2015_runtime >=14.29.30139
   constrains:
   - numpy-base <0a0
   license: BSD-3-Clause
   license_family: BSD
   run_exports:
     weak:
-    - numpy >=1.24.4,<2.0a0
-  size: 5951617
-  timestamp: 1687809363357
+    - numpy >=1.24.0,<2.0a0
+  size: 5863248
+  timestamp: 1671485680201
 - conda: https://prefix.dev/conda-forge/win-64/numpy-1.26.4-py310hf667824_0.conda
   sha256: 20ca447a8f840c01961f2bdf0847fc7b7785a62968e867d7aa4ca8a66d70f9ad
   md5: 93e881c391880df90e74e43a4b67c16d
