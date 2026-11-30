@@ -24,7 +24,7 @@ click = ">=8.1"
 # 3.1.3 breaks traceback source lines: https://github.com/cloudpipe/cloudpickle/issues/628
 cloudpickle = ">=3.0.0,<3.1.3"
 fsspec = ">=2021.9.0"
-packaging = ">=21.3"
+packaging = ">=20.0"
 partd = ">=1.4.0"
 pyyaml = ">=5.4.1"
 toolz = ">=0.12.0"
@@ -42,7 +42,7 @@ python = "=3.10"
 click = "=8.1"
 cloudpickle = "=3.0.0"
 fsspec = "=2021.9.0"
-packaging = "=21.3"  # xarray requires >=21.3
+packaging = "=20.0"
 partd = "=1.4.0"
 pyyaml = "=5.4.1"
 toolz = "=0.12.0"
@@ -60,20 +60,42 @@ pyarrow = "=16.0"
 platforms = ["linux-64", "osx-arm64", "win-64"]
 
 [feature.mindeps-optional.dependencies]
-# Every dependency of the optional, optional-gil, and optional-problematic features
-# must be explicitly pinned here, so that CI tests the nominal minimum supported
-# version of each of them. These must match the versions listed in
-# `docs/source/install.rst` and, for the dependencies shared with dask/distributed,
-# the `mindeps-optional` feature of ../distributed/pixi.toml.
+# Same as mindeps-non-optional, except packaging
+python = "=3.10"
+click = "=8.1"
+cloudpickle = "=3.0.0"
+fsspec = "=2021.9.0"
+packaging = "=21.3"  # xarray requires >=21.3
+partd = "=1.4.0"
+pyyaml = "=5.4.1"
+toolz = "=0.12.0"
+importlib-metadata = "=4.13.0"
+
+# Core optional dependencies
 numpy = "=1.24.4"
 pandas = "=2.0"
 pyarrow = "=16.0"
-# optional dependencies pulled in by pip install dask[diagnostics]
+
+# Optional s3 I/O
+boto3 = "=1.17.0"
+botocore = "=1.20.106"
+moto = "=2.2.0"
+s3fs = "=2021.9.0"
+
+# Optional dependencies pulled in by pip install dask[diagnostics]
 bokeh = "=3.1.0"
 jinja2 = "=2.10.3"
-# optional dependencies pulled in by pip install dask[complete]
+
+# Compression and hashing
 lz4 = "=4.3.2"
-# optional dependencies used by dask
+mmh3 = "=3.0.0"
+python-cityhash = "=0.4.6"
+python-snappy = "=0.7.1"
+python-xxhash = "=2.0.2"
+
+# Other optional dependencies
+aiohttp = "=3.8.0"
+bottleneck = "=1.3.7"
 cachey = "=0.1.1"
 crick = "=0.0.5"
 cytoolz = "=0.11.2"
@@ -82,18 +104,19 @@ fastavro = "=1.4.7"
 h5py = "=3.7.0"
 hdf5 = "=1.12.2"
 ipycytoscape = "=1.0.1"
+ipykernel = "=6.5.0"
+ipywidgets = "=7.7.1"
 ipython = "=7.30.1"
+jsonschema = "=3.2.0"
 matplotlib = "=3.5.0"
 pyparsing = "=3.0.1"  # matplotlib dependency
 mimesis = "=5.3.0"
-mmh3 = "=3.0.0"
 numba = "=0.59.1"
+numbagg = "=0.8.0"
 psutil = "=5.8.0"
-python-cityhash = "=0.4.6"
+pytables = "=3.7.0"
 python-graphviz = "=0.8.4"
-python-snappy = "=0.7.1"
-python-xxhash = "=2.0.2"
-s3fs = "=2021.9.0"
+requests = "=2.26.0"
 scikit-image = "=0.19.0"
 scikit-learn = "=1.0.2"
 scipy = "=1.10.0"
@@ -102,33 +125,8 @@ sparse = "=0.13.0"
 sqlalchemy = "=1.4.26"
 tblib = "=1.6.0"
 tiledb-py = "=0.27.0"
-zarr = "=2.12.0"
-bottleneck = "=1.3.7"
-numbagg = "=0.8.0"
-jsonschema = "=3.2.0"
-requests = "=2.26.0"
-ipykernel = "=6.5.0"
-ipywidgets = "=7.7.1"
-# Optional s3 I/O. botocore is pinned by aiobotocore, a dependency of s3fs 2021.9.0;
-# boto3 must be a release whose botocore lower bound is satisfied by it, and moto 2.x
-# (see the moto<5 pin in the optional-gil feature) needs an old cfn-lint, which in turn
-# needs jsonschema <4.
-botocore = "=1.20.106"
-boto3 = "=1.17.0"
-moto = "=2.2.0"
-aiohttp = "=3.8.0"
-httpretty = "=1.1.4"
-# moto <5 depends on flask <2; flask 1.1.x depends on jinja2 <3.1 (pinned above)
-# and on itsdangerous <2 and werkzeug <2.1, neither of which its conda recipe
-# declares
-flask = "=1.1.2"
-itsdangerous = "=1.1.0"
-werkzeug = "=2.0.3"
-# pytables 3.6.x is only built against hdf5 1.12.1
-pytables = "=3.7.0"
-# xarray builds that support pandas 2 on osx-arm64 need packaging >= 21.3; 2023.5.0 is
-# the oldest build that has DataArray.to_dask_dataframe (added in xarray 2023.5.0)
 xarray = "=2023.5.0"
+zarr = "=2.12.0"
 
 [feature.optional.dependencies]
 numpy = "*"
@@ -153,35 +151,34 @@ python-snappy = "*"
 python-xxhash = "*"
 
 # Other optional dependencies
+aiohttp = "*"
 bottleneck = "*"
+cachey = "*"
+# - crick  # Temporarily in feature.optional-problematic below
+cytoolz = "*"
+flask = "*"
+h5py = "*"
+ipycytoscape = "*"
+# ipykernel = "*"  # Temporarily in feature.optional-gil below
+ipython = "*"
+ipywidgets = "*"
+jsonschema = "*"
+matplotlib = "*"
 mimesis = "*"
 numba = "*"
 numbagg = "*"
-flask = "*"
-h5py = "*"
-pytables = "*"
-# zarr = "*"  # Temporarily in feature.optional-gil below
-# tiledb-py = "*"  # Temporarily in feature.optional-problematic below
-xarray = "*"
-sqlalchemy = "*"
-jsonschema = "*"
-httpretty = "*"
-aiohttp = "*"
-# - crick  # Temporarily in feature.optional-problematic below
-cytoolz = "*"
-ipython = "*"
-ipycytoscape = "*"
-ipywidgets = "*"
-# ipykernel = "*"  # Temporarily in feature.optional-gil below
 psutil = "*"
+pytables = "*"
+python-graphviz = "*"
 requests = "*"  # Optional dependency of fsspec
 # scikit-image = "*"  # Temporarily in feature.optional-problematic below
 scikit-learn = "*"
 scipy = "*"
 sparse = "*"
-cachey = "*"
-python-graphviz = "*"
-matplotlib = "*"
+sqlalchemy = "*"
+# tiledb-py = "*"  # Temporarily in feature.optional-problematic below
+xarray = "*"
+# zarr = "*"  # Temporarily in feature.optional-gil below
 
 # Optional dependencies that don't work yet in free-threading
 [feature.optional-gil.dependencies]
@@ -347,7 +344,7 @@ mindeps-non-optional = ["mindeps-non-optional", "test"]
 mindeps-array = ["mindeps-non-optional", "mindeps-array", "test"]
 mindeps-dataframe = ["mindeps-non-optional", "mindeps-dataframe", "test"]
 mindeps-distributed = ["mindeps-non-optional", "test", "distributed"]
-mindeps-optional = ["mindeps-non-optional", "mindeps-optional", "test", "distributed"]
+mindeps-optional = ["mindeps-optional", "test", "distributed"]
 py310 = ["py310", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
 py311 = ["py311", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
 py312 = ["py312", "optional", "test", "distributed", "optional-gil", "optional-problematic"]

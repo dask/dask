@@ -292,8 +292,7 @@ def register_xarray():
     def xarray_sizeof_indexes(obj):
         return (
             sys.getsizeof(obj)
-            # ``_index_type`` was removed in xarray 2023.04
-            + sizeof(getattr(obj, "_index_type", None))
+            + sizeof(obj._index_type)
             + sizeof(obj._indexes)
             + sizeof(obj._variables)
             + sizeof(obj._dims)

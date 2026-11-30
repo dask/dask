@@ -22,8 +22,6 @@ WINDOWS = sys.platform == "win32"
 
 
 VERSIONS = {
-    # NOTE: These must match the versions listed in `pyproject.toml`
-    # and in `docs/source/install.rst`
     "numpy": "1.24.0",
     "pandas": "2.0.0",
     "bokeh": "3.1.0",
