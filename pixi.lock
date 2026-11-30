@@ -4112,7 +4112,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/noarch/websocket-client-1.9.2-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/werkzeug-2.0.3-pyhd8ed1ab_1.tar.bz2
       - conda: https://prefix.dev/conda-forge/noarch/widgetsnbextension-3.6.10-pyhd8ed1ab_0.conda
-      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.4.1-pyhd8ed1ab_0.conda
+      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.5.0-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xmltodict-1.0.4-pyhcf101f3_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/zarr-2.12.0-pyhd8ed1ab_0.tar.bz2
@@ -4273,7 +4273,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/noarch/websocket-client-1.9.2-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/werkzeug-2.0.3-pyhd8ed1ab_1.tar.bz2
       - conda: https://prefix.dev/conda-forge/noarch/widgetsnbextension-3.6.10-pyhd8ed1ab_0.conda
-      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.4.1-pyhd8ed1ab_0.conda
+      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.5.0-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xmltodict-1.0.4-pyhcf101f3_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/zarr-2.12.0-pyhd8ed1ab_0.tar.bz2
@@ -4623,7 +4623,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/noarch/werkzeug-2.0.3-pyhd8ed1ab_1.tar.bz2
       - conda: https://prefix.dev/conda-forge/noarch/widgetsnbextension-3.6.10-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/win_inet_pton-1.1.0-pyh7428d3b_8.conda
-      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.4.1-pyhd8ed1ab_0.conda
+      - conda: https://prefix.dev/conda-forge/noarch/xarray-2023.5.0-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xmltodict-1.0.4-pyhcf101f3_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/zarr-2.12.0-pyhd8ed1ab_0.tar.bz2
@@ -51557,9 +51557,9 @@ packages:
   run_exports: {}
   size: 9555
   timestamp: 1733130678956
-- conda: https://prefix.dev/conda-forge/noarch/xarray-2023.4.1-pyhd8ed1ab_0.conda
-  sha256: cc0e41d5bb10c22954a7a860c74bb5df81b3f96b15fee748cc841e4d1f77e3be
-  md5: 9eacea9042b74dc4b10912dc8b90ab95
+- conda: https://prefix.dev/conda-forge/noarch/xarray-2023.5.0-pyhd8ed1ab_0.conda
+  sha256: cd98280dfb226ebb26b7d90da8f3342ecba66ea521b3df27e7a75bc709905502
+  md5: 254b5553bed6adf404ac09fa07cb54da
   depends:
   - numpy >=1.21,<2.0a0
   - packaging >=21.3
@@ -51568,8 +51568,8 @@ packages:
   license: Apache-2.0
   license_family: APACHE
   run_exports: {}
-  size: 663166
-  timestamp: 1681857432314
+  size: 672982
+  timestamp: 1684536729882
 - conda: https://prefix.dev/conda-forge/noarch/xarray-2025.6.1-pyhd8ed1ab_1.conda
   sha256: e27b45ca791cfbcad37d64b8615d0672d94aafa00b014826fcbca2ce18bd1cc0
   md5: 145c6f2ac90174d9ad1a2a51b9d7c1dd

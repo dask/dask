@@ -126,8 +126,9 @@ itsdangerous = "=1.1.0"
 werkzeug = "=2.0.3"
 # pytables 3.6.x is only built against hdf5 1.12.1
 pytables = "=3.7.0"
-# xarray builds that support pandas 2 on osx-arm64 need packaging >= 21.3
-xarray = "=2023.4.1"
+# xarray builds that support pandas 2 on osx-arm64 need packaging >= 21.3; 2023.5.0 is
+# the oldest build that has DataArray.to_dask_dataframe (added in xarray 2023.5.0)
+xarray = "=2023.5.0"
 
 [feature.optional.dependencies]
 numpy = "*"
