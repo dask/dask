@@ -291,10 +291,16 @@ def test_to_hdf_distributed(c):
 def test_to_hdf_scheduler_distributed(xfail, npartitions, c):
     pytest.importorskip("numpy")
     pytest.importorskip("pandas")
-    from dask._pandas_compat import PANDAS_GE_230
+    from dask._pandas_compat import PANDAS_GE_210, PANDAS_GE_220, PANDAS_GE_230
 
-    if not PANDAS_GE_230:
+    if PANDAS_GE_220 and not PANDAS_GE_230:
         xfail(reason="Poor support for StringDtype")
+    elif not PANDAS_GE_210:
+        # pandas 2.0.x cannot write a StringDtype column to HDF either
+        # (``'StringDtype' object has no attribute 'itemsize'``). Whether the
+        # column is a StringDtype at all depends on dask's string conversion
+        # configuration, so this must not be a strict xfail.
+        xfail(reason="Poor support for StringDtype", strict=False)
 
     from dask.dataframe.io.tests.test_hdf import test_to_hdf_schedulers
 
