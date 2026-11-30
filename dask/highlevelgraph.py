@@ -242,7 +242,15 @@ class Layer(Graph):
             nonlocal is_leaf
 
             typ = type(o)
-            if typ is tuple and o and callable(o[0]):
+            if isinstance(o, GraphNode):
+                # GraphNode subclasses are not necessarily hashable (e.g. Alias), so they
+                # cannot go through the `o not in keys` check below.
+                subs = {k: clone_key(k, seed) for k in o.dependencies & keys}
+                if not subs:
+                    return o
+                is_leaf = False
+                return o.substitute(subs)
+            elif typ is tuple and o and callable(o[0]):
                 return (o[0],) + tuple(clone_value(i) for i in o[1:])
             elif typ is list:
                 return [clone_value(i) for i in o]
