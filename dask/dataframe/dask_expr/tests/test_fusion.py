@@ -145,3 +145,33 @@ def test_fusion_executes_only_once():
     df = df[df.a > 1]
     df.sum().compute()
     assert len(times_called) == 1
+
+
+def test_fusion_substitute_diamond_does_not_blow_up(monkeypatch):
+    # Chained self-referencing assignments create diamond-shaped expressions.
+    # The fusion pass calls ``substitute`` once per fused group, which used to
+    # revisit shared nodes once per path through the graph.
+    from dask._expr import Expr
+
+    calls = [0]
+    orig = Expr._substitute
+
+    def counting(self, *args, **kwargs):
+        calls[0] += 1
+        return orig(self, *args, **kwargs)
+
+    monkeypatch.setattr(Expr, "_substitute", counting)
+
+    pdf = pd.DataFrame({"key": range(100), "a": range(100), "b": range(100)})
+    ddf = from_pandas(pdf, npartitions=4)
+    for k in range(1, 6):
+        agg = ddf.groupby("key")["a"].min().to_frame(f"m{k}")
+        ddf = ddf.join(agg, on="key")
+        ddf[f"c{k}"] = ddf["a"].where(ddf["b"] > k, ddf[f"m{k}"])
+        pdf = pdf.join(pdf.groupby("key")["a"].min().to_frame(f"m{k}"), on="key")
+        pdf[f"c{k}"] = pdf["a"].where(pdf["b"] > k, pdf[f"m{k}"])
+
+    optimize(ddf, fuse=True)
+    # Roughly 43000 calls without memoization at this depth
+    assert calls[0] < 2000
+    assert_eq(ddf, pdf, check_index=False)
