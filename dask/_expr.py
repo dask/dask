@@ -616,11 +616,20 @@ class Expr:
         >>> (df + 10).substitute(10, 20)  # doctest: +SKIP
         df + 20
         """
-        return self._substitute(old, new, _seen=set())
+        return self._substitute(old, new, _memo={})
 
-    def _substitute(self, old, new, _seen):
-        if self._name in _seen:
-            return self
+    def _substitute(self, old, new, _memo: dict[str, Expr]):
+        # ``_memo`` maps an expression name to its substituted result. It is
+        # shared across the whole traversal so that a node reachable through
+        # many paths (diamond-shaped graphs) is only rebuilt once, instead of
+        # once per path.
+        if self._name in _memo:
+            return _memo[self._name]
+        result = self._substitute_uncached(old, new, _memo)
+        _memo[self._name] = result
+        return result
+
+    def _substitute_uncached(self, old, new, _memo: dict[str, Expr]):
         # Check if we are replacing a literal
         if isinstance(old, Expr):
             substitute_literal = False
@@ -635,7 +644,7 @@ class Expr:
         update = False
         for operand in self.operands:
             if isinstance(operand, Expr):
-                val = operand._substitute(old, new, _seen)
+                val = operand._substitute(old, new, _memo)
                 if operand._name != val._name:
                     update = True
                 new_exprs.append(val)
@@ -650,7 +659,7 @@ class Expr:
                 # do so for the `Fused.exprs` operand.
                 val = []
                 for op in operand:
-                    val.append(op._substitute(old, new, _seen))
+                    val.append(op._substitute(old, new, _memo))
                     if val[-1]._name != op._name:
                         update = True
                 new_exprs.append(val)
@@ -667,8 +676,6 @@ class Expr:
 
         if update:  # Only recreate if something changed
             return type(self)(*new_exprs)
-        else:
-            _seen.add(self._name)
         return self
 
     def substitute_parameters(self, substitutions: dict) -> Expr:
