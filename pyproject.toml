@@ -182,6 +182,9 @@ filterwarnings = [
     "ignore:`product` is deprecated as of NumPy 1.25.0:DeprecationWarning:",
     "ignore:Starting with ImageIO v3:DeprecationWarning:skimage",
     "ignore:TileDB is a multithreading library and deadlocks are likely if fork\\(\\) is called after a TileDB context has been created:UserWarning:",
+    # botocore <1.21 (forced by s3fs 2021.9.0) still uses ssl.PROTOCOL_TLS,
+    # deprecated in Python 3.10
+    "ignore:ssl.PROTOCOL_TLS is deprecated:DeprecationWarning:",
 ]
 log_cli_level = "INFO"
 xfail_strict = true
