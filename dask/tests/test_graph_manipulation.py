@@ -344,3 +344,15 @@ def test_split_every_invalid():
         checkpoint(t, split_every=-2)
     with pytest.raises(TypeError):
         checkpoint(t, split_every={0: 2})  # This is legal for dask.array but not here
+
+
+@pytest.mark.skipif("not da")
+@pytest.mark.parametrize("layer", ["getitem", "slice"])
+def test_bind_sliced_array(layer):
+    parent = da.ones(1, chunks=1)
+    child = da.ones(800, chunks=100)
+    child = child[500:800] if layer == "getitem" else child[::2]
+    bound = bind(child, parent)
+    assert bound.compute(scheduler="sync").shape == child.shape
+    cloned = clone(child)
+    assert cloned.compute(scheduler="sync").shape == child.shape
