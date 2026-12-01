@@ -283,7 +283,6 @@ def test_cache_profiler_plot():
     assert len(p.tools) == 1
     assert isinstance(p.tools[0], bokeh.models.HoverTool)
     assert p.title.text == "Not the default"
-    # Bokeh 4 made ``plot.xaxis``/``plot.yaxis`` singular instead of lists
     assert p.yaxis.axis_label == "Cache Size (non-standard)"
     # Test empty, checking for errors
     cprof.clear()

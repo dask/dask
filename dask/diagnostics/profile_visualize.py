@@ -241,10 +241,6 @@ def plot_tasks(
         )
     else:
         p = bp.figure(y_range=[str(i) for i in range(8)], x_range=[0, 10], **defaults)
-    # Bokeh 4 replaced the splattable ``plot.grid`` and ``plot.axis`` collections,
-    # which covered both directions at once, with singular accessors that only cover
-    # the x direction. Set both directions explicitly; ``plot.xgrid`` etc. are
-    # single-element lists on Bokeh 3, where property assignment propagates.
     p.xgrid.grid_line_color = None
     p.ygrid.grid_line_color = None
     p.xaxis.axis_line_color = None
