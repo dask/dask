@@ -241,9 +241,12 @@ def plot_tasks(
         )
     else:
         p = bp.figure(y_range=[str(i) for i in range(8)], x_range=[0, 10], **defaults)
-    p.grid.grid_line_color = None
-    p.axis.axis_line_color = None
-    p.axis.major_tick_line_color = None
+    p.xgrid.grid_line_color = None
+    p.ygrid.grid_line_color = None
+    p.xaxis.axis_line_color = None
+    p.yaxis.axis_line_color = None
+    p.xaxis.major_tick_line_color = None
+    p.yaxis.major_tick_line_color = None
     p.yaxis.axis_label = "Worker ID"
     p.xaxis.axis_label = "Time (s)"
 

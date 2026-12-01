@@ -283,7 +283,7 @@ def test_cache_profiler_plot():
     assert len(p.tools) == 1
     assert isinstance(p.tools[0], bokeh.models.HoverTool)
     assert p.title.text == "Not the default"
-    assert p.axis[1].axis_label == "Cache Size (non-standard)"
+    assert p.yaxis.axis_label == "Cache Size (non-standard)"
     # Test empty, checking for errors
     cprof.clear()
     with warnings.catch_warnings(record=True) as record:
@@ -317,9 +317,9 @@ def test_plot_multiple():
         figures = [r[0] for r in p.children]
     assert len(figures) == 2
     assert figures[0].title.text == "Not the default"
-    assert figures[0].xaxis[0].axis_label is None
+    assert figures[0].xaxis.axis_label is None
     assert figures[1].title is None
-    assert figures[1].xaxis[0].axis_label == "Time (s)"
+    assert figures[1].xaxis.axis_label == "Time (s)"
     # Test empty, checking for errors
     prof.clear()
     rprof.clear()
