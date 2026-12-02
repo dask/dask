@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 from datetime import timedelta, timezone, tzinfo
+from typing import NoReturn
 
 import numpy as np
 import pytest
@@ -168,13 +169,12 @@ def test_dt_accessor_tz(tz: str | tzinfo | None, as_index: bool, data: str) -> N
 
 
 def test_dt_accessor_tz_does_not_compute() -> None:
-    @delayed
-    def load_partition() -> pd.DataFrame:
+    def load_partition() -> NoReturn:
         raise AssertionError("Timezone access must not compute partitions")
 
     dates = pd.date_range("2024-01-01", periods=2, tz="UTC")
     df = pd.DataFrame({"dates": dates}, index=dates)
-    ddf = dd.from_delayed([load_partition()], meta=df.iloc[:0])
+    ddf = dd.from_delayed([delayed(load_partition)()], meta=df.iloc[:0])
 
     assert ddf.dates.dt.tz == df.dates.dt.tz
     assert ddf.index.dt.tz == df.index.tz
