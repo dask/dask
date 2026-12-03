@@ -3787,6 +3787,17 @@ def test_idxmaxmin_numeric_only(func):
     )
 
 
+@pytest.mark.parametrize("func", ["idxmax", "idxmin"])
+@pytest.mark.parametrize("npartitions", [1, 3])
+def test_idxmaxmin_preserves_column_order(func, npartitions):
+    df = pd.DataFrame(
+        {"z": [1.0, 5.0, 2.0, 4.0], "b": [6, 5, 4, 3], "m": [1, 3, 2, 5]},
+        index=[10, 20, 30, 40],
+    )
+    ddf = dd.from_pandas(df, npartitions=npartitions)
+    assert_eq(getattr(ddf, func)(), getattr(df, func)(), sort_results=False)
+
+
 def test_idxmaxmin_empty_partitions():
     df = pd.DataFrame(
         {"a": [1, 2, 3], "b": [1.5, 2, 3], "c": [np.nan] * 3, "d": [1, 2, np.nan]}
