@@ -1083,6 +1083,34 @@ def test_index(pdf, df):
         df.index = df.repartition(npartitions=2).index
 
 
+def test_map_index_partitions_transforms_divisions():
+    pdf = pd.DataFrame({"x": range(6)}, index=range(60, 420, 60))
+    df = from_pandas(pdf, npartitions=2)
+
+    def to_datetime(index):
+        return pd.to_datetime(index, unit="s", utc=True)
+
+    df.index = df.index.map_partitions(to_datetime)
+    pdf.index = to_datetime(pdf.index)
+    start, stop = pdf.index[[1, 4]]
+
+    assert_eq(df.loc[start:stop], pdf.loc[start:stop])
+
+
+def test_map_named_index_partitions_preserves_name_in_divisions():
+    pdf = pd.DataFrame({"x": range(6)}, index=pd.Index(range(1, 7), name="offset"))
+    df = from_pandas(pdf, npartitions=2)
+
+    def shift_if_named(ix):
+        return ix + 100 if ix.name == "offset" else ix
+
+    df.index = df.index.map_partitions(shift_if_named)
+    pdf.index = shift_if_named(pdf.index)
+
+    assert df.divisions == (101, 104, 106)
+    assert_eq(df.loc[102:105], pdf.loc[102:105])
+
+
 @pytest.mark.parametrize("drop", [True, False])
 def test_reset_index(pdf, df, drop):
     assert_eq(df.reset_index(drop=drop), pdf.reset_index(drop=drop), check_index=False)
