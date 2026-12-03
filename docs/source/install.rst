@@ -110,7 +110,7 @@ These optional dependencies and their minimum supported versions are listed belo
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `cachey`_        | ``>=0.1.1``     | Use caching for computation                                                                             |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
-| `cityhash`_      | ``>=0.2.4``     | Use CityHash and FarmHash hash functions for array hashing (~2x faster than MurmurHash)                 |
+| `cityhash`_      | ``>=0.4.6``     | Use CityHash and FarmHash hash functions for array hashing (~2x faster than MurmurHash)                 |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `crick`_         | ``>=0.0.5``     | Use ``tdigest`` internal method for dataframe statistics computation                                    |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
@@ -118,7 +118,7 @@ These optional dependencies and their minimum supported versions are listed belo
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `dask-ml`_       | ``>=1.4.0``     | Common machine learning functions scaled with Dask                                                      |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
-| `fastavro`_      | ``>=1.1.0``     | Storing and reading data from Apache Avro files                                                         |
+| `fastavro`_      | ``>=1.4.7``     | Storing and reading data from Apache Avro files                                                         |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `gcsfs`_         | ``>=2021.9.0``  | Storing and reading data located in Google Cloud Storage                                                |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
@@ -166,7 +166,7 @@ These optional dependencies and their minimum supported versions are listed belo
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `tiledb`_        | ``>=0.27.0``    | Storing and reading data from TileDB files                                                              |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
-| `xxhash`_        | ``>=2.0.0``     | Use xxHash hash functions for array hashing (~2x faster than MurmurHash, slightly slower than CityHash) |
+| `xxhash`_        | ``>=2.0.2``     | Use xxHash hash functions for array hashing (~2x faster than MurmurHash, slightly slower than CityHash) |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
 | `zarr`_          | ``>=2.12.0``    | Storing and reading data from Zarr files                                                                |
 +------------------+-----------------+---------------------------------------------------------------------------------------------------------+
