@@ -5093,6 +5093,37 @@ def test_zarr_pass_store():
         assert a2.chunks == a.chunks
 
 
+def test_zarr_store_with_storage_options_raises(tmp_path, monkeypatch):
+    zarr = pytest.importorskip("zarr")
+    monkeypatch.chdir(tmp_path)
+
+    a = da.ones((4,), chunks=2)
+    if Version(zarr.__version__) < Version("3.0.0.a0"):
+        fs_store = zarr.storage.FSStore("memory://my-bucket/test.zarr")
+    else:
+        fs_store = zarr.storage.FsspecStore.from_url("memory://my-bucket/test.zarr")
+
+    z = zarr.zeros((4,), chunks=2)
+    msg = "Cannot specify `storage_options` when `url` is not a string or path-like object"
+
+    for target in (fs_store, {}, z):
+        with pytest.raises(ValueError, match=msg):
+            a.to_zarr(target, storage_options={"auto_mkdir": True})
+        with pytest.raises(ValueError, match=msg):
+            da.from_zarr(target, storage_options={"auto_mkdir": True})
+
+    assert not (tmp_path / "my-bucket").exists()
+
+
+def test_zarr_path_like_with_storage_options(tmp_path):
+    pytest.importorskip("zarr")
+    a = da.arange(6, chunks=3)
+    target = tmp_path / "pathlike_opts.zarr"
+    a.to_zarr(target, storage_options={"auto_mkdir": True})
+    a2 = da.from_zarr(target, storage_options={"auto_mkdir": True})
+    assert_eq(a, a2)
+
+
 def test_zarr_group():
     zarr = pytest.importorskip("zarr")
     with tmpdir() as d:
