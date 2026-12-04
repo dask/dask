@@ -28,6 +28,76 @@ from dask.array.slicing import (
 from dask.array.utils import assert_eq, same_keys
 
 
+@pytest.mark.parametrize("chunks", [-1, 2])
+@pytest.mark.parametrize(
+    "index_type",
+    ["list", "numpy", "dask", "boolean", "dask-boolean", "empty", "negative"],
+)
+@pytest.mark.parametrize(
+    "key",
+    [
+        (0, slice(None), "fancy"),
+        (slice(None), 0, slice(None), "fancy"),
+        (slice(None), "fancy", slice(None), 0),
+        (slice(None), "fancy", Ellipsis, 0),
+        (0, Ellipsis, "fancy"),
+        (0, None, "fancy", slice(None)),
+        (None, slice(None), "fancy", None, 0),
+        (slice(None), 0, None, "fancy"),
+        (slice(None), 0, "fancy"),
+        ("fancy", slice(None), 0),
+        (slice(None), slice(None), "fancy"),
+    ],
+)
+def test_mixed_integer_fancy_axis_order(
+    chunks: int, index_type: str, key: tuple
+) -> None:
+    ndim = sum(ind is not None and ind is not Ellipsis for ind in key)
+    # Keep ellipses both with and without dimensions to expand.
+    ndim = max(3, ndim)
+    values = np.arange(4**ndim).reshape((4,) * ndim)
+    x = da.from_array(values, chunks=chunks)
+    index = [2, 0, 2] if "boolean" not in index_type else [True, False, True, False]
+    if index_type == "empty":
+        index = np.array([], dtype=np.intp)
+    elif index_type == "negative":
+        index = [-1, 0, -1]
+    if index_type != "list":
+        index = np.asarray(index)
+    expected_key = tuple(index if ind == "fancy" else ind for ind in key)
+    if index_type.startswith("dask"):
+        index = da.from_array(index, chunks=2)
+    actual_key = tuple(index if ind == "fancy" else ind for ind in key)
+    result = x[actual_key]
+    expected = values[expected_key]
+    assert_eq(result, expected)
+    if "dask-boolean" != index_type:
+        assert result.shape == expected.shape
+    assert_eq(result.sum(axis=0), expected.sum(axis=0))
+
+
+@pytest.mark.parametrize("dtype", [np.int64, bool])
+def test_mixed_integer_fancy_axis_order_lazy(dtype: type) -> None:
+    def crash() -> None:
+        raise RuntimeError("index computed")
+
+    index = da.from_delayed(delayed(crash)(), shape=(4,), dtype=dtype)
+    x = da.ones((4, 4, 4), chunks=2)
+    result = x[0, :, index]
+    with pytest.raises(RuntimeError, match="index computed"):
+        result.compute(scheduler="synchronous")
+
+
+def test_mixed_integer_fancy_axis_order_unknown_chunks() -> None:
+    values = np.arange(4**4).reshape((4,) * 4)
+    x = da.from_array(values, chunks=2)
+    mask = np.array([True, False, True, False])
+    x = x[da.from_array(mask, chunks=2)]
+    result = x[:, 0, :, [2, 0]]
+    assert np.isnan(result.shape[1])
+    assert_eq(result, values[mask][:, 0, :, [2, 0]])
+
+
 def test_slice_1d():
     expected = {0: slice(10, 25, 1), 1: slice(None, None, None), 2: slice(0, 1, 1)}
     result = _slice_1d(100, [25] * 4, slice(10, 51, None))
