@@ -934,24 +934,9 @@ def test_pad_constant_values(np_a, pad_value):
         "maximum",
         "mean",
         "minimum",
-        pytest.param(
-            "reflect",
-            marks=pytest.mark.skip(
-                reason="Bug when pad_width is larger than dimension: https://github.com/dask/dask/issues/5303"
-            ),
-        ),
-        pytest.param(
-            "symmetric",
-            marks=pytest.mark.skip(
-                reason="Bug when pad_width is larger than dimension: https://github.com/dask/dask/issues/5303"
-            ),
-        ),
-        pytest.param(
-            "wrap",
-            marks=pytest.mark.skip(
-                reason="Bug when pad_width is larger than dimension: https://github.com/dask/dask/issues/5303"
-            ),
-        ),
+        "reflect",
+        "symmetric",
+        "wrap",
         pytest.param(
             "median",
             marks=pytest.mark.skip(reason="Not implemented"),
@@ -972,6 +957,25 @@ def test_pad_3d_data(dtype, pad_widths, mode):
     da_r = da.pad(da_a, pad_widths, mode=mode)
 
     assert_eq(np_r, da_r)
+
+
+@pytest.mark.parametrize("mode", ["reflect", "symmetric", "wrap"])
+@pytest.mark.parametrize("size", [1, 2, 3, 5])
+@pytest.mark.parametrize("pad_width", [(0, 1), (1, 0), (2, 3), (4, 7), (6, 6)])
+def test_pad_reuse_wider_than_axis(mode, size, pad_width):
+    np_a = np.arange(1, size + 1)
+    da_a = da.from_array(np_a, chunks=2)
+
+    assert_eq(np.pad(np_a, pad_width, mode=mode), da.pad(da_a, pad_width, mode=mode))
+
+
+@pytest.mark.parametrize("mode", ["reflect", "symmetric", "wrap"])
+def test_pad_reuse_wider_than_one_axis_of_many(mode):
+    np_a = np.arange(3 * 4).reshape(3, 4)
+    da_a = da.from_array(np_a, chunks=(2, 3))
+    pad_width = ((5, 1), (1, 6))
+
+    assert_eq(np.pad(np_a, pad_width, mode=mode), da.pad(da_a, pad_width, mode=mode))
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"scaler": 2}])
