@@ -1105,6 +1105,15 @@ def pad_reuse(array, pad_width, mode, **kwargs):
                 "unsupported value for reflect_type, must be one of (`even`, `odd`)"
             )
 
+    # The blocks below take each pad from a single copy of the array. A pad
+    # that needs more values than that holds is built from the periodic
+    # extension of the axis instead.
+    if any(
+        s > 0 and max(pw) >= s + (mode != "reflect")
+        for s, pw in zip(array.shape, pad_width)
+    ):
+        return _pad_reuse_periodic(array, pad_width, mode)
+
     result = np.empty(array.ndim * (3,), dtype=object)
     for idx in np.ndindex(result.shape):
         select = []
@@ -1142,6 +1151,46 @@ def pad_reuse(array, pad_width, mode, **kwargs):
     result = block(result.tolist())
 
     return result
+
+
+def _periodic_source(positions, size, mode):
+    """Indices in an axis of length `size` that the padded `positions` copy."""
+    if mode == "wrap":
+        return positions % size
+    if mode == "reflect":
+        if size == 1:
+            return np.zeros_like(positions)
+        period = 2 * (size - 1)
+    else:
+        period = 2 * size
+    position = positions % period
+    flipped = period - position - (mode == "symmetric")
+    return np.where(position >= size, flipped, position)
+
+
+def _pad_reuse_periodic(array, pad_width, mode):
+    """Pad one axis at a time with the periodic extension that NumPy uses.
+
+    `wrap` repeats the axis, `symmetric` repeats it alternately flipped and
+    `reflect` does the same without repeating the edge values. This is also
+    what pads wider than the axis need.
+    """
+    for axis, (before, after) in enumerate(pad_width):
+        size = array.shape[axis]
+        if size == 0 or (before == 0 and after == 0):
+            continue
+
+        index = (slice(None),) * axis
+        parts = []
+        if before:
+            left = _periodic_source(np.arange(-before, 0), size, mode)
+            parts.append(array[index + (left,)])
+        parts.append(array)
+        if after:
+            right = _periodic_source(np.arange(size, size + after), size, mode)
+            parts.append(array[index + (right,)])
+        array = concatenate(parts, axis=axis)
+    return array
 
 
 def pad_stats(array, pad_width, mode, stat_length):
