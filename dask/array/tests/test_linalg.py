@@ -495,6 +495,29 @@ def test_svd_compressed(iterator):
     assert_eq(np.eye(r, r), da.dot(vt[:r, :], vt[:r, :].T))  # v must be orthonormal
 
 
+@pytest.mark.parametrize("dtype", [np.complex64, np.complex128])
+def test_svd_compressed_complex(dtype: type[np.complexfloating]) -> None:
+    matrix = np.array([[1], [1j]], dtype=dtype)
+    a = da.from_array(matrix, chunks=(1, 1))
+    u, s, vh = svd_compressed(a, k=1, seed=0)
+
+    assert_eq(s, np.array([np.sqrt(2)], dtype=matrix.real.dtype))
+    assert_eq((u * s) @ vh, matrix)
+
+
+@pytest.mark.parametrize("iterator", ["power", "QR"])
+def test_svd_compressed_complex_iterations(iterator: str) -> None:
+    # A.T @ A loses the leading direction, while A.conj().T @ A retains it.
+    # The other 20 columns ensure the sampled basis cannot span all of A.
+    matrix = np.eye(22, 21, dtype=complex)
+    matrix[0, 0] = 10
+    matrix[-1, 0] = 10j
+    a = da.from_array(matrix, chunks=(6, 6))
+    _, s, _ = svd_compressed(a, k=1, iterator=iterator, n_power_iter=3, seed=0)
+
+    assert_eq(s, np.array([np.sqrt(200)]))
+
+
 @pytest.mark.parametrize(
     "input_dtype, output_dtype", [(np.float32, np.float32), (np.float64, np.float64)]
 )
