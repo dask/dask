@@ -16,6 +16,7 @@ from tlz import merge, partial
 
 import dask
 import dask.bag as db
+from dask._task_spec import TaskRef
 from dask.base import (
     DaskMethodsMixin,
     clone_key,
@@ -165,6 +166,39 @@ def test_unpack_collections():
     )
     repack(collections)  # Smoketest task literals
     repack([(fail, 1)])  # Smoketest results that look like tasks
+
+
+@pytest.mark.parametrize("placement", range(6))
+@pytest.mark.parametrize("traverse", [True, False])
+@pytest.mark.parametrize("key", ["literal", ("literal", 0)])
+def test_unpack_collections_taskref_literal(
+    placement: int, traverse: bool, key: str | tuple[str, int]
+):
+    reference = TaskRef(key)
+    inputs = [
+        reference,
+        [reference],
+        (reference,),
+        {"x": reference},
+        {reference: "x"},
+        {reference},
+    ]
+    literal = inputs[placement]
+    collection = delayed(inc)(1)
+    collections, repack = unpack_collections(literal, collection, traverse=traverse)
+    assert collections == [collection]
+
+    result, value = repack([2])
+    assert value == 2
+    assert result == literal
+    if placement == 0:
+        assert result is reference
+    elif placement in (1, 2):
+        assert result[0] is reference
+    elif placement == 3:
+        assert result["x"] is reference
+    else:
+        assert next(iter(result)) is reference
 
 
 def test_get_collection_names():
