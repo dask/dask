@@ -2494,6 +2494,23 @@ def test_to_hdf5():
             assert f["/y"].chunks == (2,)
 
 
+def test_to_hdf5_unknown_chunks(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    path = tmp_path / "arrays.h5"
+    x = da.arange(6, chunks=3)
+    filtered = x[x % 2 == 1]
+    data = {"/all": x, "/filtered": filtered}
+
+    with pytest.raises(ValueError, match="compute_chunk_sizes"):
+        da.to_hdf5(path, data)
+    assert not path.exists()
+
+    filtered.compute_chunk_sizes()
+    da.to_hdf5(path, data)
+    with h5py.File(path) as f:
+        np.testing.assert_array_equal(f["/filtered"][:], [1, 3, 5])
+
+
 def test_to_dask_dataframe():
     pytest.importorskip("pandas")
     dd = pytest.importorskip("dask.dataframe")
