@@ -6406,6 +6406,7 @@ def map_overlap(
         align_dataframes,
         kwargs.pop("token", None),
         kwargs,
+        None,
         *args,
     )
     return new_collection(new_expr)
