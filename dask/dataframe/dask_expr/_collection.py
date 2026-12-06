@@ -4837,20 +4837,35 @@ class Index(Series):
     def index(self):
         raise AttributeError("'Index' object has no attribute 'index'")
 
-    def sum(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'sum'")
+    def sum(self, *, axis=None, skipna=True, min_count=0, **kwargs):
+        if not hasattr(pd.Index, "sum"):
+            raise AttributeError("'Index' object has no attribute 'sum'")
+        self._meta.sum(axis=axis, skipna=skipna, min_count=min_count, **kwargs)
+        return self.to_series().sum(skipna=skipna, min_count=min_count, **kwargs)
 
-    def prod(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'prod'")
+    def prod(self, *, axis=None, skipna=True, min_count=0, **kwargs):
+        if not hasattr(pd.Index, "prod"):
+            raise AttributeError("'Index' object has no attribute 'prod'")
+        self._meta.prod(axis=axis, skipna=skipna, min_count=min_count, **kwargs)
+        return self.to_series().prod(skipna=skipna, min_count=min_count, **kwargs)
 
-    def mean(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'mean'")
+    def mean(self, *, axis=None, skipna=True, **kwargs):
+        if not hasattr(pd.Index, "mean"):
+            raise AttributeError("'Index' object has no attribute 'mean'")
+        self._meta.mean(axis=axis, skipna=skipna, **kwargs)
+        return self.to_series().mean(skipna=skipna, **kwargs)
 
-    def std(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'std'")
+    def std(self, *, axis=None, ddof=1, skipna=True, **kwargs):
+        if not hasattr(pd.Index, "std"):
+            raise AttributeError("'Index' object has no attribute 'std'")
+        self._meta.std(axis=axis, ddof=ddof, skipna=skipna, **kwargs)
+        return self.to_series().std(skipna=skipna, ddof=ddof, **kwargs)
 
-    def var(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'var'")
+    def var(self, *, axis=None, ddof=1, skipna=True, **kwargs):
+        if not hasattr(pd.Index, "var"):
+            raise AttributeError("'Index' object has no attribute 'var'")
+        self._meta.var(axis=axis, ddof=ddof, skipna=skipna, **kwargs)
+        return self.to_series().var(skipna=skipna, ddof=ddof, **kwargs)
 
     def idxmax(self, *args, **kwargs):
         raise AttributeError("'Index' object has no attribute 'idxmax'")
