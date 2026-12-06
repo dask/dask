@@ -617,6 +617,23 @@ def test_iloc_out_of_order_selection():
     assert c1.name == "B"
 
 
+
+@pytest.mark.parametrize("cast_to_string", [False, True])
+def test_dataframe_boolean_indexing_after_astype(cast_to_string):
+    pdf = pd.DataFrame({"c0": [0, 1]})
+    ddf = dd.from_pandas(pdf, npartitions=1)
+
+    pandas_mask = pdf["c0"]
+    dask_mask = ddf["c0"]
+    if cast_to_string:
+        pandas_mask = pandas_mask.astype(str)
+        dask_mask = dask_mask.astype(str)
+
+    pandas_mask = pandas_mask.astype(bool)
+    dask_mask = dask_mask.astype(bool)
+
+    assert_eq(ddf[dask_mask], pdf[pandas_mask])
+
 def test_pandas_nullable_boolean_data_type():
     s1 = pd.Series([0, 1, 2])
     s2 = pd.Series([True, False, pd.NA], dtype="boolean")

@@ -939,6 +939,7 @@ class MapOverlapAlign(Expr):
             self.align_dataframes,
             self.token,
             self.kwargs,
+            None,
             *args[1:],
         )
 
@@ -956,6 +957,7 @@ class MapOverlap(MapPartitions):
         "align_dataframes",
         "token",
         "kwargs",
+        "required_columns",
     ]
     _defaults: ClassVar[dict[str, AnyType]] = {
         "meta": None,
@@ -965,6 +967,7 @@ class MapOverlap(MapPartitions):
         "clear_divisions": False,
         "align_dataframes": False,
         "token": None,
+        "required_columns": None,
     }
 
     @functools.cached_property
@@ -1625,6 +1628,14 @@ class AsType(Elemwise):
     _parameters: ClassVar[list[str]] = ["frame", "dtypes"]
     operation = M.astype
     _filter_passthrough = True
+
+    def _filter_passthrough_available(self, parent, dependents):
+        # Casting a predicate to bool must happen before filtering. Pushing the
+        # filter through this operation changes DataFrame[boolean Series] into
+        # Series[original values], which is not equivalent to pandas indexing.
+        if pd.api.types.is_bool_dtype(self.operand("dtypes")):
+            return False
+        return super()._filter_passthrough_available(parent, dependents)
 
     @functools.cached_property
     def _meta(self):
