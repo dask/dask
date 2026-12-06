@@ -132,3 +132,55 @@ def test_stack_promote_type():
     df = da.from_array(f, chunks=5)
     res = da.stack([di, df])
     assert_eq(res, np.stack([i, f]))
+
+
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize("asarray", [np.asarray, np.asanyarray, np.array])
+def test_numpy_array_materialization(asarray):
+    x = da.asarray(np.arange(10, dtype="i2"), chunks=5)
+    nx = asarray(x)
+    assert isinstance(nx, np.ndarray)
+    assert nx.dtype == np.int16
+    np.testing.assert_array_equal(nx, np.arange(10, dtype="i2"))
+
+    # Mutating materialized array must not corrupt graph buffer
+    nx[0] = 42
+    assert x[0].compute() == 0
+
+    nx_f = asarray(x, dtype="f8")
+    assert nx_f.dtype == np.float64
+
+    with pytest.warns(FutureWarning, match="Can't acquire a memory view"):
+        y = x.__array__(copy=False)
+    np.testing.assert_array_equal(y, np.arange(10, dtype="i2"))
+
+    with pytest.warns(FutureWarning, match="ignored"):
+        x.__array__(something="foo")
+
+
+@pytest.mark.normal_and_array_expr
+def test_scalar_materialization_dunders():
+    a = da.asarray(3)
+    assert int(a) == 3
+    assert float(a) == 3.0
+    assert complex(a) == 3 + 0j
+    assert operator.index(a) == 3
+    assert bool(a) is True
+    assert bool(da.asarray(0)) is False
+    assert bool(a.any()) is True
+
+    # Length-1 1D array also converts cleanly to Python scalars
+    b = da.asarray([5])
+    assert int(b) == 5
+    assert float(b) == 5.0
+    assert complex(b) == 5 + 0j
+    assert operator.index(b) == 5
+    assert bool(b) is True
+
+    # Multi-element arrays raise the same errors as legacy dask.array.Array
+    multi = da.asarray([1, 2, 3], chunks=2)
+    with pytest.raises(ValueError, match="ambiguous"):
+        bool(multi)
+    for fn in (int, float, complex, operator.index):
+        with pytest.raises(TypeError, match="length-1"):
+            fn(multi)
