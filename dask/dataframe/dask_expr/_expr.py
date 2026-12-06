@@ -939,7 +939,6 @@ class MapOverlapAlign(Expr):
             self.align_dataframes,
             self.token,
             self.kwargs,
-            None,
             *args[1:],
         )
 
@@ -957,7 +956,6 @@ class MapOverlap(MapPartitions):
         "align_dataframes",
         "token",
         "kwargs",
-        "required_columns",
     ]
     _defaults: ClassVar[dict[str, AnyType]] = {
         "meta": None,
@@ -967,7 +965,6 @@ class MapOverlap(MapPartitions):
         "clear_divisions": False,
         "align_dataframes": False,
         "token": None,
-        "required_columns": None,
     }
 
     @functools.cached_property
