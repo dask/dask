@@ -776,6 +776,15 @@ def test_push():
         np.testing.assert_equal(actual, expected)
 
 
+@pytest.mark.xfail(da._array_expr_enabled(), reason="push needed")
+def test_push_empty_chunk():
+    bottleneck = pytest.importorskip("bottleneck")
+    values = np.array([1.0, np.nan, np.nan, 2.0, np.nan])
+    array = from_array(values, chunks=((2, 0, 3),))
+
+    assert_eq(push(array, n=None, axis=0), bottleneck.push(values))
+
+
 @pytest.mark.parametrize("boundary", ["reflect", "periodic", "nearest", "none"])
 def test_trim_boundary(boundary):
     x = da.from_array(np.arange(24).reshape(4, 6), chunks=(2, 3))
