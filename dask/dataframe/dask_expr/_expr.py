@@ -1629,14 +1629,6 @@ class AsType(Elemwise):
     operation = M.astype
     _filter_passthrough = True
 
-    def _filter_passthrough_available(self, parent, dependents):
-        # Casting a predicate to bool must happen before filtering. Pushing the
-        # filter through this operation changes DataFrame[boolean Series] into
-        # Series[original values], which is not equivalent to pandas indexing.
-        if pd.api.types.is_bool_dtype(self.operand("dtypes")):
-            return False
-        return super()._filter_passthrough_available(parent, dependents)
-
     @functools.cached_property
     def _meta(self):
         def _cat_dtype_without_categories(dtype):
