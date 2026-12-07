@@ -539,6 +539,7 @@ DataFrame Groupby
    GroupBy.max
    GroupBy.mean
    GroupBy.min
+   GroupBy.quantile
    GroupBy.size
    GroupBy.std
    GroupBy.sum
@@ -572,6 +573,7 @@ Series Groupby
    SeriesGroupBy.mean
    SeriesGroupBy.min
    SeriesGroupBy.nunique
+   SeriesGroupBy.quantile
    SeriesGroupBy.size
    SeriesGroupBy.std
    SeriesGroupBy.sum
