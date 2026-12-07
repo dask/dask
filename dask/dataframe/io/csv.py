@@ -116,7 +116,7 @@ def coerce_dtypes(df, dtypes):
             else:
                 try:
                     df[c] = df[c].astype(dtypes[c])
-                except Exception as e:
+                except (OverflowError, TypeError, ValueError) as e:
                     bad_dtypes.append((c, actual, desired))
                     errors.append((c, e))
 
@@ -934,7 +934,7 @@ def to_csv(
         )
     if compute:
         if compute_kwargs is None:
-            compute_kwargs = dict()
+            compute_kwargs = {}
 
         if scheduler is not None:
             warn(

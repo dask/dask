@@ -21,7 +21,8 @@ setuptools-scm = "*"
 
 [package.run-dependencies]
 click = ">=8.1"
-cloudpickle = ">=3.0.0"
+# 3.1.3 breaks traceback source lines: https://github.com/cloudpipe/cloudpickle/issues/628
+cloudpickle = ">=3.0.0,<3.1.3"
 fsspec = ">=2021.9.0"
 packaging = ">=20.0"
 partd = ">=1.4.0"
@@ -41,17 +42,21 @@ python = "=3.10"
 click = "=8.1"
 cloudpickle = "=3.0.0"
 fsspec = "=2021.9.0"
-packaging = "=20.0"
 partd = "=1.4.0"
 pyyaml = "=5.4.1"
 toolz = "=0.12.0"
 importlib-metadata = "=4.13.0"
 
+[feature.mindeps-packaging.dependencies]
+# Pinned in mindeps-{non-optional,array,dataframe,distributed}.
+# mindeps-optional uses a higher version required by xarray.
+packaging = "=20.0"
+
 [feature.mindeps-array.dependencies]
-numpy = "=1.24.4"
+numpy = "=1.24.0"
 
 [feature.mindeps-dataframe.dependencies]
-numpy = "=1.24.4"
+numpy = "=1.24.1"  # Fixes pandas->numpy warnings
 pandas = "=2.0"
 pyarrow = "=16.0"
 
@@ -59,15 +64,36 @@ pyarrow = "=16.0"
 platforms = ["linux-64", "osx-arm64", "win-64"]
 
 [feature.mindeps-optional.dependencies]
-numpy = "=1.24.4"
+packaging = "=21.3"  # xarray requires >=21.3
+
+# Core optional dependencies
+numpy = "=1.24.1"  # Fixes pandas->numpy warnings
 pandas = "=2.0"
 pyarrow = "=16.0"
-# optional dependencies pulled in by pip install dask[diagnostics]
+
+# Optional s3 I/O
+boto3 = "=1.17.0"
+botocore = "=1.20.106"
+moto = "=2.2.0"
+s3fs = "=2021.9.0"
+flask = "=1.1.2"
+itsdangerous = "=1.1.0"
+werkzeug = "=2.0.3"
+
+# Optional dependencies pulled in by pip install dask[diagnostics]
 bokeh = "=3.1.0"
 jinja2 = "=2.10.3"
-# optional dependencies pulled in by pip install dask[complete]
+
+# Compression and hashing
 lz4 = "=4.3.2"
-# optional dependencies used by dask
+mmh3 = "=3.0.0"
+python-cityhash = "=0.4.6"
+python-snappy = "=0.7.1"
+python-xxhash = "=2.0.2"
+
+# Other optional dependencies
+aiohttp = "=3.8.0"
+bottleneck = "=1.3.7"
 cachey = "=0.1.1"
 crick = "=0.0.5"
 cytoolz = "=0.11.2"
@@ -76,18 +102,19 @@ fastavro = "=1.4.7"
 h5py = "=3.7.0"
 hdf5 = "=1.12.2"
 ipycytoscape = "=1.0.1"
+ipykernel = "=6.5.0"
+ipywidgets = "=7.7.1"
 ipython = "=7.30.1"
+jsonschema = "=3.2.0"
 matplotlib = "=3.5.0"
 pyparsing = "=3.0.1"  # matplotlib dependency
 mimesis = "=5.3.0"
-mmh3 = "=3.0.0"
 numba = "=0.59.1"
+numbagg = "=0.8.0"
 psutil = "=5.8.0"
-python-cityhash = "=0.4.6"
+pytables = "=3.7.0"
 python-graphviz = "=0.8.4"
-python-snappy = "=0.7.1"
-python-xxhash = "=2.0.2"
-s3fs = "=2021.9.0"
+requests = "=2.26.0"
 scikit-image = "=0.19.0"
 scikit-learn = "=1.0.2"
 scipy = "=1.10.0"
@@ -96,8 +123,8 @@ sparse = "=0.13.0"
 sqlalchemy = "=1.4.26"
 tblib = "=1.6.0"
 tiledb-py = "=0.27.0"
+xarray = "=2023.8.0"
 zarr = "=2.12.0"
-bottleneck = "=1.3.7"
 
 [feature.optional.dependencies]
 numpy = "*"
@@ -122,35 +149,34 @@ python-snappy = "*"
 python-xxhash = "*"
 
 # Other optional dependencies
+aiohttp = "*"
 bottleneck = "*"
+cachey = "*"
+# - crick  # Temporarily in feature.optional-problematic below
+cytoolz = "*"
+flask = "*"
+h5py = "*"
+ipycytoscape = "*"
+# ipykernel = "*"  # Temporarily in feature.optional-gil below
+ipython = "*"
+ipywidgets = "*"
+jsonschema = "*"
+matplotlib = "*"
 mimesis = "*"
 numba = "*"
 numbagg = "*"
-flask = "*"
-h5py = "*"
-pytables = "*"
-# zarr = "*"  # Temporarily in feature.optional-gil below
-# tiledb-py = "*"  # Temporarily in feature.optional-problematic below
-xarray = "*"
-sqlalchemy = "*"
-jsonschema = "*"
-httpretty = "*"
-aiohttp = "*"
-# - crick  # Temporarily in feature.optional-problematic below
-cytoolz = "*"
-ipython = "*"
-ipycytoscape = "*"
-ipywidgets = "*"
-# ipykernel = "*"  # Temporarily in feature.optional-gil below
 psutil = "*"
+pytables = "*"
+python-graphviz = "*"
 requests = "*"  # Optional dependency of fsspec
 # scikit-image = "*"  # Temporarily in feature.optional-problematic below
 scikit-learn = "*"
 scipy = "*"
 sparse = "*"
-cachey = "*"
-python-graphviz = "*"
-matplotlib = "*"
+sqlalchemy = "*"
+# tiledb-py = "*"  # Temporarily in feature.optional-problematic below
+xarray = "*"
+# zarr = "*"  # Temporarily in feature.optional-gil below
 
 # Optional dependencies that don't work yet in free-threading
 [feature.optional-gil.dependencies]
@@ -220,8 +246,6 @@ python-freethreading = "=3.14"
 numpy = "=2.5"
 pandas = "=3.1"
 pyarrow = "=26.0"
-# see continuous_integration/pixi-recipes/README.md
-brotli-python = { path = "continuous_integration/pixi-recipes/brotli" }
 
 [feature.py315.dependencies]
 python = "=3.15"
@@ -233,7 +257,7 @@ python-freethreading = "=3.15"
 platforms = ["linux-64", "osx-arm64"]
 
 [feature.nightly.dependencies]
-python = "=3.14"
+python = "=3.15"
 # Need nodejs to build bokeh from sources.
 # Can't use bokeh nightlies from the bokeh/label/dev channel because
 # it would downgrade NumPy to the latest release (and building
@@ -292,14 +316,14 @@ doctest = "pytest --doctest-modules --ignore-glob='*/test_*.py' --ignore=dask/ar
 test-array-expr = { cmd = "pytest --cov --cov-report=xml --junit-xml=pytest.xml --dist loadgroup -n auto --runslow --runarrayexpr", env = { DASK_ARRAY__QUERY_PLANNING = "True" } }
 
 [feature.lint.dependencies]
-python = "=3.14"
+python = "=3.15"
 pre-commit = "*"
 
 [feature.lint.tasks]
 lint = "pre-commit run --all-files"
 
 [feature.build.dependencies]
-python = "=3.14"
+python = "=3.15"
 conda-build = "*"
 anaconda-client = "*"
 
@@ -314,10 +338,10 @@ description = "Upload to anaconda.org. Requires ANACONDA_API_TOKEN env variable 
 
 [environments]
 default = ["py315", "optional", "optional-gil", "test", "distributed"]  # Same as py315
-mindeps-non-optional = ["mindeps-non-optional", "test"]
-mindeps-array = ["mindeps-non-optional", "mindeps-array", "test"]
-mindeps-dataframe = ["mindeps-non-optional", "mindeps-dataframe", "test"]
-mindeps-distributed = ["mindeps-non-optional", "test", "distributed"]
+mindeps-non-optional = ["mindeps-non-optional", "mindeps-packaging", "test"]
+mindeps-array = ["mindeps-non-optional", "mindeps-packaging", "mindeps-array", "test"]
+mindeps-dataframe = ["mindeps-non-optional", "mindeps-packaging", "mindeps-dataframe", "test"]
+mindeps-distributed = ["mindeps-non-optional", "mindeps-packaging", "test", "distributed"]
 mindeps-optional = ["mindeps-non-optional", "mindeps-optional", "test", "distributed"]
 py310 = ["py310", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
 py311 = ["py311", "optional", "test", "distributed", "optional-gil", "optional-problematic"]
