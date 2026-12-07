@@ -477,6 +477,8 @@ def map_blocks(
             None,
             tuple(extra_names),
             None,
+            len(out_ind) if enforce_ndim else None,
+            None,
             *concat(extra_argpairs),
             *concat(argpairs),
             dtype=out.dtype,
