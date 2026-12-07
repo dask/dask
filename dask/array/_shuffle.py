@@ -225,10 +225,6 @@ def _shuffle(chunks, indexer, axis, in_name, out_name, token):
     sorter_name = "shuffle-sorter-"
     taker_name = "shuffle-taker-"
 
-    old_blocks = {
-        old_index: (in_name,) + old_index
-        for old_index in np.ndindex(tuple([len(c) for c in chunks]))
-    }
     for new_chunk_idx, new_chunk_taker in enumerate(new_chunks):
         new_chunk_taker = np.array(new_chunk_taker)
         sorter = np.argsort(new_chunk_taker).astype(dtype)
@@ -249,8 +245,7 @@ def _shuffle(chunks, indexer, axis, in_name, out_name, token):
             for c, b_start, b_end in zip(
                 source_chunk_nr, taker_boundary[:-1], taker_boundary[1:]
             ):
-                # insert our axis chunk id into the chunk_tuple
-                chunk_key = convert_key(chunk_tuple, c, axis)
+                input_key = (in_name,) + convert_key(chunk_tuple, int(c), axis)
                 name = (split_name, next(split_name_suffixes))
                 this_slice = slices.copy()
 
@@ -274,7 +269,7 @@ def _shuffle(chunks, indexer, axis, in_name, out_name, token):
                     taker_cache[c] = taker_key
 
                 intermediates[name] = Task(
-                    name, _getitem, TaskRef(old_blocks[chunk_key]), TaskRef(taker_key)
+                    name, _getitem, TaskRef(input_key), TaskRef(taker_key)
                 )
                 merge_keys.append(name)
 
