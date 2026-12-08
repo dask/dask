@@ -697,9 +697,23 @@ def test_groupby_quantile_group_and_quantile_order(sort):
     expected = pdf.groupby("group", sort=sort, dropna=False)["value"].quantile(q)
 
     assert result.npartitions == (1 if sort else df.npartitions)
-    assert_eq(result, expected, sort_results=not sort)
-    if not sort:
-        for _, group in result.compute().groupby(level=0, dropna=False):
+    if sort:
+        assert_eq(result, expected, sort_results=False)
+    else:
+        computed = result.compute()
+        assert computed.index.names == expected.index.names
+        # Sorting a null-bearing MultiIndex warns on pandas 2.1.
+        # A stable sort on the group column preserves the order of q within groups.
+        assert_eq(
+            computed.reset_index().sort_values(
+                "group", kind="stable", ignore_index=True
+            ),
+            expected.reset_index().sort_values(
+                "group", kind="stable", ignore_index=True
+            ),
+            sort_results=False,
+        )
+        for _, group in computed.groupby(level=0, dropna=False):
             assert group.index.get_level_values(-1).tolist() == q
 
 
