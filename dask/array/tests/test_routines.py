@@ -6,6 +6,7 @@ import pickle
 import sys
 import warnings
 from numbers import Number
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -17,6 +18,9 @@ np = pytest.importorskip("numpy")
 import dask.array as da
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_220, AxisError
 from dask.array.utils import allclose, assert_eq, same_keys
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
 
 if da._array_expr_enabled():
     pytest.skip("parametrize using unsupported functions", allow_module_level=True)
@@ -752,7 +756,7 @@ def test_searchsorted(a, a_chunks, v, v_chunks, side):
 
 
 @pytest.mark.parametrize("query", [10, [10, -20], np.array([[10], [-20]])])
-def test_searchsorted_array_like(query: int | list[int] | np.ndarray) -> None:
+def test_searchsorted_array_like(query: int | list[int] | NDArray) -> None:
     a = [-10, 0, 10, 10, 30]
     assert_eq(da.searchsorted(a, query), np.searchsorted(a, query))
     rechunked = da.asarray(a, chunks=3)
