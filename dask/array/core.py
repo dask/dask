@@ -3652,10 +3652,7 @@ def from_array(
         asarray = not hasattr(x, "__array_function__")
 
     if hasattr(type(x), "read_chunk_sizes"):
-        # Zarr >= 3.2 describes every chunk grid through these properties,
-        # while `.chunks` and `.shards` raise for rectilinear grids.
-        # Write chunks (shards, if any) are the smallest region that is safe
-        # to write, and thus a better starting point for "auto".
+        # zarr >= 3.2: `.chunks` / `.shards` raise for rectilinear grids
         previous_chunks = _zarr_chunk_sizes(
             x.write_chunk_sizes if chunks == "auto" else x.read_chunk_sizes
         )
@@ -3807,11 +3804,7 @@ def from_zarr(
 
 
 def _zarr_chunk_sizes(sizes):
-    """Zarr's ``read_chunk_sizes`` / ``write_chunk_sizes`` as dask chunks.
-
-    zarr-python gives ``()`` for a zero-length dimension, dask expects ``(0,)``.
-    Remove once the minimum zarr includes zarr-developers/zarr-python#4714.
-    """
+    # zarr gives () for zero-length dims until zarr-developers/zarr-python#4714
     return tuple((0,) if len(s) == 0 else s for s in sizes)
 
 
