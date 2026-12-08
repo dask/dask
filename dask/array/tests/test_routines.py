@@ -728,6 +728,8 @@ def test_digitize():
     [
         [[], 1, [], 1],
         [[0], 1, [0], 1],
+        [[-10, 0, 10, 10, 30], 3, 10, ()],
+        [[-10, 0, 10, 10, 30], 3, -20, ()],
         [[-10, 0, 10, 20, 30], 3, [11, 30], 2],
         [[-10, 0, 10, 20, 30], 3, [11, 30, -20, 1, -10, 10, 37, 11], 5],
         [[-10, 0, 10, 20, 30], 3, [[11, 30, -20, 1, -10, 10, 37, 11]], 5],
@@ -747,6 +749,14 @@ def test_searchsorted(a, a_chunks, v, v_chunks, side):
     assert out.shape == vd.shape
     assert out.chunks == vd.chunks
     assert_eq(out, np.searchsorted(a, v, side))
+
+
+@pytest.mark.parametrize("query", [10, [10, -20], np.array([[10], [-20]])])
+def test_searchsorted_array_like(query: int | list[int] | np.ndarray) -> None:
+    a = [-10, 0, 10, 10, 30]
+    assert_eq(da.searchsorted(a, query), np.searchsorted(a, query))
+    rechunked = da.asarray(a, chunks=3)
+    assert_eq(np.searchsorted(rechunked, query), np.searchsorted(a, query))
 
 
 def test_searchsorted_sorter_not_implemented():

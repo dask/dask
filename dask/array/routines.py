@@ -800,16 +800,17 @@ def digitize(a, bins, right=False):
 
 
 def _searchsorted_block(x, y, side):
-    res = np.searchsorted(x, y, side=side)
+    res = asarray_safe(np.searchsorted(x, y, side=side), like=x)
     # 0 is only correct for the first block of a, but blockwise doesn't have a way
     # of telling which block is being operated on (unlike map_blocks),
     # so set all 0 values to a special value and set back at the end of searchsorted
     res[res == 0] = -1
-    return res[np.newaxis, :]
+    return res[np.newaxis]
 
 
 @derived_from(np)
 def searchsorted(a, v, side="left", sorter=None):
+    a = asarray(a)
     if a.ndim != 1:
         raise ValueError("Input array a must be one dimensional")
 
@@ -819,6 +820,8 @@ def searchsorted(a, v, side="left", sorter=None):
         )
 
     # call np.searchsorted for each pair of blocks in a and v
+    if not isinstance(v, Array):
+        v = asarray(v, like=a._meta)
     meta = np.searchsorted(a._meta, v._meta)
     out = blockwise(
         _searchsorted_block,
