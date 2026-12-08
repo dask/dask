@@ -22,7 +22,7 @@ WINDOWS = sys.platform == "win32"
 
 
 VERSIONS = {
-    "numpy": "1.21.0",
+    "numpy": "1.24.0",
     "pandas": "2.0.0",
     "bokeh": "3.1.0",
     "jinja2": "2.10.3",

@@ -532,7 +532,7 @@ def test_merge_asof_on_left_right(left_col, right_col):
 
 def test_merge_asof_with_various_npartitions():
     # https://github.com/dask/dask/issues/8999
-    df = pd.DataFrame(dict(ts=[pd.to_datetime("1-1-2020")] * 3, foo=[1, 2, 3]))
+    df = pd.DataFrame({"ts": [pd.to_datetime("1-1-2020")] * 3, "foo": [1, 2, 3]})
     expected = pd.merge_asof(left=df, right=df, on="ts")
 
     for npartitions in range(1, 5):
@@ -1497,12 +1497,12 @@ def test_merge_by_multiple_columns(how, shuffle_method):
     "kwargs",
     [
         {},
-        dict(id_vars="int"),
-        dict(value_vars="int"),
-        dict(value_vars=["obj", "int"], var_name="myvar"),
-        dict(id_vars="s1", value_vars=["obj", "int"], value_name="myval"),
-        dict(value_vars=["obj", "s1"]),
-        dict(value_vars=["s1", "s2"]),
+        {"id_vars": "int"},
+        {"value_vars": "int"},
+        {"value_vars": ["obj", "int"], "var_name": "myvar"},
+        {"id_vars": "s1", "value_vars": ["obj", "int"], "value_name": "myval"},
+        {"value_vars": ["obj", "s1"]},
+        {"value_vars": ["s1", "s2"]},
     ],
 )
 def test_melt(kwargs):
@@ -1718,9 +1718,11 @@ def test_concat_unknown_divisions_errors():
     aa = dd.from_pandas(a, npartitions=2, sort=False).clear_divisions()
     bb = dd.from_pandas(b, npartitions=2, sort=False).clear_divisions()
 
-    with pytest.raises(ValueError):
-        with pytest.warns(UserWarning):  # Concat with unknown divisions
-            dd.concat([aa, bb], axis=1).compute()
+    with (
+        pytest.raises(ValueError),
+        pytest.warns(UserWarning),  # Concat with unknown divisions
+    ):
+        dd.concat([aa, bb], axis=1).compute()
 
 
 def test_concat3():
@@ -2025,6 +2027,21 @@ def test_concat_categorical_mixed_simple():
     assert_eq(result, expected)
 
 
+@pytest.mark.parametrize(
+    "index",
+    [
+        pd.Index([2]),
+        pd.Index(["b"]),
+        pd.Index([None]),
+        pd.Index([(2,)], tupleize_cols=False),
+    ],
+)
+def test_concat_multiindex_with_plain_index(index: pd.Index) -> None:
+    first = pd.MultiIndex.from_tuples([(1, "a")], names=["x", "y"])
+    expected = pd.Index([*first, *index], tupleize_cols=False)
+    assert_eq(concat([first, index]), expected)
+
+
 def test_concat_datetimeindex():
     # https://github.com/dask/dask/issues/2932
     b2 = pd.DataFrame(
@@ -2053,8 +2070,9 @@ def test_concat_datetimeindex():
 def check_append_with_warning(dask_obj, dask_append, pandas_obj, pandas_append):
     with pytest.warns(FutureWarning, match="append method is deprecated"):
         expected = pandas_obj.append(pandas_append)
+    with pytest.warns(FutureWarning, match="append method is deprecated"):
         result = dask_obj.append(dask_append)
-        assert_eq(result, expected)
+    assert_eq(result, expected)
 
     return result
 
@@ -2104,7 +2122,7 @@ def test_merge_outer_empty():
     df = dd.from_pandas(df, npartitions=10)
     empty_df = dd.from_pandas(pd.DataFrame(), npartitions=10)
 
-    for x in range(0, k_clusters + 1):
+    for x in range(k_clusters + 1):
         assert_eq(
             dd.merge(empty_df, df[df.cluster == x], how="outer"),
             df[df.cluster == x],

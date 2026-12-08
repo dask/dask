@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import pandas as pd
 
@@ -148,7 +148,7 @@ _FORMAT_FNS = {"nbytes": format_bytes, "nrows": "{:,.0f}".format}
 def _metric_to_graphviz(metric: str, statistics: dict[str, Any]):
     format_fn = _FORMAT_FNS[metric]
     quantiles = (
-        "[" + ", ".join([format_fn(pctl) for pctl in statistics.pop("quantiles")]) + "]"  # type: ignore[operator]
+        "[" + ", ".join([format_fn(pctl) for pctl in statistics.pop("quantiles")]) + "]"
     )
     count = statistics["count"]
     total = statistics["total"]
@@ -156,7 +156,7 @@ def _metric_to_graphviz(metric: str, statistics: dict[str, Any]):
     return "<BR />".join(
         [
             f"<B>{metric}:</B>",
-            f"{format_fn(total / count)} ({format_fn(total)} / {count:,})",  # type: ignore[operator]
+            f"{format_fn(total / count)} ({format_fn(total)} / {count:,})",
             f"{quantiles}",
         ]
     )
@@ -197,7 +197,7 @@ def collect_statistics(frame, analysis_id, expr_name):
 
 
 class Analyze(Blockwise):
-    _parameters = ["frame", "analysis_id", "expr_name"]
+    _parameters: ClassVar[list[str]] = ["frame", "analysis_id", "expr_name"]
 
     operation = staticmethod(collect_statistics)
 
