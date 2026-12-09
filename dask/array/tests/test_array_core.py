@@ -4961,6 +4961,8 @@ def test_zarr_roundtrip():
 def test_from_zarr_rejects_pickle_codec():
     zarr = pytest.importorskip("zarr")
     numcodecs = pytest.importorskip("numcodecs")
+    if Version(zarr.__version__) >= Version("3.0.0.a0"):
+        pytest.skip("zarr 3 has no object codecs and refuses such an array itself")
 
     with tmpdir() as d:
         z = zarr.open_array(
@@ -4977,12 +4979,6 @@ def test_from_zarr_rejects_pickle_codec():
         # from_zarr must refuse it before building the graph.
         with pytest.raises(ValueError, match="pickle"):
             da.from_zarr(d)
-
-    # An ordinary store (no pickle codec) is unaffected.
-    with tmpdir() as d:
-        a = da.arange(6, chunks=3)
-        a.to_zarr(d)
-        assert_eq(da.from_zarr(d), a)
 
 
 @pytest.mark.slow

@@ -3743,12 +3743,19 @@ def _reject_zarr_pickle_codec(z) -> None:
     untrusted source. Reject it up front rather than deserialize it, mirroring
     NumPy's ``allow_pickle=False`` default.
     """
-    codecs = []
-    for attr in ("filters", "compressor"):
-        value = getattr(z, attr, None)
-        if value:
-            codecs.extend(value if isinstance(value, (list, tuple)) else [value])
-    codecs.extend(getattr(getattr(z, "metadata", None), "codecs", None) or [])
+    if _zarr_v3():
+        # Read the codecs off the metadata rather than off the array, since
+        # zarr 3 deprecated ``Array.compressor``. v2 metadata declares
+        # numcodecs filters/compressor, v3 metadata declares codecs.
+        meta = z.metadata
+        codecs = (
+            *(getattr(meta, "filters", None) or ()),
+            *(getattr(meta, "codecs", None) or ()),
+            getattr(meta, "compressor", None),
+        )
+    else:
+        codecs = (*(z.filters or ()), z.compressor)
+
     for codec in codecs:
         if getattr(codec, "codec_id", None) == "pickle":
             raise ValueError(
