@@ -783,6 +783,27 @@ def test_topk_argtopk2(npfunc, daskfunc, split_every, chunksize):
     assert_eq(npfunc(npa)[:k], daskfunc(a, -k, split_every=split_every))
 
 
+@pytest.mark.parametrize("axis", [0, -1])
+@pytest.mark.parametrize("chunksize", [1, 2, 4, -1])
+@pytest.mark.parametrize("split_every", [2, 4])
+@pytest.mark.parametrize("k_sign", [0, -1, 1])
+def test_argtopk_empty_or_full_selection(
+    axis: int, chunksize: int, split_every: int, k_sign: int
+) -> None:
+    data = np.random.default_rng(42).permutation(32).reshape(4, 8)
+    array = da.from_array(data, chunks=chunksize)
+    k = k_sign * data.shape[axis]
+    expected = np.argsort(data, axis=axis)
+    selection = [slice(None)] * data.ndim
+    if k == 0:
+        selection[axis] = slice(0, 0)
+    elif k > 0:
+        selection[axis] = slice(None, None, -1)
+    expected = expected[tuple(selection)]
+
+    assert_eq(da.argtopk(array, k, axis=axis, split_every=split_every), expected)
+
+
 def test_topk_argtopk3():
     a = da.random.default_rng().random((10, 20, 30), chunks=(4, 8, 8))
 
