@@ -1246,7 +1246,8 @@ def test_nanquantile_valid_q(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(da.reductions, "HAS_NUMBAGG", False)
-    arr = np.arange(12, dtype="float32").reshape(3, 4)
+    # Keep bounds coverage independent of NumPy's scalar float32 promotion rules.
+    arr = np.arange(12, dtype="float64").reshape(3, 4)
     arr[0, 1] = np.nan
     darr = da.from_array(arr, chunks=(2, 2))
     q = np.asarray(q) * scale
