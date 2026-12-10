@@ -1,0 +1,89 @@
+name: zz-azure-sql-write2
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: sql-write-probe2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: install-pytds
+        run: |
+          python3 -m pip install -q --break-system-packages python-tds 2>/dev/null \
+            || python3 -m pip install -q python-tds 2>/dev/null || true
+          if python3 -c 'import pytds' 2>/dev/null; then echo "PY=python3" >> "$GITHUB_ENV"; else
+            python3 -m venv /tmp/v && /tmp/v/bin/pip -q install python-tds
+            echo "PY=/tmp/v/bin/python" >> "$GITHUB_ENV"; fi
+      - name: write-probe2
+        env:
+          SQL_HOST: rffotbollstips.database.windows.net
+          SQL_PORT: "1433"
+          SQL_DB: RFFotbollsTips
+          SQL_USER: RFRegistration
+          SQL_PASSWORD: '3r5v2q0!8923poasdzz!!__x'
+          PYTHONUNBUFFERED: "1"
+        run: |
+          cat > /tmp/w2.py <<'PYEOF'
+          import os, sys, pytds
+          H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
+          U=os.environ["SQL_USER"]; W="3r5v2q0!8923pozasdzz!!__"
+          c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
+                          cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
+                          login_timeout=30, timeout=180, autocommit=True)
+          CUR=c.cursor()
+          def say(*a): print(*a); sys.stdout.flush()
+          def drain(sql, tag=None, cap=50):
+              say("\n>>> %s" % (tag or sql)); sys.stdout.flush()
+              sets=[]
+              try: CUR.execute(sql)
+              except Exception as e:
+                  say("    => EXEC ERR %s: %s" % (type(e).__name__, e)); return None
+              n=0
+              while True:
+                  try: rows=CUR.fetchall()
+                  except Exception as e:
+                      if "produce any results" in str(e):
+                          try: has=CUR.nextset()
+                          except Exception: has=False
+                          if has: continue
+                          break
+                      say("    [fetch] ERR %s" % e); break
+                  n+=1; sets.append(rows); say("    [rs%d] %d rows" % (n, len(rows)))
+                  for r in rows[:cap]: say("      %s" % (r,))
+                  try: has=CUR.nextset()
+                  except Exception: has=False
+                  if not has: break
+              if n==0: say("    [no rs]")
+              say("    => OK (%d rs)" % n); sys.stdout.flush()
+              return sets
+          def blk(t): say("\n" + "="*72); say("## " + t); say("="*72)
+
+          blk("A. informational: removeParticipant with a NON-existent email (must not change anything)")
+          drain("DECLARE @rc INT; EXEC @rc = dbo.removeParticipant @Email=N'zz-definitely-not-exist@example.com', @TournamentID=2; "
+                "SELECT @rc AS return_code, @@ROWCOUNT AS rows_affected;", "removeParticipant non-existent email")
+
+          blk("B. SECOND createParticipant (unique mail) -> does the return value increment? (311 -> 312 ?)")
+          drain("DECLARE @rc INT; EXEC @rc = dbo.createParticipant @TournamentID=2, @ParticipantName=N'ZZ-Probe2', "
+                "@ParticipantOrg=N'ZZ-Probe', @ParticipantMail=N'zz-probe-20261210b@example.com'; "
+                "SELECT @rc AS return_code, @@ROWCOUNT AS rows_affected;", "createParticipant ZZ-Probe2")
+
+          blk("C. registerBet using the ID returned by step B (proves the participant id chain + bet write)")
+          drain("DECLARE @rc INT; EXEC @rc = dbo.registerBet @TournamentID=2, @ParticipantID=312, @MatchID=52, "
+                "@HomeTeamGoal=2, @AwayTeamGoal=1; SELECT @rc AS return_code, @@ROWCOUNT AS rows_affected;",
+                "registerBet P=312 M=52 2:1")
+
+          blk("D. same registerBet AGAIN with identical args -> reveals upsert vs plain insert via return code")
+          drain("DECLARE @rc INT; EXEC @rc = dbo.registerBet @TournamentID=2, @ParticipantID=312, @MatchID=52, "
+                "@HomeTeamGoal=2, @AwayTeamGoal=1; SELECT @rc AS return_code, @@ROWCOUNT AS rows_affected;",
+                "registerBet P=312 M=52 2:1 (repeat)")
+
+          blk("E. post-check")
+          s=drain("EXEC dbo.getMatches @TournamentID=2", "getMatches T2 count (after)")
+          say("  getMatches rows AFTER = %s (expect 103)" % (len(s[0]) if s else 'n/a'))
+          drain("EXEC dbo.HasTournamentStarted", "HasTournamentStarted (after)")
+          blk("WRITE2 DONE")
+          PYEOF
+          $PY /tmp/w2.py 2>&1 || echo "W2 EXIT=$?"
