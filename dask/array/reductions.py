@@ -1693,6 +1693,9 @@ def _custom_nanquantile(
             keepdims=keepdims,
             **kwargs,
         )
+    if not np.all((q >= 0) & (q <= 1)):
+        raise ValueError("Quantiles must be in the range [0, 1]")
+
     # nanquantile in NumPy is pretty slow if the quantile axis is slow because
     # each quantile has overhead.
     # This method works around this by calculating the quantile manually.
