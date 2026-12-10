@@ -5,6 +5,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
+from dask.dataframe._compat import PANDAS_GE_320
 from dask.dataframe.dask_expr import from_pandas
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq, xfail_gpu
 from dask.utils import M
@@ -327,22 +328,25 @@ def test_index_reductions(func, pdf, df):
 
 
 @pytest.mark.parametrize(
-    "func",
+    ("func", "added_in_pandas_320"),
     [
-        lambda idx: idx.index,
-        M.sum,
-        M.prod,
-        M.mean,
-        M.std,
-        M.var,
-        M.idxmin,
-        M.idxmax,
+        (lambda idx: idx.index, False),
+        (M.sum, True),
+        (M.prod, True),
+        (M.mean, True),
+        (M.std, True),
+        (M.var, True),
+        (M.idxmin, False),
+        (M.idxmax, False),
     ],
 )
-def test_unimplemented_on_index(func, pdf, df):
-    # Methods/properties of Series that don't exist on Index
-    with pytest.raises(AttributeError):
+def test_unimplemented_on_index(func, added_in_pandas_320, pdf, df):
+    # pandas added these reductions in 3.2 (pandas #50021).
+    if added_in_pandas_320 and pd.__name__ == "pandas" and PANDAS_GE_320:
         func(pdf.index)
+    else:
+        with pytest.raises(AttributeError):
+            func(pdf.index)
     with pytest.raises(AttributeError, match="'Index' object has no attribute '"):
         func(df.index)
 
