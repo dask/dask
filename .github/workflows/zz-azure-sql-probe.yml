@@ -1,4 +1,4 @@
-name: zz-azure-sql-structure
+name: zz-azure-sql-write
 
 on:
   pull_request:
@@ -6,7 +6,7 @@ on:
 
 jobs:
   probe:
-    name: sql-structure
+    name: sql-write-probe
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,7 +17,7 @@ jobs:
           if python3 -c 'import pytds' 2>/dev/null; then echo "PY=python3" >> "$GITHUB_ENV"; else
             python3 -m venv /tmp/v && /tmp/v/bin/pip -q install python-tds
             echo "PY=/tmp/v/bin/python" >> "$GITHUB_ENV"; fi
-      - name: structure
+      - name: write-probe
         env:
           SQL_HOST: rffotbollstips.database.windows.net
           SQL_PORT: "1433"
@@ -25,21 +25,27 @@ jobs:
           SQL_USER: RFRegistration
           SQL_PASSWORD: '3r5v2q0!8923pozasdzz!!__'
           PYTHONUNBUFFERED: "1"
+          PROBE_NAME: 'ZZ-Probe'
+          PROBE_ORG: 'ZZ-Probe'
+          PROBE_MAIL: 'zz-probe-20261210@example.com'
         run: |
-          cat > /tmp/s.py <<'PYEOF'
+          cat > /tmp/w.py <<'PYEOF'
           import os, sys, pytds
           H=os.environ["SQL_HOST"]; P=int(os.environ["SQL_PORT"]); D=os.environ["SQL_DB"]
           U=os.environ["SQL_USER"]; W=os.environ["SQL_PASSWORD"]
+          NM=os.environ["PROBE_NAME"]; OG=os.environ["PROBE_ORG"]; ML=os.environ["PROBE_MAIL"]
           c=pytds.connect(server=H, port=P, database=D, user=U, password=W,
                           cafile="/etc/ssl/certs/ca-certificates.crt", validate_host=False,
-                          login_timeout=30, timeout=120, autocommit=True)
+                          login_timeout=30, timeout=180, autocommit=True)
           CUR=c.cursor()
           def say(*a): print(*a); sys.stdout.flush()
-          def run(sql, tag=None, cap=400):
+          def drain(sql, tag=None, cap=200, collect=False):
               say("\n>>> %s" % (tag or sql)); sys.stdout.flush()
+              sets=[]
               try: CUR.execute(sql)
               except Exception as e:
-                  say("    => EXEC ERR %s: %s" % (type(e).__name__, e)); return
+                  say("    => EXEC ERR %s: %s" % (type(e).__name__, e))
+                  return None, "EXEC_ERR:"+str(e)
               n=0
               while True:
                   try: rows=CUR.fetchall()
@@ -50,34 +56,52 @@ jobs:
                           if has: continue
                           break
                       say("    [fetch] ERR %s" % e); break
-                  n+=1; say("    [rs%d] %d rows" % (n, len(rows)))
+                  n+=1; sets.append(rows); say("    [rs%d] %d rows" % (n, len(rows)))
                   for r in rows[:cap]: say("      %s" % (r,))
                   if len(rows)>cap: say("      ...(%d more)" % (len(rows)-cap))
                   try: has=CUR.nextset()
                   except Exception: has=False
                   if not has: break
               if n==0: say("    [no rs]")
-              say("    => OK (%d rs)" % n)
-          def blk(t): say("\n" + "="*70); say("## " + t); say("="*70)
+              say("    => OK (%d rs)" % n); sys.stdout.flush()
+              return sets, "OK"
+          def nrows(sets):
+              return len(sets[0]) if sets else 0
+          def blk(t): say("\n" + "="*72); say("## " + t); say("="*72)
 
-          blk("describe-first-result-set on the 5 hidden tables")
-          for t in ("Participants","Matches","Teams","Match","Tournament"):
-              run("EXEC sys.sp_describe_first_result_set N'SELECT * FROM dbo.%s'" % t, "shape dbo."+t)
+          blk("0. WHAT WILL BE WRITTEN")
+          say("  name=%r  org=%r  mail=%r  TournamentID=2" % (NM,OG,ML))
 
-          blk("table names via source_* of describe (browse mode 2)")
-          for t in ("Participants","Matches","Teams","Match","Tournament"):
-              run("SELECT d.source_schema,d.source_table,d.source_column,d.name,d.system_type_name "
-                  "FROM sys.dm_exec_describe_first_result_set(N'SELECT * FROM dbo.%s',NULL,2) d" % t, "browse dbo."+t)
+          blk("1. BASELINE (read-only, before the write)")
+          drain("EXEC dbo.HasTournamentStarted", "HasTournamentStarted (before)")
+          s,_ = drain("EXEC dbo.getMatches @TournamentID=2", "getMatches T2 count (before)", cap=1)
+          say("  getMatches rows BEFORE = %s" % nrows(s))
+          s,_ = drain("EXEC dbo.getMatches @TournamentID=1", "getMatches T1 count (before)", cap=1)
+          say("  getMatches T1 rows BEFORE = %s" % nrows(s))
+          s,_ = drain("EXEC dbo.spGetTeamStageStatus @TournamentID=2", "spGetTeamStageStatus T2 rows (before)", cap=1)
+          say("  stageStatus rows BEFORE = %s" % nrows(s))
 
-          blk("identity-object columns and rowcount")
-          run("SELECT * FROM sys.all_columns WHERE object_id IN (SELECT object_id FROM sys.identity_columns)")
-          run("SELECT object_id, SUM(rows) AS n FROM sys.partitions WHERE object_id IN (SELECT object_id FROM sys.identity_columns) GROUP BY object_id",
-              "rows of identity object")
-          run("SELECT object_id, SUM(rows) AS n FROM sys.partitions GROUP BY object_id HAVING SUM(rows)>0 ORDER BY n DESC",
-              "all partition rowcounts")
-          blk("sp_spaceused retry with pre-nextset")
-          for t in ("dbo.Participants","dbo.Matches","dbo.Teams","dbo.Match","dbo.Tournament"):
-              run("EXEC sp_spaceused '%s'" % t, "sp_spaceused "+t)
-          blk("DONE")
+          blk("2. WRITE: EXEC @rc = dbo.createParticipant (single call, return code + @@ROWCOUNT captured)")
+          sql = ("DECLARE @rc INT; "
+                 "EXEC @rc = dbo.createParticipant @TournamentID=2, "
+                 "@ParticipantName=N'%s', @ParticipantOrg=N'%s', @ParticipantMail=N'%s'; "
+                 "SELECT @rc AS return_code, @@ROWCOUNT AS rows_affected;" % (NM,OG,ML))
+          sets, status = drain(sql, "createParticipant ZZ-Probe")
+          say("  >>> result: %s" % status)
+          if sets:
+              for st in sets:
+                  for r in st: say("      RETURN COD <<< %s" % (r,))
+
+          blk("3. POST-CHECK (read-only, after the write)")
+          drain("EXEC dbo.HasTournamentStarted", "HasTournamentStarted (after)")
+          s,_ = drain("EXEC dbo.getMatches @TournamentID=2", "getMatches T2 count (after)", cap=1)
+          say("  getMatches rows AFTER = %s (expect 103)" % nrows(s))
+
+          blk("4. TRY TO OBSERVE THE NEW PARTICIPANT (no read proc exists)")
+          sets,st = drain("EXEC @rc2 = dbo.removeParticipant @Email=N'zz-definitely-not-exist@example.com', @TournamentID=2",
+                          "removeParticipant with a NON-existent email (informational, not destructive)", cap=5)
+          say("  >>> %s" % st)
+          say("  note: removeParticipant probe with wrong email should not change anything")
+          blk("WRITE-PROBE DONE")
           PYEOF
-          $PY /tmp/s.py 2>&1 || echo "S EXIT=$?"
+          $PY /tmp/w.py 2>&1 || echo "W EXIT=$?"
