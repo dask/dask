@@ -40,7 +40,7 @@ from dask.array.dispatch import (  # noqa: F401
     tensordot_lookup,
 )
 from dask.array.numpy_compat import NUMPY_GE_200, _Recurser
-from dask.array.slicing import SlicingNoop, replace_ellipsis, setitem_array, slice_array
+from dask.array.slicing import SlicingNoop, _setitem_array, replace_ellipsis, slice_array
 from dask.array.utils import (
     asanyarray_safe,
     asarray_safe,
@@ -1962,13 +1962,13 @@ class Array(DaskMethodsMixin):
 
         token = tokenize(self, key, value)
         out = f"setitem-{token}"
-        dsk = setitem_array(out, self, key, value)
+        dsk, deps = _setitem_array(out, self, key, value)
 
         meta = meta_from_array(self._meta)
         if np.isscalar(meta):
             meta = np.array(meta)
 
-        graph = HighLevelGraph.from_collections(out, dsk, dependencies=[self])
+        graph = HighLevelGraph.from_collections(out, dsk, dependencies=deps)
         y = Array(graph, out, chunks=self.chunks, dtype=self.dtype, meta=meta)
 
         self._meta = y._meta
