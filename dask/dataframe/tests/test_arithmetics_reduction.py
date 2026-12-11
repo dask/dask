@@ -974,7 +974,8 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
             "'DatetimeArray' does not implement reduction|could not convert|"
             "'ArrowStringArray' with dtype string"
             "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
+            "|Cannot perform reduction|"
+            r"dtype '(datetime64\[[^]]+\]|string)' does not support operation '(sum|prod|std|var)'",
         ):
             getattr(ddf, func)(numeric_only=False)
 
@@ -992,7 +993,8 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
             "'DatetimeArray' does not implement reduction|could not convert|"
             "'ArrowStringArray' with dtype string"
             "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
+            "|Cannot perform reduction|"
+            r"dtype '(datetime64\[[^]]+\]|string)' does not support operation '(sum|prod|std|var)'",
         ):
             getattr(ddf, func)()
     else:
