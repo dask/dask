@@ -73,6 +73,30 @@ def test_map_overlap(npartitions, use_dask_input):
         assert_eq(res, sol)
 
 
+def test_map_overlap_projection_of_added_column():
+    def add_column(frame):
+        frame = frame.copy()
+        frame["test"] = 1
+        return frame
+
+    pdf = pd.DataFrame(
+        {"a": np.random.rand(1000)},
+        index=pd.date_range("20230101", periods=1000, freq="s"),
+    )
+    ddf = dd.from_pandas(pdf, npartitions=10)
+    ddf["test"] = 0
+
+    result = ddf.map_overlap(
+        add_column,
+        before=pd.Timedelta("1min"),
+        after=pd.Timedelta("1min"),
+        meta=add_column(ddf._meta),
+    )["test"].head()
+
+    expected = pd.Series(1, index=pdf.index[:5], name="test")
+    assert_eq(result, expected)
+
+
 @pytest.mark.parametrize("use_dask_input", [True, False])
 @pytest.mark.parametrize("npartitions", [1, 4])
 @pytest.mark.parametrize("enforce_metadata", [True, False])

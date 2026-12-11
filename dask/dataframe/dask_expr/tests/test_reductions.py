@@ -340,11 +340,36 @@ def test_index_reductions(func, pdf, df):
     ],
 )
 def test_unimplemented_on_index(func, pdf, df):
-    # Methods/properties of Series that don't exist on Index
-    with pytest.raises(AttributeError):
-        func(pdf.index)
-    with pytest.raises(AttributeError, match="'Index' object has no attribute '"):
-        func(df.index)
+    # Preserve the pandas Index API as it grows: methods available on pandas
+    # Index should also work on Dask Index, while Series-only methods should
+    # continue to raise AttributeError.
+    try:
+        expected = func(pdf.index)
+    except AttributeError:
+        with pytest.raises(AttributeError, match="'Index' object has no attribute '"):
+            func(df.index)
+    else:
+        assert_eq(func(df.index), expected)
+
+
+@pytest.mark.parametrize("method", ["sum", "prod", "mean", "std", "var"])
+def test_index_reductions_when_pandas_supports_them(method, pdf, df, monkeypatch):
+    if not hasattr(pd.Index, method):
+
+        def reduction(index, *, axis=None, skipna=True, min_count=0, ddof=1, **kwargs):
+            series = pd.Series(index)
+            method_kwargs = {"skipna": skipna}
+            if method in {"sum", "prod"}:
+                method_kwargs["min_count"] = min_count
+            if method in {"std", "var"}:
+                method_kwargs["ddof"] = ddof
+            return getattr(series, method)(**method_kwargs)
+
+        monkeypatch.setattr(pd.Index, method, reduction, raising=False)
+
+    expected = getattr(pdf.index, method)()
+    result = getattr(df.index, method)()
+    assert_eq(result, expected)
 
 
 def test_cov_corr(df, pdf):
