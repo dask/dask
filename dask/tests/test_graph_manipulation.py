@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 import time
 from operator import add
+from threading import Lock
 
 import pytest
 
@@ -25,13 +26,15 @@ zarr = import_or_none("zarr")
 class NodeCounter:
     def __init__(self):
         self.n = 0
+        self._lock = Lock()
 
     def __dask_tokenize__(self):
         return type(self), self.n
 
     def f(self, x):
         time.sleep(random.random() / 100)
-        self.n += 1
+        with self._lock:
+            self.n += 1
         return x
 
 
