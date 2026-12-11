@@ -4705,6 +4705,11 @@ for name in [
     setattr(Series, name, _wrap_expr_method_operator(name, Series))
 
 
+# pandas < 3.2 has no numeric reductions on Index; derive their docstrings from
+# Series, which is where the semantics come from
+_REDUCTION_DOCS = pd.Index if PANDAS_GE_320 else pd.Series
+
+
 class Index(Series):
     """Index-like Expr Collection.
 
@@ -4829,79 +4834,51 @@ class Index(Series):
             o.update(self._cat_attributes)
         return list(o)
 
-    # pandas 3.2 added the numeric reductions to Index. They share the Series
-    # semantics, minus numeric_only and axis=1, so defer to the Series
-    # implementation; on older pandas keep raising AttributeError, like pandas.
+    # Numeric reductions. pandas 3.2 added them to Index, and they share the Series
+    # semantics minus numeric_only and axis=1, so defer to the Series implementation
+    # on every pandas version, including the ones where pandas.Index lacks them.
 
-    if not PANDAS_GE_320:
+    @derived_from(_REDUCTION_DOCS)
+    def sum(self, axis=0, skipna=True, min_count=0, split_every=False):
+        self._validate_axis(axis)
+        return self.to_series().sum(
+            skipna=skipna, min_count=min_count, split_every=split_every
+        )
 
-        def sum(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'sum'")
+    @derived_from(_REDUCTION_DOCS)
+    def prod(self, axis=0, skipna=True, min_count=0, split_every=False):
+        self._validate_axis(axis)
+        return self.to_series().prod(
+            skipna=skipna, min_count=min_count, split_every=split_every
+        )
 
-        def prod(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'prod'")
+    @derived_from(_REDUCTION_DOCS)
+    def mean(self, axis=0, skipna=True, split_every=False):
+        self._validate_axis(axis)
+        # Let pandas raise for dtypes that don't support the reduction
+        self._meta.to_series().mean(skipna=skipna)
+        return self.to_series().mean(skipna=skipna, split_every=split_every)
 
-        def mean(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'mean'")
+    @derived_from(_REDUCTION_DOCS)
+    def var(self, axis=0, skipna=True, ddof=1, split_every=False):
+        self._validate_axis(axis)
+        # Let pandas raise for dtypes that don't support the reduction
+        self._meta.to_series().var(skipna=skipna)
+        return self.to_series().var(skipna=skipna, ddof=ddof, split_every=split_every)
 
-        def std(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'std'")
+    @derived_from(_REDUCTION_DOCS)
+    def std(self, axis=0, skipna=True, ddof=1, split_every=False):
+        self._validate_axis(axis)
+        # Let pandas raise for dtypes that don't support the reduction
+        self._meta.to_series().std(skipna=skipna)
+        return self.to_series().std(skipna=skipna, ddof=ddof, split_every=split_every)
 
-        def var(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'var'")
-
-        def sem(self, *args, **kwargs):
-            raise AttributeError("'Index' object has no attribute 'sem'")
-
-    else:
-
-        @derived_from(pd.Index)
-        def sum(self, axis=0, skipna=True, min_count=0, split_every=False):
-            self._validate_axis(axis)
-            return self.to_series().sum(
-                skipna=skipna, min_count=min_count, split_every=split_every
-            )
-
-        @derived_from(pd.Index)
-        def prod(self, axis=0, skipna=True, min_count=0, split_every=False):
-            self._validate_axis(axis)
-            return self.to_series().prod(
-                skipna=skipna, min_count=min_count, split_every=split_every
-            )
-
-        @derived_from(pd.Index)
-        def mean(self, axis=0, skipna=True, split_every=False):
-            self._validate_axis(axis)
-            # Let pandas raise for dtypes that don't support the reduction
-            self._meta.mean(skipna=skipna)
-            return self.to_series().mean(skipna=skipna, split_every=split_every)
-
-        @derived_from(pd.Index)
-        def var(self, axis=0, skipna=True, ddof=1, split_every=False):
-            self._validate_axis(axis)
-            # Let pandas raise for dtypes that don't support the reduction
-            self._meta.var(skipna=skipna)
-            return self.to_series().var(
-                skipna=skipna, ddof=ddof, split_every=split_every
-            )
-
-        @derived_from(pd.Index)
-        def std(self, axis=0, skipna=True, ddof=1, split_every=False):
-            self._validate_axis(axis)
-            # Let pandas raise for dtypes that don't support the reduction
-            self._meta.std(skipna=skipna)
-            return self.to_series().std(
-                skipna=skipna, ddof=ddof, split_every=split_every
-            )
-
-        @derived_from(pd.Index)
-        def sem(self, axis=0, skipna=True, ddof=1, split_every=False):
-            self._validate_axis(axis)
-            # Let pandas raise for dtypes that don't support the reduction
-            self._meta.sem(skipna=skipna, ddof=ddof)
-            return self.to_series().sem(
-                skipna=skipna, ddof=ddof, split_every=split_every
-            )
+    @derived_from(_REDUCTION_DOCS)
+    def sem(self, axis=0, skipna=True, ddof=1, split_every=False):
+        self._validate_axis(axis)
+        # Let pandas raise for dtypes that don't support the reduction
+        self._meta.to_series().sem(skipna=skipna, ddof=ddof)
+        return self.to_series().sem(skipna=skipna, ddof=ddof, split_every=split_every)
 
     # Methods and properties of Series that are not implemented on Index
 

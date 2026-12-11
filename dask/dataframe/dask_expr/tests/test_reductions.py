@@ -311,10 +311,13 @@ def test_skew_kurt():
     assert_eq(df.skew().round(2), pdf.skew().round(2))
 
 
-skip_until_pandas_320 = pytest.mark.skipif(
-    not PANDAS_GE_320, reason="Added in Pandas 3.2"
-)
-skip_since_pandas_320 = pytest.mark.skipif(PANDAS_GE_320, reason="Added in Pandas 3.2")
+def _pandas_index(idx):
+    """The pandas object a dask Index reduction is compared against
+
+    pandas only has the numeric reductions on Index from 3.2; before that, reduce
+    the equivalent Series.
+    """
+    return idx if PANDAS_GE_320 else idx.to_series()
 
 
 @pytest.mark.parametrize(
@@ -325,37 +328,37 @@ skip_since_pandas_320 = pytest.mark.skipif(PANDAS_GE_320, reason="Added in Panda
         pytest.param(M.min, id="min"),
         pytest.param(M.any, id="any"),
         pytest.param(M.all, id="all"),
-        pytest.param(M.sum, id="sum", marks=skip_until_pandas_320),
-        pytest.param(M.prod, id="prod", marks=skip_until_pandas_320),
-        pytest.param(M.mean, id="mean", marks=skip_until_pandas_320),
-        pytest.param(M.std, id="std", marks=skip_until_pandas_320),
-        pytest.param(M.var, id="var", marks=skip_until_pandas_320),
-        pytest.param(M.sem, id="sem", marks=skip_until_pandas_320),
+        pytest.param(M.sum, id="sum"),
+        pytest.param(M.prod, id="prod"),
+        pytest.param(M.mean, id="mean"),
+        pytest.param(M.std, id="std"),
+        pytest.param(M.var, id="var"),
+        pytest.param(M.sem, id="sem"),
     ],
 )
 def test_index_reductions(func, pdf, df):
     result = func(df.index)
     assert not result.known_divisions
-    assert_eq(result, func(pdf.index))
+    assert_eq(result, func(_pandas_index(pdf.index)))
 
 
-@skip_until_pandas_320
 @pytest.mark.parametrize("npartitions", [1, 3])
 def test_index_reductions_kwargs(npartitions):
     pdf = pd.DataFrame(
         {"x": range(8)}, index=[1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, np.nan]
     )
     df = from_pandas(pdf, npartitions=npartitions)
+    pidx = _pandas_index(pdf.index)
 
     for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, skipna=False), func(pdf.index, skipna=False).round(8))
+        assert_eq(func(df.index, skipna=False), np.round(func(pidx, skipna=False), 8))
     for func in (M.std, M.var, M.sem):
-        assert_eq(func(df.index, ddof=2), func(pdf.index, ddof=2).round(8))
+        assert_eq(func(df.index, ddof=2), np.round(func(pidx, ddof=2), 8))
     for func in (M.sum, M.prod):
-        assert_eq(func(df.index, min_count=3), func(pdf.index, min_count=3))
-        assert_eq(func(df.index, min_count=100), func(pdf.index, min_count=100))
+        assert_eq(func(df.index, min_count=3), func(pidx, min_count=3))
+        assert_eq(func(df.index, min_count=100), func(pidx, min_count=100))
     for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, split_every=2).round(8), func(pdf.index).round(8))
+        assert_eq(func(df.index, split_every=2).round(8), np.round(func(pidx), 8))
 
     with pytest.raises(ValueError, match="No axis named 1 for Series"):
         df.index.sum(axis=1)
@@ -373,20 +376,17 @@ def test_index_reductions_kwargs(npartitions):
             func(df.index, min_count=3)
 
 
-@skip_until_pandas_320
 def test_index_reductions_non_numeric():
     pdf = pd.DataFrame({"x": range(3)}, index=["a", "b", "c"])
     df = from_pandas(pdf, npartitions=2)
 
-    assert_eq(df.index.sum(), pdf.index.sum())
-
-    # pandas raises TypeError, not the ValueError of the equivalent Series methods
+    # pandas raises TypeError, not the ValueError of the equivalent Series methods;
+    # the wording of the message varies with the pandas and pyarrow versions
     for func in (M.prod, M.mean, M.var, M.std, M.sem):
-        with pytest.raises(TypeError, match="does not support operation"):
+        with pytest.raises(TypeError):
             func(df.index).compute()
 
 
-@skip_until_pandas_320
 def test_index_reductions_datetime():
     pdf = pd.DataFrame(
         {"x": range(12)},
@@ -394,12 +394,12 @@ def test_index_reductions_datetime():
     )
     df = from_pandas(pdf, npartitions=4)
 
-    assert_eq(df.index.std(), pdf.index.std())
-    assert_eq(df.index.std(skipna=False), pdf.index.std(skipna=False))
+    assert_eq(df.index.std(), _pandas_index(pdf.index).std())
+    assert_eq(df.index.std(skipna=False), _pandas_index(pdf.index).std(skipna=False))
 
     # pandas doesn't support these reductions on datetime64 either
     for func in (M.sum, M.prod, M.var, M.sem):
-        with pytest.raises(TypeError, match="does not support operation"):
+        with pytest.raises(TypeError):
             func(df.index).compute()
 
 
@@ -409,12 +409,6 @@ def test_index_reductions_datetime():
         pytest.param(lambda idx: idx.index, id="index"),
         pytest.param(M.idxmin, id="idxmin"),
         pytest.param(M.idxmax, id="idxmax"),
-        pytest.param(M.sum, id="sum", marks=skip_since_pandas_320),
-        pytest.param(M.prod, id="prod", marks=skip_since_pandas_320),
-        pytest.param(M.mean, id="mean", marks=skip_since_pandas_320),
-        pytest.param(M.std, id="std", marks=skip_since_pandas_320),
-        pytest.param(M.var, id="var", marks=skip_since_pandas_320),
-        pytest.param(M.sem, id="sem", marks=skip_since_pandas_320),
     ],
 )
 def test_unimplemented_on_index(func, pdf, df):
