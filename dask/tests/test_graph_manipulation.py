@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 import threading
 import time
+from collections import defaultdict
 from operator import add
 
 import pytest
@@ -24,31 +25,26 @@ zarr = import_or_none("zarr")
 
 
 class NodeCounter:
-    """Thread-safe callable counter of task executions
-
-    Tasks that use this class are commonly computed with the threaded scheduler, where
-    they run concurrently. ``self.n += 1`` is not atomic on any Python implementation
-    and silently loses updates, most notably on free-threaded builds.
-    """
+    """Thread-safe callable counter of task executions"""
 
     def __init__(self):
-        self.n = 0
-        self._lock = threading.Lock()
+        self._perthread_n = defaultdict(int)
 
-    def __getstate__(self):
-        return {"n": self.n}
+    @property
+    def n(self) -> int:
+        return sum(self._perthread_n.values())
 
-    def __setstate__(self, state):
-        self.n = state["n"]
-        self._lock = threading.Lock()
+    def reset(self) -> None:
+        self._perthread_n.clear()
 
     def __dask_tokenize__(self):
         return type(self), self.n
 
     def f(self, x):
         time.sleep(random.random() / 100)
-        with self._lock:
-            self.n += 1
+        # A naive `self.n += 1` is not thread-safe,
+        # particularly on free-threaded builds
+        self._perthread_n[threading.get_ident()] += 1
         return x
 
 
@@ -122,7 +118,7 @@ def collections_with_node_counters():
         dd.from_pandas(df["x"], npartitions=2).map_partitions(cnt.f),  # 2 chunks
         dd.from_pandas(df["x"], npartitions=1).map_partitions(cnt.f),  # 1 chunk
     ]
-    cnt.n = 0
+    cnt.reset()
     return colls, cnt
 
 
