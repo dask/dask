@@ -375,7 +375,7 @@ def test_index_reductions_kwargs(npartitions):
     for func in (M.sum, M.prod):
         with pytest.raises(TypeError, match="unexpected keyword argument"):
             func(df.index, ddof=2)
-    for func in (M.mean, M.var, M.std):
+    for func in (M.mean, M.var, M.std, M.sem):
         with pytest.raises(TypeError, match="unexpected keyword argument"):
             func(df.index, min_count=3)
 
