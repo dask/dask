@@ -360,6 +360,31 @@ def test_index_reductions_kwargs(npartitions):
     with pytest.raises(ValueError, match="No axis named 1 for Series"):
         df.index.sum(axis=1)
 
+    # pandas' Index reductions don't take numeric_only, and only take ddof on
+    # std/var/sem and min_count on sum/prod
+    for func in (M.sum, M.prod, M.mean, M.var, M.std, M.sem):
+        with pytest.raises(TypeError, match="unexpected keyword argument"):
+            func(df.index, numeric_only=True)
+    for func in (M.sum, M.prod):
+        with pytest.raises(TypeError, match="unexpected keyword argument"):
+            func(df.index, ddof=2)
+    for func in (M.mean, M.var, M.std):
+        with pytest.raises(TypeError, match="unexpected keyword argument"):
+            func(df.index, min_count=3)
+
+
+@skip_until_pandas_320
+def test_index_reductions_non_numeric():
+    pdf = pd.DataFrame({"x": range(3)}, index=["a", "b", "c"])
+    df = from_pandas(pdf, npartitions=2)
+
+    assert_eq(df.index.sum(), pdf.index.sum())
+
+    # pandas raises TypeError, not the ValueError of the equivalent Series methods
+    for func in (M.prod, M.mean, M.var, M.std, M.sem):
+        with pytest.raises(TypeError, match="does not support operation"):
+            func(df.index).compute()
+
 
 @skip_until_pandas_320
 def test_index_reductions_datetime():

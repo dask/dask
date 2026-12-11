@@ -1511,13 +1511,9 @@ Expr={expr}"""
         result = new_collection(self.expr.sum(skipna, numeric_only, split_every, axis))
         return self._apply_min_count(result, min_count)
 
-    def _notnull_count(self):
-        """Number of non-null values, as a lazy scalar"""
-        return self.notnull().sum()
-
     def _apply_min_count(self, result, min_count):
         if min_count:
-            cond = self._notnull_count() >= min_count
+            cond = self.notnull().sum() >= min_count
             cond_meta = cond._meta
             if not is_series_like(cond_meta):
                 result = result.to_series()
@@ -4833,16 +4829,11 @@ class Index(Series):
             o.update(self._cat_attributes)
         return list(o)
 
-    # Numeric reductions. pandas added them to Index in version 3.2; unlike
-    # Series, they accept neither numeric_only nor axis=1.
-
-    def _notnull_count(self):
-        # Unlike Series, Index doesn't implement notnull, so use the
-        # dask-specific Index.count, which already skips nulls
-        return self.count()
+    # pandas 3.2 added the numeric reductions to Index. They share the Series
+    # semantics, minus numeric_only and axis=1, so defer to the Series
+    # implementation; on older pandas keep raising AttributeError, like pandas.
 
     if not PANDAS_GE_320:
-        # Keep raising AttributeError, like pandas < 3.2
 
         def sum(self, *args, **kwargs):
             raise AttributeError("'Index' object has no attribute 'sum'")
@@ -4865,78 +4856,51 @@ class Index(Series):
     else:
 
         @derived_from(pd.Index)
-        def sum(self, axis=0, skipna=True, min_count=0, split_every=False, **kwargs):
+        def sum(self, axis=0, skipna=True, min_count=0, split_every=False):
             self._validate_axis(axis)
-            result = new_collection(self.expr.sum(skipna, False, split_every, axis=0))
-            return self._apply_min_count(result, min_count)
-
-        @derived_from(pd.Index)
-        def prod(self, axis=0, skipna=True, min_count=0, split_every=False, **kwargs):
-            self._validate_axis(axis)
-            result = new_collection(self.expr.prod(skipna, False, split_every, axis=0))
-            return self._apply_min_count(result, min_count)
-
-        @derived_from(pd.Index)
-        def mean(self, axis=0, skipna=True, split_every=False, **kwargs):
-            self._validate_axis(axis)
-            return new_collection(self.expr.mean(skipna, False, split_every, axis=0))
-
-        @derived_from(pd.Index)
-        def var(self, axis=0, skipna=True, ddof=1, split_every=False, **kwargs):
-            self._validate_axis(axis)
-            _raise_if_object_series(self, "var")
-            # Let pandas raise for dtypes that don't support the reduction
-            self._meta.var(skipna=skipna)
-            return new_collection(
-                self.expr.var(0, skipna, ddof, False, split_every=split_every)
+            return self.to_series().sum(
+                skipna=skipna, min_count=min_count, split_every=split_every
             )
 
         @derived_from(pd.Index)
-        def std(self, axis=0, skipna=True, ddof=1, split_every=False, **kwargs):
+        def prod(self, axis=0, skipna=True, min_count=0, split_every=False):
             self._validate_axis(axis)
-            _raise_if_object_series(self, "std")
-            meta = meta_nonempty(self._meta).std(skipna=skipna, ddof=ddof)
-            needs_time_conversion = is_datetime64_any_dtype(self._meta)
-            frame = self
-            if needs_time_conversion:
-                # Like Series.std, reduce numerically and convert back. Note that
-                # _convert_to_numeric needs a Series, as Index.isnull only
-                # returns a numpy array
-                frame = _convert_to_numeric(self.to_series(), skipna)
-            result = frame.var(skipna=skipna, ddof=ddof, split_every=split_every)
-            if needs_time_conversion:
-                sqrt_func = _sqrt_and_convert_to_timedelta
-                sqrt_func_kwargs = {
-                    "is_df_like": False,
-                    "time_cols": None,
-                    "axis": 0,
-                    "dtype": getattr(meta, "dtype", None),
-                    "unit": getattr(meta, "unit", None),
-                }
-            else:
-                sqrt_func = np.sqrt
-                sqrt_func_kwargs = {}
-            return result.map_partitions(
-                sqrt_func,
-                meta=meta,
-                enforce_metadata=False,
-                parent_meta=self._meta,
-                **sqrt_func_kwargs,
+            return self.to_series().prod(
+                skipna=skipna, min_count=min_count, split_every=split_every
+            )
+
+        @derived_from(pd.Index)
+        def mean(self, axis=0, skipna=True, split_every=False):
+            self._validate_axis(axis)
+            # Let pandas raise for dtypes that don't support the reduction
+            self._meta.mean(skipna=skipna)
+            return self.to_series().mean(skipna=skipna, split_every=split_every)
+
+        @derived_from(pd.Index)
+        def var(self, axis=0, skipna=True, ddof=1, split_every=False):
+            self._validate_axis(axis)
+            # Let pandas raise for dtypes that don't support the reduction
+            self._meta.var(skipna=skipna)
+            return self.to_series().var(
+                skipna=skipna, ddof=ddof, split_every=split_every
+            )
+
+        @derived_from(pd.Index)
+        def std(self, axis=0, skipna=True, ddof=1, split_every=False):
+            self._validate_axis(axis)
+            # Let pandas raise for dtypes that don't support the reduction
+            self._meta.std(skipna=skipna)
+            return self.to_series().std(
+                skipna=skipna, ddof=ddof, split_every=split_every
             )
 
         @derived_from(pd.Index)
         def sem(self, axis=0, skipna=True, ddof=1, split_every=False):
             self._validate_axis(axis)
-            _raise_if_object_series(self, "sem")
-            meta = self._meta.sem(skipna=skipna, ddof=ddof)
-            v = self.var(skipna=skipna, ddof=ddof, split_every=split_every)
-            n = self.count(split_every=split_every)
-            return map_partitions(
-                np.sqrt,
-                v / n,
-                meta=meta,
-                enforce_metadata=False,
-                parent_meta=self._meta,
+            # Let pandas raise for dtypes that don't support the reduction
+            self._meta.sem(skipna=skipna, ddof=ddof)
+            return self.to_series().sem(
+                skipna=skipna, ddof=ddof, split_every=split_every
             )
 
     # Methods and properties of Series that are not implemented on Index

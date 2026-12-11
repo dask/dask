@@ -959,15 +959,11 @@ class Sum(Reduction):
 
     @property
     def chunk_kwargs(self):
-        if self.frame._meta.ndim < 2:
-            # Neither Series nor Index accept numeric_only or axis
-            return {"skipna": self.skipna}
-        else:
-            return {
-                "skipna": self.skipna,
-                "numeric_only": self.numeric_only,
-                "axis": self.axis,
-            }
+        return {
+            "skipna": self.skipna,
+            "numeric_only": self.numeric_only,
+            "axis": self.axis,
+        }
 
     @property
     def combine_kwargs(self):
@@ -1214,14 +1210,10 @@ class Var(ArrayReduction):
 
     @functools.cached_property
     def _meta(self):
-        # pandas Index reductions don't accept numeric_only
-        numeric_only = (
-            {}
-            if is_index_like(self.frame._meta)
-            else {"numeric_only": self.numeric_only}
-        )
         return make_meta(
-            meta_nonempty(self.frame._meta).var(skipna=self.skipna, **numeric_only)
+            meta_nonempty(self.frame._meta).var(
+                skipna=self.skipna, numeric_only=self.numeric_only
+            )
         )
 
     @property
@@ -1324,26 +1316,21 @@ class Mean(Reduction):
 
     @functools.cached_property
     def _meta(self):
-        kwargs = {"skipna": self.skipna, "axis": self.axis}
-        if not is_index_like(self.frame._meta):
-            # Pandas Index reductions don't accept numeric_only
-            kwargs["numeric_only"] = self.numeric_only
-        return make_meta(meta_nonempty(self.frame._meta).mean(**kwargs))
+        return make_meta(
+            meta_nonempty(self.frame._meta).mean(
+                skipna=self.skipna, numeric_only=self.numeric_only, axis=self.axis
+            )
+        )
 
     def _lower(self):
-        frame = self.frame
-        s = frame.sum(
+        s = self.frame.sum(
             skipna=self.skipna,
             numeric_only=self.numeric_only,
             split_every=self.split_every,
         )
-        if is_index_like(frame._meta):
-            # pandas Index has no count method
-            c = IndexCount(frame, split_every=self.split_every)
-        else:
-            c = frame.count(
-                split_every=self.split_every, numeric_only=self.numeric_only
-            )
+        c = self.frame.count(
+            split_every=self.split_every, numeric_only=self.numeric_only
+        )
         if self.axis is None and s.ndim == 1:
             return s.sum() / c.sum()
         else:
