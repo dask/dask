@@ -5,6 +5,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
+from dask.dataframe._compat import PANDAS_GE_320
 from dask.dataframe.dask_expr import from_pandas
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq, xfail_gpu
 from dask.utils import M
@@ -310,14 +311,25 @@ def test_skew_kurt():
     assert_eq(df.skew().round(2), pdf.skew().round(2))
 
 
+skip_until_pandas_320 = pytest.mark.skipif(
+    not PANDAS_GE_320, reason="Added in Pandas 3.2"
+)
+skip_since_pandas_320 = pytest.mark.skipif(PANDAS_GE_320, reason="Added in Pandas 3.2")
+
+
 @pytest.mark.parametrize(
     "func",
     [
-        M.max,
-        M.min,
-        M.any,
-        M.all,
-        lambda idx: idx.size,
+        pytest.param(lambda idx: idx.size, id="size"),
+        pytest.param(M.max, id="max"),
+        pytest.param(M.min, id="min"),
+        pytest.param(M.any, id="any"),
+        pytest.param(M.all, id="all"),
+        pytest.param(M.sum, id="sum", marks=skip_until_pandas_320),
+        pytest.param(M.prod, id="prod", marks=skip_until_pandas_320),
+        pytest.param(M.mean, id="mean", marks=skip_until_pandas_320),
+        pytest.param(M.std, id="std", marks=skip_until_pandas_320),
+        pytest.param(M.var, id="var", marks=skip_until_pandas_320),
     ],
 )
 def test_index_reductions(func, pdf, df):
@@ -329,14 +341,14 @@ def test_index_reductions(func, pdf, df):
 @pytest.mark.parametrize(
     "func",
     [
-        lambda idx: idx.index,
-        M.sum,
-        M.prod,
-        M.mean,
-        M.std,
-        M.var,
-        M.idxmin,
-        M.idxmax,
+        pytest.param(lambda idx: idx.index, id="index"),
+        pytest.param(M.idxmin, id="idxmin"),
+        pytest.param(M.idxmax, id="idxmax"),
+        pytest.param(M.sum, id="sum", marks=skip_since_pandas_320),
+        pytest.param(M.prod, id="prod", marks=skip_since_pandas_320),
+        pytest.param(M.mean, id="mean", marks=skip_since_pandas_320),
+        pytest.param(M.std, id="std", marks=skip_since_pandas_320),
+        pytest.param(M.var, id="var", marks=skip_since_pandas_320),
     ],
 )
 def test_unimplemented_on_index(func, pdf, df):
