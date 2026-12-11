@@ -389,6 +389,7 @@ def test_index_reductions_datetime():
         pytest.param(M.mean, id="mean", marks=skip_since_pandas_320),
         pytest.param(M.std, id="std", marks=skip_since_pandas_320),
         pytest.param(M.var, id="var", marks=skip_since_pandas_320),
+        pytest.param(M.sem, id="sem", marks=skip_since_pandas_320),
     ],
 )
 def test_unimplemented_on_index(func, pdf, df):
