@@ -16,7 +16,7 @@ from tlz import concat
 import dask
 import dask.array as da
 from dask.array.core import normalize_chunks
-from dask.array.numpy_compat import NUMPY_GE_210, AxisError
+from dask.array.numpy_compat import NUMPY_GE_125, NUMPY_GE_210, AxisError
 from dask.array.utils import assert_eq, same_keys
 
 
@@ -921,6 +921,14 @@ def test_pad_constant_values(np_a, pad_value):
     assert_eq(np_r, da_r)
 
 
+def skip_wide_wrap_on_old_numpy(mode, shape, pad_width):
+    # NumPy < 1.25 gets mode="wrap" wrong when a pad is wider than its axis
+    pad_width = np.broadcast_to(np.asarray(pad_width), (len(shape), 2))
+    wider = (pad_width > np.array(shape)[:, None]).any()
+    if mode == "wrap" and wider and not NUMPY_GE_125:
+        pytest.skip("np.pad wrap is wrong for a pad wider than the axis before 1.25")
+
+
 @pytest.mark.parametrize("dtype", [np.uint8, np.int16, np.float32, bool])
 @pytest.mark.parametrize(
     "pad_widths", [2, (2,), (2, 3), ((2, 3),), ((3, 1), (0, 0), (2, 0))]
@@ -950,6 +958,7 @@ def test_pad_constant_values(np_a, pad_value):
     ],
 )
 def test_pad_3d_data(dtype, pad_widths, mode):
+    skip_wide_wrap_on_old_numpy(mode, (2, 3, 4), pad_widths)
     np_a = np.arange(2 * 3 * 4).reshape(2, 3, 4).astype(dtype)
     da_a = da.from_array(np_a, chunks="auto")
 
@@ -963,6 +972,7 @@ def test_pad_3d_data(dtype, pad_widths, mode):
 @pytest.mark.parametrize("size", [1, 2, 3, 5])
 @pytest.mark.parametrize("pad_width", [(0, 1), (1, 0), (2, 3), (4, 7), (6, 6)])
 def test_pad_reuse_wider_than_axis(mode, size, pad_width):
+    skip_wide_wrap_on_old_numpy(mode, (size,), pad_width)
     np_a = np.arange(1, size + 1)
     da_a = da.from_array(np_a, chunks=2)
 
@@ -974,6 +984,7 @@ def test_pad_reuse_wider_than_one_axis_of_many(mode):
     np_a = np.arange(3 * 4).reshape(3, 4)
     da_a = da.from_array(np_a, chunks=(2, 3))
     pad_width = ((5, 1), (1, 6))
+    skip_wide_wrap_on_old_numpy(mode, np_a.shape, pad_width)
 
     assert_eq(np.pad(np_a, pad_width, mode=mode), da.pad(da_a, pad_width, mode=mode))
 
