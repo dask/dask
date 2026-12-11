@@ -16,6 +16,7 @@ from dask.dataframe._compat import (
     PANDAS_GE_220,
     PANDAS_GE_230,
     PANDAS_GE_310,
+    PANDAS_GE_320,
 )
 from dask.dataframe.utils import assert_eq, pyarrow_strings_enabled
 
@@ -1429,11 +1430,17 @@ def test_datetime_std_across_axis1_null_results(skipna, numeric_only):
 
 
 def test_std_raises_on_index():
-    with pytest.raises(
-        (NotImplementedError, AttributeError),
-        match="`std` is only supported with objects that are Dataframes or Series|has no attribute",
-    ):
-        dd.from_pandas(pd.DataFrame({"test": [1, 2]}), npartitions=2).index.std()
+    pdf = pd.DataFrame({"test": [1, 2]})
+    df = dd.from_pandas(pdf, npartitions=2)
+    if PANDAS_GE_320:
+        # Pandas 3.2 added reductions to Index
+        assert_eq(df.index.std(), pdf.index.std())
+    else:
+        with pytest.raises(
+            (NotImplementedError, AttributeError),
+            match="`std` is only supported with objects that are Dataframes or Series|has no attribute",
+        ):
+            df.index.std()
 
 
 def test_std_raises_with_arrow_string_ea():

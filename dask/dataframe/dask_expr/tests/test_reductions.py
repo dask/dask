@@ -330,12 +330,52 @@ skip_since_pandas_320 = pytest.mark.skipif(PANDAS_GE_320, reason="Added in Panda
         pytest.param(M.mean, id="mean", marks=skip_until_pandas_320),
         pytest.param(M.std, id="std", marks=skip_until_pandas_320),
         pytest.param(M.var, id="var", marks=skip_until_pandas_320),
+        pytest.param(M.sem, id="sem", marks=skip_until_pandas_320),
     ],
 )
 def test_index_reductions(func, pdf, df):
     result = func(df.index)
     assert not result.known_divisions
     assert_eq(result, func(pdf.index))
+
+
+@skip_until_pandas_320
+@pytest.mark.parametrize("npartitions", [1, 3])
+def test_index_reductions_kwargs(npartitions):
+    pdf = pd.DataFrame(
+        {"x": range(8)}, index=[1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, np.nan]
+    )
+    df = from_pandas(pdf, npartitions=npartitions)
+
+    for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
+        assert_eq(func(df.index, skipna=False), func(pdf.index, skipna=False).round(8))
+    for func in (M.std, M.var, M.sem):
+        assert_eq(func(df.index, ddof=2), func(pdf.index, ddof=2).round(8))
+    for func in (M.sum, M.prod):
+        assert_eq(func(df.index, min_count=3), func(pdf.index, min_count=3))
+        assert_eq(func(df.index, min_count=100), func(pdf.index, min_count=100))
+    for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
+        assert_eq(func(df.index, split_every=2).round(8), func(pdf.index).round(8))
+
+    with pytest.raises(ValueError, match="No axis named 1 for Series"):
+        df.index.sum(axis=1)
+
+
+@skip_until_pandas_320
+def test_index_reductions_datetime():
+    pdf = pd.DataFrame(
+        {"x": range(12)},
+        index=pd.date_range("2000-01-01", periods=12, freq="D"),
+    )
+    df = from_pandas(pdf, npartitions=4)
+
+    assert_eq(df.index.std(), pdf.index.std())
+    assert_eq(df.index.std(skipna=False), pdf.index.std(skipna=False))
+
+    # pandas doesn't support these reductions on datetime64 either
+    for func in (M.sum, M.prod, M.var, M.sem):
+        with pytest.raises(TypeError, match="does not support operation"):
+            func(df.index).compute()
 
 
 @pytest.mark.parametrize(

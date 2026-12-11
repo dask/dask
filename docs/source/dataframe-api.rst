@@ -312,6 +312,7 @@ Index
    Index.map_partitions
    Index.mask
    Index.max
+   Index.mean
    Index.median
    Index.median_approximate
    Index.memory_usage
@@ -346,6 +347,8 @@ Index
    Index.shape
    Index.shift
    Index.size
+   Index.std
+   Index.sum
    Index.sub
    Index.to_backend
    Index.to_bag
@@ -361,6 +364,7 @@ Index
    Index.unique
    Index.value_counts
    Index.values
+   Index.var
    Index.visualize
    Index.where
    Index.to_frame
