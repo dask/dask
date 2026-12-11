@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import threading
 import time
 from operator import add
 
@@ -23,15 +24,31 @@ zarr = import_or_none("zarr")
 
 
 class NodeCounter:
+    """Thread-safe callable counter of task executions
+
+    Tasks that use this class are commonly computed with the threaded scheduler, where
+    they run concurrently. ``self.n += 1`` is not atomic on any Python implementation
+    and silently loses updates, most notably on free-threaded builds.
+    """
+
     def __init__(self):
         self.n = 0
+        self._lock = threading.Lock()
+
+    def __getstate__(self):
+        return {"n": self.n}
+
+    def __setstate__(self, state):
+        self.n = state["n"]
+        self._lock = threading.Lock()
 
     def __dask_tokenize__(self):
         return type(self), self.n
 
     def f(self, x):
         time.sleep(random.random() / 100)
-        self.n += 1
+        with self._lock:
+            self.n += 1
         return x
 
 
