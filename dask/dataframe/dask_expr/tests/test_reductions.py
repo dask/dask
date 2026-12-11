@@ -351,14 +351,14 @@ def test_index_reductions_kwargs(npartitions):
     pidx = _pandas_index(pdf.index)
 
     for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, skipna=False), np.round(func(pidx, skipna=False), 8))
+        assert_eq(func(df.index, skipna=False), func(pidx, skipna=False))
     for func in (M.std, M.var, M.sem):
-        assert_eq(func(df.index, ddof=2), np.round(func(pidx, ddof=2), 8))
+        assert_eq(func(df.index, ddof=2), func(pidx, ddof=2))
     for func in (M.sum, M.prod):
         assert_eq(func(df.index, min_count=3), func(pidx, min_count=3))
         assert_eq(func(df.index, min_count=100), func(pidx, min_count=100))
     for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, split_every=2).round(8), np.round(func(pidx), 8))
+        assert_eq(func(df.index, split_every=2), func(pidx))
 
     with pytest.raises(ValueError, match="No axis named 1 for Series"):
         df.index.sum(axis=1)
