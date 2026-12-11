@@ -515,7 +515,7 @@ def test_var_std_with_zero_size_chunks(
     func: str, dtype: str, ddof: int, ndim: int, axis: int | tuple[int, ...] | None
 ) -> None:
     x = np.arange(8**ndim, dtype="float64").reshape((8,) * ndim)
-    kwargs = {"axis": axis, "keepdims": True, "ddof": ddof}
+    kwargs: dict[str, object] = {"axis": axis, "keepdims": True, "ddof": ddof}
     if np.issubdtype(dtype, np.complexfloating):
         x = x + 1j * (x % 7)
     else:
