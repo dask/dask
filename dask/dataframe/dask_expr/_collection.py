@@ -4877,7 +4877,7 @@ class Index(Series):
     def sem(self, *, axis=0, skipna=True, ddof=1, split_every=False):
         self._validate_axis(axis)
         # Let pandas raise for dtypes that don't support the reduction
-        meta_nonempty(self._meta).to_series().sem(skipna=skipna, ddof=ddof)
+        meta_nonempty(self._meta).to_series().sem(skipna=skipna)
         return self.to_series().sem(skipna=skipna, ddof=ddof, split_every=split_every)
 
     # Methods and properties of Series that are not implemented on Index
