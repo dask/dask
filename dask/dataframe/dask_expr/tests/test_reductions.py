@@ -363,6 +363,10 @@ def test_index_reductions_kwargs(npartitions):
     with pytest.raises(ValueError, match="No axis named 1 for Series"):
         df.index.sum(axis=1)
 
+    # pandas' Index reductions are keyword-only
+    with pytest.raises(TypeError):
+        df.index.sum(0)
+
     # pandas' Index reductions don't take numeric_only, and only take ddof on
     # std/var/sem and min_count on sum/prod
     for func in (M.sum, M.prod, M.mean, M.var, M.std, M.sem):

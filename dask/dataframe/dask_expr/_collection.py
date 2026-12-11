@@ -4839,42 +4839,42 @@ class Index(Series):
     # on every pandas version, including the ones where pandas.Index lacks them.
 
     @derived_from(_REDUCTION_DOCS)
-    def sum(self, axis=0, skipna=True, min_count=0, split_every=False):
+    def sum(self, *, axis=0, skipna=True, min_count=0, split_every=False):
         self._validate_axis(axis)
         return self.to_series().sum(
             skipna=skipna, min_count=min_count, split_every=split_every
         )
 
     @derived_from(_REDUCTION_DOCS)
-    def prod(self, axis=0, skipna=True, min_count=0, split_every=False):
+    def prod(self, *, axis=0, skipna=True, min_count=0, split_every=False):
         self._validate_axis(axis)
         return self.to_series().prod(
             skipna=skipna, min_count=min_count, split_every=split_every
         )
 
     @derived_from(_REDUCTION_DOCS)
-    def mean(self, axis=0, skipna=True, split_every=False):
+    def mean(self, *, axis=0, skipna=True, split_every=False):
         self._validate_axis(axis)
         # Let pandas raise for dtypes that don't support the reduction
         meta_nonempty(self._meta).to_series().mean(skipna=skipna)
         return self.to_series().mean(skipna=skipna, split_every=split_every)
 
     @derived_from(_REDUCTION_DOCS)
-    def var(self, axis=0, skipna=True, ddof=1, split_every=False):
+    def var(self, *, axis=0, skipna=True, ddof=1, split_every=False):
         self._validate_axis(axis)
         # Let pandas raise for dtypes that don't support the reduction
         meta_nonempty(self._meta).to_series().var(skipna=skipna)
         return self.to_series().var(skipna=skipna, ddof=ddof, split_every=split_every)
 
     @derived_from(_REDUCTION_DOCS)
-    def std(self, axis=0, skipna=True, ddof=1, split_every=False):
+    def std(self, *, axis=0, skipna=True, ddof=1, split_every=False):
         self._validate_axis(axis)
         # Let pandas raise for dtypes that don't support the reduction
         meta_nonempty(self._meta).to_series().std(skipna=skipna)
         return self.to_series().std(skipna=skipna, ddof=ddof, split_every=split_every)
 
     @derived_from(_REDUCTION_DOCS)
-    def sem(self, axis=0, skipna=True, ddof=1, split_every=False):
+    def sem(self, *, axis=0, skipna=True, ddof=1, split_every=False):
         self._validate_axis(axis)
         # Let pandas raise for dtypes that don't support the reduction
         meta_nonempty(self._meta).to_series().sem(skipna=skipna, ddof=ddof)
