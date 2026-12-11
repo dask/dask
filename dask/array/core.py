@@ -40,7 +40,12 @@ from dask.array.dispatch import (  # noqa: F401
     tensordot_lookup,
 )
 from dask.array.numpy_compat import NUMPY_GE_200, _Recurser
-from dask.array.slicing import SlicingNoop, _setitem_array, replace_ellipsis, slice_array
+from dask.array.slicing import (
+    SlicingNoop,
+    _setitem_array,
+    replace_ellipsis,
+    slice_array,
+)
 from dask.array.utils import (
     asanyarray_safe,
     asarray_safe,
