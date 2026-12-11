@@ -331,6 +331,7 @@ Index
    Index.persist
    Index.pipe
    Index.pow
+   Index.prod
    Index.quantile
    Index.radd
    Index.random_split
