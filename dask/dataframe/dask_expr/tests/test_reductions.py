@@ -5,6 +5,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
+from dask.dataframe._compat import PANDAS_GE_320
 from dask.dataframe.dask_expr import from_pandas
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq, xfail_gpu
 from dask.utils import M
@@ -330,11 +331,10 @@ def test_index_reductions(func, pdf, df):
     "func",
     [
         lambda idx: idx.index,
-        M.sum,
-        M.prod,
-        M.mean,
-        M.std,
-        M.var,
+        # pandas 3.2 added sum/prod/mean/std/var to Index (pandas#50021); dask
+        # still raises for them, so they can only be asserted as missing on
+        # pandas<3.2.
+        *([] if PANDAS_GE_320 else [M.sum, M.prod, M.mean, M.std, M.var]),
         M.idxmin,
         M.idxmax,
     ],

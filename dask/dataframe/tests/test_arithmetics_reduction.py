@@ -955,6 +955,18 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     numeric_only_false_raises = ["sum", "prod", "product", "std", "var", "quantile"]
 
+    # The wording of the error that pandas raises when reducing a non-numeric
+    # column with ``numeric_only=False`` changed across pandas versions, e.g.
+    # ``"'DatetimeArray' with dtype datetime64[ns] cannot perform sum"`` vs.
+    # ``"dtype 'datetime64[us]' does not support operation 'sum'"``.
+    err_msg = (
+        "'DatetimeArray' with dtype datetime64.*|"
+        "'DatetimeArray' does not implement reduction|could not convert|"
+        "'ArrowStringArray' with dtype string"
+        "|unsupported operand|no kernel|not supported"
+        "|Cannot perform reduction|does not support operation"
+    )
+
     # `numeric_only=True` is always supported
     assert_eq(
         getattr(df, func)(numeric_only=True),
@@ -970,11 +982,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
     if func in numeric_only_false_raises:
         with pytest.raises(
             errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
+            match=err_msg,
         ):
             getattr(ddf, func)(numeric_only=False)
 
@@ -988,11 +996,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
     if func in numeric_only_false_raises:
         with pytest.raises(
             errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
+            match=err_msg,
         ):
             getattr(ddf, func)()
     else:
