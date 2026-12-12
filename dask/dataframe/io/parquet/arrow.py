@@ -7,6 +7,7 @@ import textwrap
 from collections import defaultdict
 from datetime import datetime
 from functools import reduce
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -343,7 +344,12 @@ def _hive_dirname(name, val):
     # Note that "__HIVE_DEFAULT_PARTITION__" is the
     # conventional "null" label in other platforms
     val = "__HIVE_DEFAULT_PARTITION__" if pd.isna(val) else val
-    return f"{name}={val}"
+    # Percent-encode the value so that a data value cannot contribute
+    # path components of its own, and so that the value survives the
+    # round trip: pyarrow hive partitioning defaults to
+    # segment_encoding="uri" and unescapes the directory name when the
+    # dataset is read back.
+    return f"{name}={quote(f'{val}', safe='')}"
 
 
 def _process_kwargs(partitioning=None, **kwargs):
