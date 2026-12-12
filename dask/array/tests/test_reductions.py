@@ -1137,6 +1137,86 @@ def test_quantile_weights_non_last_axis(
     )
 
 
+@pytest.mark.skipif(not NUMPY_GE_200, reason="weights requires numpy>=2.0")
+@pytest.mark.parametrize("dask_weights", [True, False])
+@pytest.mark.parametrize("keepdims", [True, False])
+@quantile_nanquantile
+def test_quantile_weights_1d(np_func, da_func, dask_weights, keepdims):
+    arr = np.array([1.0, 2.0, 3.0, 4.0])
+    if np_func is np.nanquantile:
+        arr = np.array([1.0, np.nan, 2.0, 3.0])
+    weights = np.array([1.0, 1.0, 1.0, 9.0])
+    darr = da.from_array(arr, chunks=2)
+    dweights = da.from_array(weights, chunks=2) if dask_weights else weights
+
+    assert_eq(
+        da_func(
+            darr,
+            [0.25, 0.5],
+            axis=0,
+            weights=dweights,
+            method="inverted_cdf",
+            keepdims=keepdims,
+        ),
+        np_func(
+            arr,
+            [0.25, 0.5],
+            axis=0,
+            weights=weights,
+            method="inverted_cdf",
+            keepdims=keepdims,
+        ),
+    )
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="weights requires numpy>=2.0")
+@pytest.mark.parametrize("axis", [0, 1, (0, 1)])
+@pytest.mark.parametrize("dask_weights", [True, False])
+@pytest.mark.parametrize("keepdims", [True, False])
+@quantile_nanquantile
+def test_quantile_weights_full_shape(np_func, da_func, axis, dask_weights, keepdims):
+    arr = np.array(
+        [
+            [1.0, 2.0, 3.0],
+            [1.0, 2.0, 3.0],
+            [1.0, 2.0, 3.0],
+            [1.0, 2.0, 3.0],
+        ]
+    )
+    if np_func is np.nanquantile:
+        arr[0, 1] = np.nan
+        arr[3, 0] = np.nan
+    weights = np.array(
+        [
+            [9.0, 1.0, 1.0],
+            [1.0, 1.0, 9.0],
+            [9.0, 1.0, 1.0],
+            [1.0, 1.0, 9.0],
+        ]
+    )
+    darr = da.from_array(arr, chunks=(2, 2))
+    dweights = da.from_array(weights, chunks=(2, 2)) if dask_weights else weights
+
+    assert_eq(
+        da_func(
+            darr,
+            0.5,
+            axis=axis,
+            weights=dweights,
+            method="inverted_cdf",
+            keepdims=keepdims,
+        ),
+        np_func(
+            arr,
+            0.5,
+            axis=axis,
+            weights=weights,
+            method="inverted_cdf",
+            keepdims=keepdims,
+        ),
+    )
+
+
 @quantile_nanquantile
 def test_quantile_dask_q(np_func, da_func):
     shape = 10, 15, 20, 15

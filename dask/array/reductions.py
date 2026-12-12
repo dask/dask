@@ -1564,6 +1564,27 @@ def nanmedian(a, axis=None, keepdims=False, out=None):
     return result
 
 
+def _prepare_quantile_weights(a, weights):
+    weights_arr = (
+        weights if isinstance(weights, Array) else asarray_safe(weights, like=a)
+    )
+    if weights_arr.shape == a.shape and not builtins.any(
+        np.isnan(c) for cs in a.chunks for c in cs
+    ):
+        if isinstance(weights_arr, Array):
+            return weights_arr.rechunk(a.chunks), True
+        return da.from_array(weights_arr, chunks=a.chunks), True
+    return asarray_safe(weights, like=a), False
+
+
+def _quantile_with_block_weights(a, weights, q, **kwargs):
+    return np.quantile(a, q, weights=weights, **kwargs)
+
+
+def _nanquantile_with_block_weights(a, weights, q, **kwargs):
+    return _custom_nanquantile(a, q, weights=weights, **kwargs)
+
+
 @derived_from(np)
 def quantile(
     a,
@@ -1612,11 +1633,18 @@ def quantile(
         a = a.rechunk({ax: -1 if ax in axis else "auto" for ax in range(a.ndim)})
 
     q_arr = asarray_safe(q, like=a)
+    func = np.quantile
+    map_args = [q_arr]
     kwargs = {}
     if weights is not None:
         if not NUMPY_GE_200:
             raise NotImplementedError("da.quantile with weights requires NumPy >=2.0")
-        kwargs["weights"] = asarray_safe(weights, like=a)
+        prepared_weights, is_blockwise = _prepare_quantile_weights(a, weights)
+        if is_blockwise:
+            func = _quantile_with_block_weights
+            map_args = [prepared_weights, q_arr]
+        else:
+            kwargs["weights"] = prepared_weights
 
     # weights break meta inference (dummy-array shape mismatches weights length).
     # There are also issues on NumPy 1.x.
@@ -1627,8 +1655,8 @@ def quantile(
     ).dtype
 
     result = a.map_blocks(
-        np.quantile,
-        q_arr,
+        func,
+        *map_args,
         method=method,
         axis=axis,
         keepdims=keepdims,
@@ -1680,11 +1708,14 @@ def _custom_nanquantile(
     ):
         # bail to nanquantile. Assumptions are pretty strict for now but we
         # do cover the xarray.quantile case.
-        if weights is not None and weights.ndim != a.ndim:
-            # np.nanquantile requires weights to have the same shape as a,
-            # unlike np.quantile which broadcasts 1-D weights automatically.
-            expand_at = [i for i in range(a.ndim) if i not in axis]
-            weights = np.broadcast_to(np.expand_dims(weights, axis=expand_at), a.shape)
+        if weights is not None:
+            if weights.ndim != a.ndim:
+                # np.nanquantile requires weights to have the same shape as a,
+                # unlike np.quantile which broadcasts 1-D weights automatically.
+                expand_at = [i for i in range(a.ndim) if i not in axis]
+                weights = np.broadcast_to(
+                    np.expand_dims(weights, axis=expand_at), a.shape
+                )
             # NumPy <2.0 doesn't support the weights parameter
             kwargs["weights"] = weights
 
@@ -1799,6 +1830,7 @@ def nanquantile(
         a = a.rechunk({ax: -1 if ax in axis else "auto" for ax in range(a.ndim)})
 
     q_arr = asarray_safe(q, like=a)
+    map_args = [q_arr]
     if (
         HAS_NUMBAGG
         and (a.dtype.kind in "ui" or a.dtype == np.float64)
@@ -1818,7 +1850,12 @@ def nanquantile(
                 raise NotImplementedError(
                     "da.nanquantile with weights requires NumPy >=2.0"
                 )
-            kwargs["weights"] = asarray_safe(weights, like=a)
+            prepared_weights, is_blockwise = _prepare_quantile_weights(a, weights)
+            if is_blockwise:
+                func = _nanquantile_with_block_weights
+                map_args = [prepared_weights, q_arr]
+            else:
+                kwargs["weights"] = prepared_weights
     # weights break meta inference (dummy-array shape mismatches weights length).
     # There are also issues on NumPy 1.x.
     dtype = np.nanquantile(
@@ -1829,7 +1866,7 @@ def nanquantile(
 
     result = a.map_blocks(
         func,
-        q_arr,
+        *map_args,
         axis=axis,
         drop_axis=axis if not keepdims else None,
         new_axis=list(range(q_arr.ndim)) if q_arr.ndim > 0 else None,
