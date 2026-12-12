@@ -694,6 +694,11 @@ def test_parse_timedelta():
         ("5S", 5),
         ("5.5s", 5.5),
         ("5.5 s", 5.5),
+        (".5s", 0.5),
+        (".25m", 15),
+        ("-5", -5),
+        ("-5s", -5),
+        ("s", 1),
         ("1 second", 1),
         ("3.3 seconds", 3.3),
         ("3.3 milliseconds", 0.0033),
@@ -725,6 +730,10 @@ def test_parse_timedelta():
         parse_timedelta("1", default=None)
     with pytest.raises(KeyError, match="Invalid time unit: foo. Valid units are"):
         parse_timedelta("1 foo")
+    with pytest.raises(ValueError, match="empty string"):
+        parse_timedelta("")
+    with pytest.raises(ValueError, match="empty string"):
+        parse_timedelta("   ")
 
 
 def test_is_arraylike():
