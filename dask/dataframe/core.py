@@ -67,18 +67,20 @@ def _get_divisions_map_partitions(
     """
     Helper to get divisions for map_partitions and map_overlap output.
     """
-    from dask.dataframe import Index
-
     if align_dataframes:
         divisions = dfs[0].divisions
     else:
         # Unaligned, dfs is a mix of 1 partition and 1+ partition dataframes,
         # use longest divisions found
         divisions = max((d.divisions for d in dfs), key=len)
-    if transform_divisions and isinstance(dfs[0], Index) and len(dfs) == 1:
+    if transform_divisions and len(dfs) == 1 and is_index_like(dfs[0]._meta):
         try:
             divisions = func(
-                *[pd.Index(a.divisions) if a is dfs[0] else a for a in args], **kwargs
+                *[
+                    pd.Index(a.divisions, name=a._meta.name) if a is dfs[0] else a
+                    for a in args
+                ],
+                **kwargs,
             )
             if isinstance(divisions, pd.Index):
                 divisions = methods.tolist(divisions)
