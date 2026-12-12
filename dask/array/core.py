@@ -5748,6 +5748,13 @@ def to_hdf5(filename, *args, chunks=True, **kwargs):
 
     import h5py
 
+    for datapath, array in data.items():
+        if np.isnan(array.shape).any():
+            raise ValueError(
+                f"Cannot save array at {datapath!r} to HDF5 with unknown chunk sizes."
+                f"{unknown_chunk_message}"
+            )
+
     with h5py.File(filename, mode="a") as f:
         dsets = [
             f.require_dataset(
