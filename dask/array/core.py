@@ -3651,19 +3651,24 @@ def from_array(
     if asarray is None:
         asarray = not hasattr(x, "__array_function__")
 
-    previous_chunks = getattr(x, "chunks", None)
-
-    # As of Zarr 3.x, arrays can have a shards attribute. If present,
+    if hasattr(type(x), "read_chunk_sizes"):
+        # zarr >= 3.2: `.chunks` / `.shards` raise for rectilinear grids
+        previous_chunks = _zarr_chunk_sizes(
+            x.write_chunk_sizes if chunks == "auto" else x.read_chunk_sizes
+        )
+    # Zarr 3.0 and 3.1 arrays can have a shards attribute. If present,
     # this defines the smallest array region that is safe to write, and
     # thus this is a better starting point than the chunks attribute.
     # We check for chunks AND shards to be somewhat specific to Zarr 3.x arrays
-    if (
+    elif (
         hasattr(x, "chunks")
         and hasattr(x, "shards")
         and (x.shards is not None)
         and chunks == "auto"
     ):
         previous_chunks = x.shards
+    else:
+        previous_chunks = getattr(x, "chunks", None)
 
     chunks = normalize_chunks(
         chunks, x.shape, dtype=x.dtype, previous_chunks=previous_chunks
@@ -3787,10 +3792,20 @@ def from_zarr(
         z = zarr.open_array(store=zarr_store, path=component, **kwargs)
     else:
         z = zarr.open_array(store=url, path=component, **kwargs)
-    chunks = chunks if chunks is not None else z.chunks
+    if chunks is None:
+        chunks = (
+            _zarr_chunk_sizes(z.read_chunk_sizes)
+            if hasattr(type(z), "read_chunk_sizes")
+            else z.chunks
+        )
     if name is None:
         name = "from-zarr-" + tokenize(z, component, storage_options, chunks, **kwargs)
     return from_array(z, chunks, name=name, inline_array=inline_array)
+
+
+def _zarr_chunk_sizes(sizes):
+    # zarr gives () for zero-length dims until zarr-developers/zarr-python#4714
+    return tuple((0,) if len(s) == 0 else s for s in sizes)
 
 
 def _write_dask_to_existing_zarr(

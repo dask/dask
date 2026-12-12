@@ -5181,6 +5181,34 @@ def test_from_array_respects_zarr_shards():
     assert all(c % s == 0 for c, s in zip(dz.chunksize, z.shards))
 
 
+@pytest.mark.parametrize(
+    "grid",
+    [
+        pytest.param({"chunks": [[3, 5, 2], [2]]}, id="unsharded"),
+        pytest.param({"chunks": (1, 2), "shards": [[3, 5, 2], [2]]}, id="sharded"),
+    ],
+)
+def test_from_zarr_rectilinear(grid):
+    zarr = pytest.importorskip("zarr", minversion="3.2")
+    x = np.arange(20).reshape(10, 2)
+    with zarr.config.set({"array.rectilinear_chunks": True}):
+        z = zarr.create_array({}, shape=x.shape, dtype=x.dtype, **grid)
+        z[...] = x
+
+        d = da.from_zarr(z)
+        assert d.chunks == z.read_chunk_sizes
+        assert_eq(d, x)
+        assert_eq(da.from_array(z), x)
+        assert_eq(da.from_zarr(z, chunks=(4, -1)), x)
+
+
+def test_from_zarr_zero_length():
+    zarr = pytest.importorskip("zarr", minversion="3.2")
+    z = zarr.create_array({}, shape=(0, 3), chunks=(5, 3), dtype="i4")
+    assert da.from_zarr(z).chunks == ((0,), (3,))
+    assert da.from_array(z).chunks == ((0,), (3,))
+
+
 @pytest.mark.parametrize("region_spec", [None, "all", "half"])
 def test_zarr_to_zarr_shards(region_spec: None | Literal["all", "half"]):
     """
