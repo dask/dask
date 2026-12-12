@@ -5,7 +5,6 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-from dask.dataframe._compat import PANDAS_GE_320
 from dask.dataframe.dask_expr import from_pandas
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq, xfail_gpu
 from dask.utils import M
@@ -311,77 +310,59 @@ def test_skew_kurt():
     assert_eq(df.skew().round(2), pdf.skew().round(2))
 
 
-def _pandas_index(idx):
-    """The pandas object a dask Index reduction is compared against
-
-    pandas only has the numeric reductions on Index from 3.2; before that, reduce
-    the equivalent Series.
-    """
-    return idx if PANDAS_GE_320 else idx.to_series()
-
-
 @pytest.mark.parametrize(
     "func",
-    [
-        pytest.param(lambda idx: idx.size, id="size"),
-        pytest.param(M.max, id="max"),
-        pytest.param(M.min, id="min"),
-        pytest.param(M.any, id="any"),
-        pytest.param(M.all, id="all"),
-        pytest.param(M.sum, id="sum"),
-        pytest.param(M.prod, id="prod"),
-        pytest.param(M.mean, id="mean"),
-        pytest.param(M.std, id="std"),
-        pytest.param(M.var, id="var"),
-        pytest.param(M.sem, id="sem"),
-    ],
+    [M.max, M.min, M.any, M.all, lambda idx: idx.size],
+    ids=["max", "min", "any", "all", "size"],
 )
 def test_index_reductions(func, pdf, df):
     result = func(df.index)
     assert not result.known_divisions
-    assert_eq(result, func(_pandas_index(pdf.index)))
+    assert_eq(result, func(pdf.index))
 
 
+_INDEX_REDUCTIONS = ("sum", "prod", "mean", "std", "var", "sem")
+
+
+@pytest.mark.parametrize("name", _INDEX_REDUCTIONS)
 @pytest.mark.parametrize("npartitions", [1, 3])
-def test_index_reductions_kwargs(npartitions):
-    pdf = pd.DataFrame(
-        {"x": range(8)}, index=[1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, np.nan]
-    )
-    df = from_pandas(pdf, npartitions=npartitions)
-    pidx = _pandas_index(pdf.index)
+def test_numeric_index_reduction(name, npartitions):
+    idx = pd.Index([1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, np.nan])
+    didx = from_pandas(idx.to_frame(), npartitions=npartitions, sort=False).index
+    reduce = getattr(didx, name)
+    # Prefer the Index oracle; older pandas only has these methods on Series.
+    expected = getattr(idx if hasattr(idx, name) else idx.to_series(), name)
+    result = reduce(axis=-1, split_every=2)
+    assert not result.known_divisions
+    assert_eq(result, expected())
+    assert_eq(reduce(skipna=False), expected(skipna=False))
+    if name in ("sum", "prod"):
+        for min_count in (3, len(idx)):
+            assert_eq(reduce(min_count=min_count), expected(min_count=min_count))
+    elif name != "mean":
+        for ddof in (2, idx.notna().sum()):
+            assert_eq(reduce(ddof=ddof), expected(ddof=ddof))
 
-    for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, skipna=False), func(pidx, skipna=False))
-    for func in (M.std, M.var, M.sem):
-        assert_eq(func(df.index, ddof=2), func(pidx, ddof=2))
-        assert_eq(func(df.index, ddof=6), func(pidx, ddof=6))
-    for func in (M.sum, M.prod):
-        assert_eq(func(df.index, min_count=3), func(pidx, min_count=3))
-        assert_eq(func(df.index, min_count=100), func(pidx, min_count=100))
-    for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
-        assert_eq(func(df.index, split_every=2), func(pidx))
 
-    assert_eq(df.index.sum(axis=-1), pidx.sum())
+@pytest.mark.parametrize("name", _INDEX_REDUCTIONS)
+def test_numeric_index_reduction_invalid_args(df, name):
+    reduce = getattr(df.index, name)
     with pytest.raises(ValueError, match="axis"):
-        df.index.sum(axis=1)
+        reduce(axis=1)
     with pytest.raises(TypeError):
-        df.index.sum(axis="index")
-
-    # pandas' Index reductions are keyword-only
+        reduce(axis="index")
     with pytest.raises(TypeError):
-        df.index.sum(0)
-
-    # pandas' Index reductions don't take numeric_only, and only take ddof on
-    # std/var/sem and min_count on sum/prod
-    for func in (M.sum, M.prod, M.mean, M.var, M.std, M.sem):
-        with pytest.raises(TypeError, match="unexpected keyword argument"):
-            func(df.index, numeric_only=True)
-    for func in (M.sum, M.prod):
-        with pytest.raises(TypeError, match="unexpected keyword argument"):
-            func(df.index, ddof=2)
-    for func in (M.mean, M.var, M.std, M.sem):
-        with pytest.raises(TypeError, match="unexpected keyword argument"):
-            func(df.index, min_count=3)
+        reduce(0)  # keyword-only
+    with pytest.raises(ValueError, match="split_every"):
+        reduce(split_every=1).compute()
+    with pytest.raises(TypeError, match="numeric_only"):
+        reduce(numeric_only=True)
+    if name not in ("sum", "prod"):
+        with pytest.raises(TypeError, match="min_count"):
+            reduce(min_count=3)
+    if name not in ("std", "var", "sem"):
+        with pytest.raises(TypeError, match="ddof"):
+            reduce(ddof=2)
 
 
 def test_index_reductions_non_numeric():
