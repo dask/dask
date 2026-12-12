@@ -366,6 +366,41 @@ def test_sort_values(df, pdf, shuffle):
         df.sort_values(by="x", shuffle_method=shuffle, na_position="bla")
 
 
+@pytest.mark.parametrize("ascending", [True, False])
+@pytest.mark.parametrize("na_position", ["first", "last"])
+@pytest.mark.parametrize(
+    "values", [[0, 1, None, 2], [0, None, 1, 2], [None, None, 1, 2]]
+)
+def test_sort_values_nulls_across_partitions(
+    values: list[int | None], ascending: bool, na_position: str
+) -> None:
+    pdf = pd.DataFrame({"x": values})
+    df = from_pandas(pdf, npartitions=2)
+    expected = pdf.sort_values("x", ascending=ascending, na_position=na_position)
+    result = df.sort_values("x", ascending=ascending, na_position=na_position)
+    # Computing directly can move the sort after repartitioning to one partition.
+    assert_eq(result.persist(), expected, sort_results=False, check_index=False)
+
+
+def test_sort_values_null_position_presorted() -> None:
+    df = from_pandas(pd.DataFrame({"x": [0, 1, None, 2]}), npartitions=2)
+    # The two sorts share a key column but only one can skip the shuffle.
+    assert df.sort_values("x", na_position="last").divisions == df.divisions
+    assert not df.sort_values("x", na_position="first").known_divisions
+
+
+@pytest.mark.parametrize("keep", ["first", "last"])
+def test_sort_values_nulls_drop_duplicates(keep: str) -> None:
+    # https://github.com/dask/dask/issues/12073
+    pdf = pd.DataFrame({"x": [0, 1, None, 2], "key": [4, 4, 4, 6]})
+    df = from_pandas(pdf, npartitions=2)
+    result = df.sort_values("x", na_position="first").drop_duplicates("key", keep=keep)
+    expected = pdf.sort_values("x", na_position="first").drop_duplicates(
+        "key", keep=keep
+    )
+    assert_eq(result, expected)
+
+
 @pytest.mark.parametrize("shuffle", [None, "tasks"])
 def test_sort_values_temporary_column_dropped(shuffle):
     pdf = pd.DataFrame(
@@ -402,6 +437,16 @@ def test_sort_values_descending(df, pdf):
         pdf.sort_values(by="y", ascending=False),
         sort_results=False,
     )
+
+
+@pytest.mark.parametrize("ascending", [True, False])
+def test_sort_values_nulls_first_head_tail(ascending: bool) -> None:
+    pdf = pd.DataFrame({"x": [0, 1, None, 2]})
+    df = from_pandas(pdf, npartitions=2)
+    result = df.sort_values("x", ascending=ascending, na_position="first")
+    expected = pdf.sort_values("x", ascending=ascending, na_position="first")
+    assert_eq(result.head(1), expected.head(1))
+    assert_eq(result.tail(1), expected.tail(1))
 
 
 def test_sort_head_nlargest(df, pdf):
