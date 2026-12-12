@@ -556,7 +556,8 @@ def unpack_collections(*args, traverse=True):
 
         tok = uuid.uuid4().hex
         tsk: DataNode | Task  # type: ignore[annotation-unchecked]
-        if not traverse:
+        # Non-collection references are literals while repacking user inputs.
+        if not traverse or isinstance(expr, TaskRef):
             tsk = DataNode(None, expr)
         else:
             # Treat iterators like lists
