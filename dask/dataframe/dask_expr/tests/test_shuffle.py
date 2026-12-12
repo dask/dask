@@ -439,6 +439,16 @@ def test_sort_values_descending(df, pdf):
     )
 
 
+@pytest.mark.parametrize("ascending", [True, False])
+def test_sort_values_nulls_first_head_tail(ascending: bool) -> None:
+    pdf = pd.DataFrame({"x": [0, 1, None, 2]})
+    df = from_pandas(pdf, npartitions=2)
+    result = df.sort_values("x", ascending=ascending, na_position="first")
+    expected = pdf.sort_values("x", ascending=ascending, na_position="first")
+    assert_eq(result.head(1), expected.head(1))
+    assert_eq(result.tail(1), expected.tail(1))
+
+
 def test_sort_head_nlargest(df, pdf):
     a = df.sort_values("x", ascending=False).head(10, compute=False)
     b = NFirst(df, 10, _columns=["x"], ascending=False)

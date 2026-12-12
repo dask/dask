@@ -1099,14 +1099,14 @@ class SortValues(BaseSetIndexSortValues):
     def _simplify_up(self, parent, dependents):
         from dask.dataframe.dask_expr._expr import Filter, Head, Tail
 
-        if isinstance(parent, Head):
-            return NFirst(
-                self.frame, n=parent.n, _columns=self.by, ascending=self.ascending
-            )
-
-        if isinstance(parent, Tail):
-            return NLast(
-                self.frame, n=parent.n, _columns=self.by, ascending=self.ascending
+        if isinstance(parent, (Head, Tail)):
+            reduction = NFirst if isinstance(parent, Head) else NLast
+            return reduction(
+                self.frame,
+                n=parent.n,
+                _columns=self.by,
+                ascending=self.ascending,
+                na_position=self.na_position,
             )
 
         if isinstance(parent, Filter) and self._filter_passthrough_available(
