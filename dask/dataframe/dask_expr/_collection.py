@@ -32,6 +32,7 @@ from dask._collections import new_collection
 from dask._expr import OptimizerStage
 from dask._task_spec import Dict, TaskRef
 from dask.array import Array
+from dask.array.numpy_compat import normalize_axis_index
 from dask.base import DaskMethodsMixin, is_dask_collection, named_schedulers
 from dask.core import flatten
 from dask.dataframe import methods
@@ -4834,51 +4835,52 @@ class Index(Series):
             o.update(self._cat_attributes)
         return list(o)
 
-    # Numeric reductions. pandas 3.2 added them to Index, and they share the Series
-    # semantics minus numeric_only and axis=1, so defer to the Series implementation
-    # on every pandas version, including the ones where pandas.Index lacks them.
+    def _numeric_reduction(
+        self, name: str, axis: int | None, split_every: int | None, **kwargs: Any
+    ) -> Scalar:
+        # The Series graph already infers metadata for numeric inputs. Probe only
+        # when pandas needs to validate the Index axis or a non-numeric dtype.
+        if axis not in (None, 0) or not is_numeric_dtype(self.dtype):
+            sample = self._meta_nonempty
+            if not hasattr(sample, name):  # pandas < 3.2
+                axis = 0 if axis is None else normalize_axis_index(axis, 1)
+                sample = sample.to_series()
+            getattr(sample, name)(axis=axis, **kwargs)
+        return getattr(self.to_series(), name)(split_every=split_every, **kwargs)
 
     @derived_from(_REDUCTION_DOCS)
-    def sum(self, *, axis=0, skipna=True, min_count=0, split_every=False):
-        self._validate_axis(axis)
-        return self.to_series().sum(
-            skipna=skipna, min_count=min_count, split_every=split_every
+    def sum(self, *, axis=None, skipna=True, min_count=0, split_every=False):
+        return self._numeric_reduction(
+            "sum", axis, split_every, skipna=skipna, min_count=min_count
         )
 
     @derived_from(_REDUCTION_DOCS)
-    def prod(self, *, axis=0, skipna=True, min_count=0, split_every=False):
-        self._validate_axis(axis)
-        return self.to_series().prod(
-            skipna=skipna, min_count=min_count, split_every=split_every
+    def prod(self, *, axis=None, skipna=True, min_count=0, split_every=False):
+        return self._numeric_reduction(
+            "prod", axis, split_every, skipna=skipna, min_count=min_count
         )
 
     @derived_from(_REDUCTION_DOCS)
-    def mean(self, *, axis=0, skipna=True, split_every=False):
-        self._validate_axis(axis)
-        # Let pandas raise for dtypes that don't support the reduction
-        meta_nonempty(self._meta).to_series().mean(skipna=skipna)
-        return self.to_series().mean(skipna=skipna, split_every=split_every)
+    def mean(self, *, axis=None, skipna=True, split_every=False):
+        return self._numeric_reduction("mean", axis, split_every, skipna=skipna)
 
     @derived_from(_REDUCTION_DOCS)
-    def var(self, *, axis=0, skipna=True, ddof=1, split_every=False):
-        self._validate_axis(axis)
-        # Let pandas raise for dtypes that don't support the reduction
-        meta_nonempty(self._meta).to_series().var(skipna=skipna)
-        return self.to_series().var(skipna=skipna, ddof=ddof, split_every=split_every)
+    def var(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "var", axis, split_every, skipna=skipna, ddof=ddof
+        )
 
     @derived_from(_REDUCTION_DOCS)
-    def std(self, *, axis=0, skipna=True, ddof=1, split_every=False):
-        self._validate_axis(axis)
-        # Let pandas raise for dtypes that don't support the reduction
-        meta_nonempty(self._meta).to_series().std(skipna=skipna)
-        return self.to_series().std(skipna=skipna, ddof=ddof, split_every=split_every)
+    def std(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "std", axis, split_every, skipna=skipna, ddof=ddof
+        )
 
     @derived_from(_REDUCTION_DOCS)
-    def sem(self, *, axis=0, skipna=True, ddof=1, split_every=False):
-        self._validate_axis(axis)
-        # Let pandas raise for dtypes that don't support the reduction
-        meta_nonempty(self._meta).to_series().sem(skipna=skipna)
-        return self.to_series().sem(skipna=skipna, ddof=ddof, split_every=split_every)
+    def sem(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "sem", axis, split_every, skipna=skipna, ddof=ddof
+        )
 
     # Methods and properties of Series that are not implemented on Index
 

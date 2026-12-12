@@ -360,8 +360,11 @@ def test_index_reductions_kwargs(npartitions):
     for func in (M.sum, M.prod, M.mean, M.std, M.var, M.sem):
         assert_eq(func(df.index, split_every=2), func(pidx))
 
-    with pytest.raises(ValueError, match="No axis named 1 for Series"):
+    assert_eq(df.index.sum(axis=-1), pidx.sum())
+    with pytest.raises(ValueError, match="axis"):
         df.index.sum(axis=1)
+    with pytest.raises(TypeError):
+        df.index.sum(axis="index")
 
     # pandas' Index reductions are keyword-only
     with pytest.raises(TypeError):
