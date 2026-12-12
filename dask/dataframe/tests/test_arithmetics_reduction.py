@@ -769,8 +769,7 @@ def test_reductions_non_numeric_dtypes():
     check_raises(dds, pds, "skew")
     check_raises(dds, pds, "kurtosis")
 
-    # ToDo: pandas supports timedelta std, dask returns float64
-    # assert_eq(dds.std(), pds.std())
+    assert_eq(dds.std(), pds.std())
 
     # ToDo: pandas supports timedelta std, otherwise dask raises:
     # TypeError: unsupported operand type(s) for *: 'float' and 'Timedelta'

@@ -1585,8 +1585,10 @@ Expr={expr}"""
         _raise_if_object_series(self, "std")
         axis = self._validate_axis(axis)
         numeric_dd = self
+        # Infer the result dtype, not its value: the caller's ddof may exceed
+        # the size of the sample and turn a representative Timedelta into NaT.
         meta = meta_nonempty(self._meta).std(
-            axis=axis, skipna=skipna, ddof=ddof, numeric_only=numeric_only
+            axis=axis, skipna=skipna, ddof=0, numeric_only=numeric_only
         )
         needs_time_conversion, time_cols = False, None
         if is_dataframe_like(self._meta):
@@ -1616,7 +1618,9 @@ Expr={expr}"""
                     for col in time_cols:
                         numeric_dd[col] = _convert_to_numeric(numeric_dd[col], skipna)
         else:
-            needs_time_conversion = is_datetime64_any_dtype(self._meta)
+            needs_time_conversion = is_datetime64_any_dtype(
+                self.dtype
+            ) or is_timedelta64_dtype(self.dtype)
             if needs_time_conversion:
                 numeric_dd = _convert_to_numeric(self, skipna)
 

@@ -401,8 +401,9 @@ def test_index_reductions_datetime():
     )
     df = from_pandas(pdf, npartitions=4)
 
-    assert_eq(df.index.std(), _pandas_index(pdf.index).std())
-    assert_eq(df.index.std(skipna=False), _pandas_index(pdf.index).std(skipna=False))
+    assert_eq(df.index.std(ddof=2), pdf.index.std(ddof=2))
+    delta = df.index - pdf.index[0]
+    assert_eq(delta.std(ddof=2), (pdf.index - pdf.index[0]).std(ddof=2))
 
     # pandas doesn't support these reductions on datetime64 either
     for func in (M.sum, M.prod, M.var, M.sem):
