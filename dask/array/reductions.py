@@ -1676,6 +1676,7 @@ def _custom_nanquantile(
         or len(a.shape) == 1
         or a.shape[-1] > 1000
         or q.ndim > 1
+        or q.size == 0
         or weights is not None
     ):
         # bail to nanquantile. Assumptions are pretty strict for now but we

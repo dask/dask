@@ -1018,6 +1018,23 @@ def test_nanquantile(rechunk, q, axis):
     )
 
 
+@pytest.mark.parametrize("func", ["nanquantile", "nanpercentile"])
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("keepdims", [False, True])
+@pytest.mark.parametrize("q", [[], np.array([])])
+@pytest.mark.parametrize("use_numbagg", [False, True])
+def test_nanquantile_empty_q(func, dtype, keepdims, q, use_numbagg, monkeypatch):
+    if use_numbagg:
+        pytest.importorskip("numbagg", minversion="0.8.0")
+    monkeypatch.setattr(da.reductions, "HAS_NUMBAGG", use_numbagg)
+    arr = np.arange(24, dtype=dtype).reshape(2, 3, 4)
+    arr[0, 0, 0] = np.nan
+    darr = da.from_array(arr, chunks=(1, 2, 2))
+    expected = getattr(np, func)(arr, q, axis=-1, keepdims=keepdims)
+    actual = getattr(da, func)(darr, q, axis=-1, keepdims=keepdims)
+    assert_eq(actual, expected)
+
+
 @pytest.mark.parametrize("axis", [3, [1, 3]])
 @pytest.mark.parametrize("q", [0.75, [0.75]])
 @pytest.mark.parametrize("rechunk", [True, False])
