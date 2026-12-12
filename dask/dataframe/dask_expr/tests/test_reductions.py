@@ -354,6 +354,7 @@ def test_index_reductions_kwargs(npartitions):
         assert_eq(func(df.index, skipna=False), func(pidx, skipna=False))
     for func in (M.std, M.var, M.sem):
         assert_eq(func(df.index, ddof=2), func(pidx, ddof=2))
+        assert_eq(func(df.index, ddof=6), func(pidx, ddof=6))
     for func in (M.sum, M.prod):
         assert_eq(func(df.index, min_count=3), func(pidx, min_count=3))
         assert_eq(func(df.index, min_count=100), func(pidx, min_count=100))
@@ -404,6 +405,7 @@ def test_index_reductions_datetime():
     assert_eq(df.index.std(ddof=2), pdf.index.std(ddof=2))
     delta = df.index - pdf.index[0]
     assert_eq(delta.std(ddof=2), (pdf.index - pdf.index[0]).std(ddof=2))
+    assert delta.std(ddof=len(pdf)).compute() is pd.NaT
 
     # pandas doesn't support these reductions on datetime64 either
     for func in (M.sum, M.prod, M.var, M.sem):
