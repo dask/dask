@@ -357,3 +357,15 @@ def test_split_every_invalid():
         checkpoint(t, split_every=-2)
     with pytest.raises(TypeError):
         checkpoint(t, split_every={0: 2})  # This is legal for dask.array but not here
+
+
+def test_bind_nested_delayed():
+    one = delayed(1)
+    two = delayed(2)
+
+    @delayed
+    def delayed_three(computed_one):
+        return computed_one + 2
+
+    res = bind(delayed_three(one), two)
+    assert res.compute() == 3
