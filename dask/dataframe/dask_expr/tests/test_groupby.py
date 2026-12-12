@@ -666,6 +666,111 @@ def test_groupby_median(df, pdf):
     )
 
 
+@pytest.mark.parametrize("q", [0.25, [0.75, 0.25, 0.75], []])
+@pytest.mark.parametrize(
+    "interpolation", ["linear", "lower", "higher", "nearest", "midpoint"]
+)
+@xfail_gpu("numeric_only not supported by cudf")
+def test_groupby_quantile(q, interpolation):
+    pdf = pd.DataFrame(
+        {
+            "group": [2, 1, 2, 1, 2, 3],
+            "value": [0, 4, 2, 8, 8, 7],
+            "text": list("abcdef"),
+        }
+    )
+    df = from_pandas(pdf, npartitions=3)
+    kwargs = {"q": q, "interpolation": interpolation, "numeric_only": True}
+
+    result = df.groupby("group").quantile(**kwargs, shuffle_method="tasks")
+
+    assert_eq(result, pdf.groupby("group").quantile(**kwargs))
+
+
+@pytest.mark.parametrize("sort", [None, False, True])
+def test_groupby_quantile_group_and_quantile_order(sort):
+    pdf = pd.DataFrame({"group": [2, 1, 2, 1, 2, None], "value": [0, 4, 2, 8, 8, 7]})
+    df = from_pandas(pdf, npartitions=3)
+    q = [0.75, 0.25, 0.75]
+
+    result = df.groupby("group", sort=sort, dropna=False)["value"].quantile(q)
+    expected = pdf.groupby("group", sort=sort, dropna=False)["value"].quantile(q)
+
+    assert result.npartitions == (1 if sort else df.npartitions)
+    if sort:
+        assert_eq(result, expected, sort_results=False)
+    else:
+        computed = result.compute()
+        assert computed.index.names == expected.index.names
+        # Sorting a null-bearing MultiIndex warns on pandas 2.1.
+        # A stable sort on the group column preserves the order of q within groups.
+        assert_eq(
+            computed.reset_index().sort_values(
+                "group", kind="stable", ignore_index=True
+            ),
+            expected.reset_index().sort_values(
+                "group", kind="stable", ignore_index=True
+            ),
+            sort_results=False,
+        )
+        for _, group in computed.groupby(level=0, dropna=False):
+            assert group.index.get_level_values(-1).tolist() == q
+
+
+@pytest.mark.parametrize("observed", [False, True])
+def test_groupby_quantile_categorical(observed):
+    pdf = pd.DataFrame(
+        {
+            "group": pd.Categorical(
+                ["b", "a", "b", "a", None, "b"], categories=list("abc")
+            ),
+            "key": [1, 1, 2, 1, 2, 1],
+            "value": [0.0, 4.0, 2.0, np.nan, 8.0, 7.0],
+        }
+    )
+    df = from_pandas(pdf, npartitions=3)
+    groupby_kwargs = {"observed": observed, "dropna": False}
+    q = [0.25, 0.75]
+
+    result = df.groupby(["group", "key"], **groupby_kwargs).quantile(q)
+    expected = pdf.groupby(["group", "key"], **groupby_kwargs).quantile(q)
+    assert_eq(result.reset_index(), expected.reset_index(), check_index=False)
+    result = df.value.groupby(df.group, **groupby_kwargs).quantile(q)
+    expected = pdf.value.groupby(pdf.group, **groupby_kwargs).quantile(q)
+    assert_eq(result.reset_index(), expected.reset_index(), check_index=False)
+
+
+def test_groupby_quantile_known_index_divisions():
+    pdf = pd.DataFrame({"key": [0, 0, 1, 1, 2, 2], "value": range(6)}).set_index("key")
+    df = from_pandas(pdf, npartitions=3)
+    q = [0.5, 0.25]
+
+    result = df.groupby("key").quantile(q)
+
+    assert df.known_divisions
+    assert not result.known_divisions
+    assert not result.optimize().known_divisions
+    assert_eq(result, pdf.groupby("key").quantile(q))
+
+
+def test_groupby_quantile_reuses_shuffle(df, pdf):
+    shuffled = df.shuffle("x", shuffle_method="tasks")
+    result = shuffled.groupby("x").quantile(0.25, shuffle_method="tasks")
+    optimized = result.optimize(fuse=False).expr
+
+    assert len(list(optimized.find_operations(TaskShuffle))) == 1
+    assert_eq(result, pdf.groupby("x").quantile(0.25))
+
+
+def test_groupby_quantile_callable_grouper(df, pdf):
+    def odd_index(index):
+        return index % 2
+
+    result = df.groupby(odd_index).quantile()
+
+    assert_eq(result, pdf.groupby(odd_index).quantile())
+
+
 def test_groupby_apply_args(df, pdf):
     with pytest.warns(UserWarning, match="inferred from partial data"):
         assert_eq(
