@@ -312,13 +312,8 @@ def test_skew_kurt():
 
 @pytest.mark.parametrize(
     "func",
-    [
-        M.max,
-        M.min,
-        M.any,
-        M.all,
-        lambda idx: idx.size,
-    ],
+    [M.max, M.min, M.any, M.all, lambda idx: idx.size],
+    ids=["max", "min", "any", "all", "size"],
 )
 def test_index_reductions(func, pdf, df):
     result = func(df.index)
@@ -326,17 +321,87 @@ def test_index_reductions(func, pdf, df):
     assert_eq(result, func(pdf.index))
 
 
+_INDEX_REDUCTIONS = ("sum", "prod", "mean", "std", "var", "sem")
+
+
+@pytest.mark.parametrize("name", _INDEX_REDUCTIONS)
+@pytest.mark.parametrize("npartitions", [1, 3])
+def test_numeric_index_reduction(name, npartitions):
+    idx = pd.Index([1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, np.nan])
+    didx = from_pandas(idx.to_frame(), npartitions=npartitions, sort=False).index
+    reduce = getattr(didx, name)
+    # Prefer the Index oracle; older pandas only has these methods on Series.
+    expected = getattr(idx if hasattr(idx, name) else idx.to_series(), name)
+    result = reduce(axis=-1, split_every=2)
+    assert not result.known_divisions
+    assert_eq(result, expected())
+    assert_eq(reduce(axis=0, skipna=False), expected(skipna=False))
+    if name in ("sum", "prod"):
+        for min_count in (3, len(idx)):
+            assert_eq(reduce(min_count=min_count), expected(min_count=min_count))
+    elif name != "mean":
+        for ddof in (2, idx.notna().sum()):
+            assert_eq(reduce(ddof=ddof), expected(ddof=ddof))
+
+
+@pytest.mark.parametrize("name", _INDEX_REDUCTIONS)
+def test_numeric_index_reduction_invalid_args(df, name):
+    reduce = getattr(df.index, name)
+    for bad_axis in (1, -2):
+        with pytest.raises(ValueError, match="axis"):
+            reduce(axis=bad_axis)
+    for bad_axis in ("index", 0.0):
+        with pytest.raises(TypeError):
+            reduce(axis=bad_axis)
+    with pytest.raises(TypeError):
+        reduce(0)  # keyword-only
+    with pytest.raises(ValueError, match="split_every"):
+        reduce(split_every=1).compute()
+    with pytest.raises(TypeError, match="numeric_only"):
+        reduce(numeric_only=True)
+    if name not in ("sum", "prod"):
+        with pytest.raises(TypeError, match="min_count"):
+            reduce(min_count=3)
+    if name not in ("std", "var", "sem"):
+        with pytest.raises(TypeError, match="ddof"):
+            reduce(ddof=2)
+
+
+def test_index_reductions_non_numeric():
+    pdf = pd.DataFrame({"x": range(3)}, index=["a", "b", "c"])
+    df = from_pandas(pdf, npartitions=2)
+
+    # pandas raises TypeError, not the ValueError of the equivalent Series methods;
+    # the wording of the message varies with the pandas and pyarrow versions
+    for func in (M.prod, M.mean, M.var, M.std, M.sem):
+        with pytest.raises(TypeError):
+            func(df.index)
+
+
+def test_index_reductions_datetime():
+    pdf = pd.DataFrame(
+        {"x": range(12)},
+        index=pd.date_range("2000-01-01", periods=12, freq="D"),
+    )
+    df = from_pandas(pdf, npartitions=4)
+
+    assert_eq(df.index.std(ddof=2), pdf.index.std(ddof=2))
+    delta = df.index - pdf.index[0]
+    assert_eq(delta.std(ddof=2), (pdf.index - pdf.index[0]).std(ddof=2))
+    assert delta.std(ddof=len(pdf)).compute() is pd.NaT
+
+    # pandas doesn't support these reductions on datetime64 either
+    for func in (M.sum, M.prod, M.var, M.sem):
+        with pytest.raises(TypeError):
+            func(df.index)
+
+
 @pytest.mark.parametrize(
     "func",
     [
-        lambda idx: idx.index,
-        M.sum,
-        M.prod,
-        M.mean,
-        M.std,
-        M.var,
-        M.idxmin,
-        M.idxmax,
+        pytest.param(lambda idx: idx.index, id="index"),
+        pytest.param(M.idxmin, id="idxmin"),
+        pytest.param(M.idxmax, id="idxmax"),
     ],
 )
 def test_unimplemented_on_index(func, pdf, df):

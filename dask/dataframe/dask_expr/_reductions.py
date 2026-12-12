@@ -1253,11 +1253,13 @@ class Var(ArrayReduction):
 
     @classmethod
     def reduction_aggregate(cls, vals, ddof, skipna):
-        if skipna:
-            result = moment_agg(vals, sum=np.nansum, ddof=ddof, axis=(0,))
-        else:
-            result = moment_agg(vals, ddof=ddof, axis=(0,))
-        return result
+        return moment_agg(
+            vals,
+            sum=np.nansum if skipna else np.sum,
+            ddof=ddof,
+            axis=(0,),
+            nan_on_zero_dof=True,
+        )
 
 
 class Moment(ArrayReduction):

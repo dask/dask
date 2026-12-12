@@ -2909,11 +2909,13 @@ class LT(Binop):
 class BinOpSeries(Binop):
     _parameters: ClassVar[list[str]] = ["left", "right", "level", "fill_value"]
     _defaults: ClassVar[dict[str, AnyType]] = {"fill_value": None, "level": None}
+    _keyword_only: ClassVar[list[str]] = ["level", "fill_value"]
 
 
 class BinOpFrame(Binop):
     _parameters: ClassVar[list[str]] = ["left", "right", "axis"]
     _defaults: ClassVar[dict[str, AnyType]] = {"axis": 1}
+    _keyword_only: ClassVar[list[str]] = ["axis"]
 
 
 class LTSeries(BinOpSeries):
