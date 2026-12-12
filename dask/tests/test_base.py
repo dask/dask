@@ -167,6 +167,93 @@ def test_unpack_collections():
     repack([(fail, 1)])  # Smoketest results that look like tasks
 
 
+def test_compute_with_eager_special_dataclasses():
+    @dataclasses.dataclass
+    class CustomInit:
+        arg1: int  # type: ignore[annotation-unchecked]
+
+        def __init__(self, a, b):
+            self.arg1 = a + b
+
+    @dataclasses.dataclass
+    class WithPostInit:
+        x: int  # type: ignore[annotation-unchecked]
+
+        def __post_init__(self):
+            self.x += 1
+
+    @dataclasses.dataclass
+    class WithInitFalse:
+        x: int  # type: ignore[annotation-unchecked]
+        y: int = dataclasses.field(init=False, default=10)  # type: ignore[annotation-unchecked]
+        z: int = dataclasses.field(init=False)  # type: ignore[annotation-unchecked]
+
+    @dataclasses.dataclass
+    class WithInitVar:
+        x: int  # type: ignore[annotation-unchecked]
+        scale: dataclasses.InitVar[int]  # type: ignore[annotation-unchecked]
+
+        def __post_init__(self, scale):
+            self.x *= scale
+
+    @dataclasses.dataclass(kw_only=True)
+    class Outer:
+        d: object  # type: ignore[annotation-unchecked]
+        inner: object  # type: ignore[annotation-unchecked]
+
+    custom = CustomInit(1, 2)
+    post = WithPostInit(1)
+    init_false = WithInitFalse(5)
+    init_var = WithInitVar(2, 3)
+
+    computed = compute(
+        [delayed(1), custom, post, init_false, init_var],
+        Outer(d=delayed(4), inner=[custom, {"post": post}]),
+    )
+
+    assert computed[0] == [1, custom, post, init_false, init_var]
+    assert computed[0][1] is custom
+    assert computed[0][2] is post
+    assert post.x == 2
+    assert computed[0][3] is init_false
+    assert computed[0][4] is init_var
+    assert computed[1].d == 4
+    assert computed[1].inner[0] is custom
+    assert computed[1].inner[1]["post"] is post
+
+
+def test_compute_with_delayed_dataclasses():
+    @dataclasses.dataclass(kw_only=True, frozen=True)
+    class KWOnlyFrozen:
+        x: int  # type: ignore[annotation-unchecked]
+
+    @dataclasses.dataclass
+    class UnsetInitFalse:
+        a: int  # type: ignore[annotation-unchecked]
+        b: int = dataclasses.field(init=False)  # type: ignore[annotation-unchecked]
+
+    @dataclasses.dataclass
+    class CustomInit:
+        a: int  # type: ignore[annotation-unchecked]
+
+        def __init__(self, b):
+            self.a = b
+
+    assert compute(KWOnlyFrozen(x=delayed(3))) == (KWOnlyFrozen(x=3),)
+    (res,) = compute(UnsetInitFalse(a=delayed(7)))
+    assert isinstance(res, UnsetInitFalse)
+    assert res.a == 7
+    assert not hasattr(res, "b")
+
+    with pytest.raises(TypeError, match=r"custom __init__ is not supported"):
+        compute(CustomInit(delayed(1)))
+
+    set_init_false = UnsetInitFalse(a=delayed(1))
+    set_init_false.b = 4
+    with pytest.raises(ValueError, match=r"`init=False` are not supported"):
+        compute(set_init_false)
+
+
 def test_get_collection_names():
     class DummyCollection:
         def __init__(self, dsk, keys):

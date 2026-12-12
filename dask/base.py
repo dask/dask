@@ -22,7 +22,7 @@ from dask.core import flatten
 from dask.core import get as simple_get
 from dask.system import CPU_COUNT
 from dask.typing import Key, SchedulerGetCallable
-from dask.utils import is_namedtuple_instance, key_split, shorten_traceback
+from dask.utils import apply, is_namedtuple_instance, key_split, shorten_traceback
 
 if TYPE_CHECKING:
     from dask._expr import Expr
@@ -512,6 +512,32 @@ def _rebuild_composite_collection(
     return collection.__dask_rebuild_from_exprs__(rebuilt_exprs)
 
 
+def _extract_dataclass_fields(expr: Any) -> dict[str, Any]:
+    """Return present dataclass field values keyed by field name."""
+    return {
+        f.name: getattr(expr, f.name)
+        for f in dataclasses.fields(expr)
+        if hasattr(expr, f.name)  # if init=False, field might not exist
+    }
+
+
+def _validate_dataclass_replace(expr: Any, field_values: dict[str, Any]) -> None:
+    """Validate that a dataclass can be reconstructed via its ``__init__``."""
+    typ = type(expr)
+    try:
+        dataclasses.replace(expr, **field_values)
+    except (TypeError, ValueError) as e:
+        if isinstance(e, ValueError) or "is declared with init=False" in str(e):
+            raise ValueError(
+                f"Failed to unpack {typ} instance. "
+                "Note that using fields with `init=False` are not supported."
+            ) from e
+        raise TypeError(
+            f"Failed to unpack {typ} instance. "
+            "Note that using a custom __init__ is not supported."
+        ) from e
+
+
 def unpack_collections(*args, traverse=True):
     """Extract collections in preparation for compute/persist/etc...
 
@@ -552,37 +578,58 @@ def unpack_collections(*args, traverse=True):
                     tok, getitem, TaskRef(collections_token), len(collections)
                 )
                 collections.append(expr)
-            return TaskRef(tok)
+            return TaskRef(tok), True
 
         tok = uuid.uuid4().hex
         tsk: DataNode | Task  # type: ignore[annotation-unchecked]
         if not traverse:
-            tsk = DataNode(None, expr)
+            repack_dsk[tok] = DataNode(None, expr)
+            return TaskRef(tok), False
+
+        # Treat iterators like lists
+        typ = list if isinstance(expr, Iterator) else type(expr)
+        has_collection = False
+        if typ in (list, tuple, set):
+            items = []
+            for item in expr:
+                uitem, flag = _unpack(item)
+                items.append(uitem)
+                has_collection = has_collection or flag
+            tsk = Task(tok, typ, List(*items))
+        elif typ in (dict, OrderedDict):
+            mapped = {}
+            for k, v in expr.items():
+                uk, kflag = _unpack(k)
+                uv, vflag = _unpack(v)
+                mapped[uk] = uv
+                has_collection = has_collection or kflag or vflag
+            tsk = Task(tok, typ, Dict(mapped))
+        elif dataclasses.is_dataclass(expr) and not isinstance(expr, type):
+            field_values = _extract_dataclass_fields(expr)
+            unpacked_fields = {}
+            for name, val in field_values.items():
+                uval, flag = _unpack(val)
+                unpacked_fields[name] = uval
+                has_collection = has_collection or flag
+            if not has_collection:
+                return expr, False
+            _validate_dataclass_replace(expr, field_values)
+            tsk = Task(tok, apply, typ, (), Dict(unpacked_fields))
+        elif is_namedtuple_instance(expr):
+            items = []
+            for item in expr:
+                uitem, flag = _unpack(item)
+                items.append(uitem)
+                has_collection = has_collection or flag
+            tsk = Task(tok, typ, *items)
         else:
-            # Treat iterators like lists
-            typ = list if isinstance(expr, Iterator) else type(expr)
-            if typ in (list, tuple, set):
-                tsk = Task(tok, typ, List(*[_unpack(i) for i in expr]))
-            elif typ in (dict, OrderedDict):
-                tsk = Task(
-                    tok, typ, Dict({_unpack(k): _unpack(v) for k, v in expr.items()})
-                )
-            elif dataclasses.is_dataclass(expr) and not isinstance(expr, type):
-                tsk = Task(
-                    tok,
-                    typ,
-                    *[_unpack(getattr(expr, f.name)) for f in dataclasses.fields(expr)],
-                )
-            elif is_namedtuple_instance(expr):
-                tsk = Task(tok, typ, *[_unpack(i) for i in expr])
-            else:
-                return expr
+            return expr, False
 
         repack_dsk[tok] = tsk
-        return TaskRef(tok)
+        return TaskRef(tok), has_collection
 
     out = uuid.uuid4().hex
-    repack_dsk[out] = Task(out, tuple, List(*[_unpack(i) for i in args]))
+    repack_dsk[out] = Task(out, tuple, List(*[_unpack(i)[0] for i in args]))
 
     def repack(results):
         dsk = repack_dsk.copy()
