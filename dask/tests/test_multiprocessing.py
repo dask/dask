@@ -112,6 +112,18 @@ def test_lambda_with_cloudpickle():
     assert get(dsk, "y") == 3
 
 
+@pytest.mark.parametrize("chunksize", [-1, 1])
+def test_compute_independent_tasks_with_chunksize(chunksize: int) -> None:
+    jobs = [delayed(inc)(value) for value in range(2)]
+
+    assert compute(
+        *jobs, scheduler="processes", num_workers=2, chunksize=chunksize
+    ) == (
+        1,
+        2,
+    )
+
+
 def lambda_result():
     return lambda x: x + 1
 

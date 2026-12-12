@@ -493,7 +493,8 @@ def get_async(
                 nready = len(state["ready"])
                 if chunksize == -1:
                     ntasks = nready
-                    chunksize = -(ntasks // -num_workers)
+                    # Earlier batches can still be running when nothing is ready.
+                    chunksize = max(1, -(ntasks // -num_workers))
                 else:
                     used_workers = -(len(state["running"]) // -chunksize)
                     avail_workers = max(num_workers - used_workers, 0)
