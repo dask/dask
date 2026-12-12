@@ -349,8 +349,8 @@ Index
    Index.shift
    Index.size
    Index.std
-   Index.sum
    Index.sub
+   Index.sum
    Index.to_backend
    Index.to_bag
    Index.to_csv
