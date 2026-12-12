@@ -1157,6 +1157,13 @@ def prefixscan_blelloch(func, preop, binop, x, axis=None, dtype=None, out=None):
     return handle_out(out, result)
 
 
+def _cumreduction_prefix(binop, previous, block, axis, last_slice):
+    # An empty block has no last value to contribute to the running prefix.
+    if block.shape[axis] == 0:
+        return previous
+    return binop(previous, block[last_slice])
+
+
 def cumreduction(
     func,
     binop,
@@ -1270,9 +1277,12 @@ def cumreduction(
         for old, ind in zip(last_indices, indices):
             this_slice = (name, "extra") + ind
             dsk[this_slice] = (
+                _cumreduction_prefix,
                 binop,
                 (name, "extra") + old,
-                (operator.getitem, (m.name,) + old, slc),
+                (m.name,) + old,
+                axis,
+                slc,
             )
             dsk[(name,) + ind] = (binop, this_slice, (m.name,) + ind)
 

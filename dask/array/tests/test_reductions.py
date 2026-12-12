@@ -671,6 +671,28 @@ def test_array_cumreduction_axis(func, use_nan, axis, method):
 
 
 @pytest.mark.parametrize("func", ["cumsum", "cumprod", "nancumsum", "nancumprod"])
+@pytest.mark.parametrize("widths", [(0, 2, 0, 1, 0, 2, 0), (1, 0, 1, 0, 1, 0, 1, 1)])
+def test_array_cumreduction_empty_chunks(func, widths):
+    values = np.arange(1, 11).reshape(2, 5)
+    array = da.from_array(values, chunks=((1, 1), widths))
+
+    result = getattr(da, func)(array, axis=1)
+
+    assert result.chunks == array.chunks
+    assert_eq(result, getattr(np, func)(values, axis=1))
+
+
+def test_array_cumsum_empty_chunks_after_filtering():
+    values = np.array([0, 0, 2, 3, 0, 0, 4, 0, 0, 0, 5, 6, 0, 0])
+    array = da.from_array(values, chunks=2)
+    filtered = array[array != 0]
+
+    result = da.cumsum(filtered)
+
+    assert_eq(result, np.cumsum(values[values != 0]))
+
+
+@pytest.mark.parametrize("func", ["cumsum", "cumprod", "nancumsum", "nancumprod"])
 @pytest.mark.parametrize("method", ["sequential", "blelloch"])
 @pytest.mark.parametrize("target_dtype", [None, int, float])
 def test_array_cumreduction_dtype(func, method, target_dtype):
