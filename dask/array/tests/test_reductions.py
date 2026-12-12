@@ -1218,6 +1218,45 @@ def test_quantile_func_family_with_axis_none(func):
     assert_eq(out, -1.0)
 
 
+@pytest.mark.parametrize("func,scale", [("nanquantile", 1), ("nanpercentile", 100)])
+@pytest.mark.parametrize(
+    "q", [-0.1, 1.1, np.nan, np.inf, -np.inf, [-0.1, 0.5], [0.5, 1.1]]
+)
+def test_nanquantile_invalid_q(
+    func: str, scale: int, q: float | list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(da.reductions, "HAS_NUMBAGG", False)
+    arr = np.arange(12, dtype="float32").reshape(3, 4)
+    darr = da.from_array(arr, chunks=(2, 2))
+    q = np.asarray(q) * scale
+    with pytest.raises(ValueError, match="must be in the range"):
+        getattr(np, func)(arr, q, axis=-1)
+    with pytest.raises(ValueError, match="must be in the range"):
+        getattr(da, func)(darr, q, axis=-1).compute()
+
+
+@pytest.mark.parametrize("func,scale", [("nanquantile", 1), ("nanpercentile", 100)])
+@pytest.mark.parametrize("q", [0.0, 1.0, [0.0, 0.5, 1.0]])
+@pytest.mark.parametrize("keepdims", [False, True])
+def test_nanquantile_valid_q(
+    func: str,
+    scale: int,
+    q: float | list[float],
+    keepdims: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(da.reductions, "HAS_NUMBAGG", False)
+    # Keep bounds coverage independent of NumPy's scalar float32 promotion rules.
+    arr = np.arange(12, dtype="float64").reshape(3, 4)
+    arr[0, 1] = np.nan
+    darr = da.from_array(arr, chunks=(2, 2))
+    q = np.asarray(q) * scale
+    assert_eq(
+        getattr(da, func)(darr, q, axis=-1, keepdims=keepdims),
+        getattr(np, func)(arr, q, axis=-1, keepdims=keepdims),
+    )
+
+
 def test_nanquantile_all_nan():
     shape = 10, 15, 20, 15
     arr = np.random.randn(*shape)
