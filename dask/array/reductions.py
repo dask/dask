@@ -516,6 +516,8 @@ def moment_agg(
     sum=np.sum,
     axis=None,
     computing_meta=False,
+    *,
+    nan_on_zero_dof: bool = False,
     **kwargs,
 ):
     if not isinstance(pairs, list):
@@ -550,12 +552,13 @@ def moment_agg(
 
     denominator = n.sum(axis=axis, **kwargs) - ddof
 
-    # taking care of the edge case with empty or all-nans array with ddof > 0
+    # Unlike NumPy, pandas returns NaN rather than infinity when N == ddof.
+    invalid = denominator <= 0 if nan_on_zero_dof else denominator < 0
     if isinstance(denominator, Number):
-        if denominator < 0:
+        if invalid:
             denominator = np.nan
     elif denominator is not np.ma.masked:
-        denominator[denominator < 0] = np.nan
+        denominator[invalid] = np.nan
 
     return divide(M, denominator, dtype=dtype)
 
