@@ -15,7 +15,8 @@ except ImportError as e:
         "  conda install dask                     # either conda install\n"
         '  python -m pip install "dask[diagnostics]" --upgrade  # or python -m pip install'
     )
-    exception = e  # Explicit reference for e as it will be lost outside the try block
+    # Keep the cause for callers without retaining the stack that imported Dask.
+    exception = e.with_traceback(None)
     FILTERS = {}
     TEMPLATE_PATHS = []
 
