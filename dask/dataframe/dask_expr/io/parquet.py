@@ -59,7 +59,10 @@ from dask.dataframe.io.parquet.core import (
     set_index_columns,
     sorted_columns,
 )
-from dask.dataframe.io.parquet.utils import _split_user_options
+from dask.dataframe.io.parquet.utils import (
+    _split_user_options,
+    _validate_metadata_file_paths,
+)
 from dask.dataframe.io.utils import _is_local_fs
 from dask.delayed import delayed
 from dask.tokenize import _tokenize_deterministic, normalize_token, tokenize
@@ -1044,6 +1047,7 @@ class ReadParquetPyarrowFS(ReadParquet):
                     metadata_file.path,
                     filesystem=self.fs,
                 )
+                _validate_metadata_file_paths(metadata_file.path, dataset.files)
                 dataset_info["using_metadata_file"] = True
                 dataset_info["fragments"] = [
                     FragmentWrapper(frag, self.fs) for frag in dataset.get_fragments()

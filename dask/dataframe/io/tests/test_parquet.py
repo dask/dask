@@ -3996,3 +3996,25 @@ def test_parquet_botocore_exception(tmpdir):
         patch("dask.dataframe.dask_expr.io.parquet.get_engine", mock_get_engine),
     ):
         dd.read_parquet(f"{tmpdir}string.parquet")
+
+
+@PYARROW_MARK
+@pytest.mark.parametrize("filesystem", ["fsspec", "arrow"])
+def test_read_parquet_metadata_file_path_traversal(tmpdir, filesystem):
+    root = os.path.join(str(tmpdir), "root")
+    outside = os.path.join(str(tmpdir), "outside")
+    dd.from_pandas(pd.DataFrame({"a": [1, 2, 3, 4]}), npartitions=2).to_parquet(
+        root, write_metadata_file=True
+    )
+    dd.from_pandas(pd.DataFrame({"a": [9, 9, 9, 9]}), npartitions=1).to_parquet(outside)
+
+    # Rewrite the dataset's _metadata so that its only file_path escapes the
+    # dataset directory
+    md = pq.read_metadata(os.path.join(outside, "part.0.parquet"))
+    md.set_file_path("../outside/part.0.parquet")
+    pq.write_metadata(
+        md.schema.to_arrow_schema(), os.path.join(root, "_metadata"), [md]
+    )
+
+    with pytest.raises(ValueError, match="outside that directory"):
+        dd.read_parquet(root, filesystem=filesystem).compute()

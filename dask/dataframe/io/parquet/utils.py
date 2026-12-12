@@ -449,6 +449,39 @@ def _analyze_paths(file_list, fs, root=False):
     )  # use '/'.join() instead of _join_path to be consistent with split('/')
 
 
+def _validate_metadata_file_paths(metadata_path, file_paths):
+    """Check that a ``_metadata`` file only points at files below its own directory
+
+    ``_metadata`` stores one ``file_path`` per row-group, and the parquet
+    readers resolve those relative to the directory holding ``_metadata``.
+    The values come from the dataset being read, so the containment check
+    belongs here, before any of the files are opened.
+    """
+
+    def _segments(path):
+        out = []
+        for segment in str(path).replace("\\", "/").split("/"):
+            if segment == "." or (segment == "" and out):
+                continue
+            if segment == "..":
+                if out and out[-1] != "..":
+                    out.pop()
+                else:
+                    out.append(segment)
+                continue
+            out.append(segment)
+        return out
+
+    root = _segments(metadata_path)[:-1]
+    for path in file_paths:
+        if _segments(path)[: len(root)] != root:
+            raise ValueError(
+                f"The _metadata file of the parquet dataset at {'/'.join(root)!r} "
+                f"points at {str(path)!r}, which is outside that directory. "
+                "Pass ignore_metadata_file=True to read the dataset without it."
+            )
+
+
 def _aggregate_stats(
     file_path,
     file_row_group_stats,
