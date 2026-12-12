@@ -4958,6 +4958,29 @@ def test_zarr_roundtrip():
         assert a2.chunks == a.chunks
 
 
+def test_from_zarr_rejects_pickle_codec():
+    zarr = pytest.importorskip("zarr")
+    numcodecs = pytest.importorskip("numcodecs")
+    if Version(zarr.__version__) >= Version("3.0.0.a0"):
+        pytest.skip("zarr 3 has no object codecs and refuses such an array itself")
+
+    with tmpdir() as d:
+        z = zarr.open_array(
+            store=d,
+            mode="w",
+            shape=(1,),
+            chunks=(1,),
+            dtype=object,
+            object_codec=numcodecs.Pickle(),
+        )
+        z[0] = "payload"
+
+        # Computing such a store runs pickle.loads on the chunk bytes, so
+        # from_zarr must refuse it before building the graph.
+        with pytest.raises(ValueError, match="pickle"):
+            da.from_zarr(d)
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
     "chunks, shards",
