@@ -4513,6 +4513,38 @@ def test_setitem_extended_API_2d_rhs_func_of_lhs():
     assert_eq(x, dx.compute())
 
 
+def test_setitem_self_referential_hlg_validate():
+    """Verify HighLevelGraph layer dependencies after self-referential setitem (#9415)."""
+    x = da.zeros((5, 6), chunks=2)
+    x[:2, :2] += 1
+    x.dask.validate()
+    assert_eq(x.compute()[:2, :2], np.ones((2, 2)))
+
+    x[2:4, 2:4] += 2
+    x.dask.validate()
+    assert_eq(x.compute()[2:4, 2:4], np.full((2, 2), 2.0))
+
+    # Shared upstream layers between LHS and RHS must remain distinct in HLG.
+    base = da.zeros((4, 4), chunks=2)
+    lhs = base + 1
+    rhs = base * 2
+    lhs[:2, :2] = rhs[:2, :2]
+    lhs.dask.validate()
+    assert_eq(lhs.compute()[:2, :2], np.zeros((2, 2)))
+
+    # 1-D dask array indices and RHS derived from LHS must also validate.
+    idx = da.where(da.arange(4, chunks=2) < 2)[0]
+    arr = da.zeros((4, 4), chunks=2)
+    arr[:, idx] = arr[:, :2] + 3
+    arr.dask.validate()
+    assert_eq(arr.compute()[:, :2], np.full((4, 2), 3.0))
+
+    masked = da.zeros((5, 6), chunks=2)
+    masked[masked[:, 0] > -1, :2] = 1
+    masked.dask.validate()
+    assert_eq(masked.compute()[:, :2], np.ones((5, 2)))
+
+
 @pytest.mark.parametrize(
     "index, value",
     [
