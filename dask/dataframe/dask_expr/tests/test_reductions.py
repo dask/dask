@@ -335,7 +335,7 @@ def test_numeric_index_reduction(name, npartitions):
     result = reduce(axis=-1, split_every=2)
     assert not result.known_divisions
     assert_eq(result, expected())
-    assert_eq(reduce(skipna=False), expected(skipna=False))
+    assert_eq(reduce(axis=0, skipna=False), expected(skipna=False))
     if name in ("sum", "prod"):
         for min_count in (3, len(idx)):
             assert_eq(reduce(min_count=min_count), expected(min_count=min_count))
@@ -347,10 +347,12 @@ def test_numeric_index_reduction(name, npartitions):
 @pytest.mark.parametrize("name", _INDEX_REDUCTIONS)
 def test_numeric_index_reduction_invalid_args(df, name):
     reduce = getattr(df.index, name)
-    with pytest.raises(ValueError, match="axis"):
-        reduce(axis=1)
-    with pytest.raises(TypeError):
-        reduce(axis="index")
+    for bad_axis in (1, -2):
+        with pytest.raises(ValueError, match="axis"):
+            reduce(axis=bad_axis)
+    for bad_axis in ("index", 0.0):
+        with pytest.raises(TypeError):
+            reduce(axis=bad_axis)
     with pytest.raises(TypeError):
         reduce(0)  # keyword-only
     with pytest.raises(ValueError, match="split_every"):
@@ -373,7 +375,7 @@ def test_index_reductions_non_numeric():
     # the wording of the message varies with the pandas and pyarrow versions
     for func in (M.prod, M.mean, M.var, M.std, M.sem):
         with pytest.raises(TypeError):
-            func(df.index).compute()
+            func(df.index)
 
 
 def test_index_reductions_datetime():
@@ -391,7 +393,7 @@ def test_index_reductions_datetime():
     # pandas doesn't support these reductions on datetime64 either
     for func in (M.sum, M.prod, M.var, M.sem):
         with pytest.raises(TypeError):
-            func(df.index).compute()
+            func(df.index)
 
 
 @pytest.mark.parametrize(
