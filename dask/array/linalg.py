@@ -495,7 +495,10 @@ def tsqr(data, compute_svd=False, _max_vchunk_size=None):
         d_vh = max(m_vh, n_vh)  # full matrix returned: but basically n
         graph = HighLevelGraph(layers, dependencies)
         u_meta = meta_from_array(data, len((m_u, n_u)), uu.dtype)
-        s_meta = meta_from_array(data, len((n_s,)), ss.dtype)
+        # Singular values are real. Use real metadata to avoid a complex-to-real cast.
+        s_meta = meta_from_array(
+            data._meta.real if data.dtype.kind == "c" else data, len((n_s,)), ss.dtype
+        )
         vh_meta = meta_from_array(data, len((d_vh, d_vh)), vvh.dtype)
         u = Array(
             graph,
@@ -723,7 +726,7 @@ def compression_matrix(
             if compute:
                 mat_h = mat_h.persist()
                 wait(mat_h)
-            tmp = data.T.dot(mat_h)
+            tmp = _conj_transpose(data).dot(mat_h)
             if compute:
                 tmp = tmp.persist()
                 wait(tmp)
@@ -735,12 +738,12 @@ def compression_matrix(
             if compute:
                 q = q.persist()
                 wait(q)
-            q, _ = tsqr(data.T.dot(q))
+            q, _ = tsqr(_conj_transpose(data).dot(q))
             if compute:
                 q = q.persist()
                 wait(q)
             q, _ = tsqr(data.dot(q))
-    return q.T
+    return _conj_transpose(q)
 
 
 def svd_compressed(
@@ -822,7 +825,7 @@ def svd_compressed(
         wait(comp)
     a_compressed = comp.dot(a)
     v, s, u = tsqr(a_compressed.T, compute_svd=True)
-    u = comp.T.dot(u.T)
+    u = _conj_transpose(comp).dot(u.T)
     v = v.T
     u = u[:, :k]
     s = s[:k]
@@ -1284,8 +1287,11 @@ def inv(a):
 
 
 def _conj_transpose(a):
-    # Note: conj() is a no-op for real dtypes
-    return np.transpose(a).conj()
+    transposed = np.transpose(a)
+    # Avoid adding conjugation tasks for real Dask arrays.
+    if isinstance(transposed, Array) and transposed.dtype.kind in "biuf":
+        return transposed
+    return transposed.conj()
 
 
 def _cholesky_lower(a):
