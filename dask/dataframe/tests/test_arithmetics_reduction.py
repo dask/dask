@@ -1204,6 +1204,60 @@ def test_series_comparison_nan(comparison):
     )
 
 
+@pytest.mark.parametrize("comparison", ["lt", "le", "gt", "ge", "eq", "ne"])
+@pytest.mark.parametrize("other_kind", ["scalar", "series"])
+@pytest.mark.parametrize("keyword_only", [False, True])
+def test_series_comparison_keywords(comparison, other_kind, keyword_only, monkeypatch):
+    if keyword_only:
+        original = getattr(pd.Series, comparison)
+
+        def compare(self, other, *, level=None, fill_value=None, axis=0):
+            return original(self, other, level=level, fill_value=fill_value, axis=axis)
+
+        monkeypatch.setattr(pd.Series, comparison, compare)
+
+    left = pd.Series([1.0, np.nan, 3.0, 4.0, np.nan, 6.0], name="a")
+    right = pd.Series([2.0, 2.0, np.nan, 4.0, np.nan, 5.0], name="a")
+    other = right if other_kind == "series" else 3
+    dleft = dd.from_pandas(left, npartitions=2)
+    dother = dd.from_pandas(right, npartitions=2) if other_kind == "series" else other
+    expected = getattr(left, comparison)(other, fill_value=0)
+    result = getattr(dleft, comparison)(dother, fill_value=0)
+    assert_eq(result, expected)
+    assert_eq(result.optimize(fuse=False), expected)
+
+
+@pytest.mark.parametrize("comparison", ["lt", "le", "gt", "ge", "eq", "ne"])
+@pytest.mark.parametrize("other_kind", ["scalar", "rows", "columns"])
+@pytest.mark.parametrize("keyword_only", [False, True])
+def test_frame_comparison_keywords(comparison, other_kind, keyword_only, monkeypatch):
+    if keyword_only:
+        original = getattr(pd.DataFrame, comparison)
+
+        def compare(self, other, *, axis="columns", level=None):
+            return original(self, other, axis=axis, level=level)
+
+        monkeypatch.setattr(pd.DataFrame, comparison, compare)
+
+    left = pd.DataFrame({"a": [1.0, np.nan, 3.0, 4.0], "b": [4.0, 3.0, 2.0, 1.0]})
+    dleft = dd.from_pandas(left, npartitions=2)
+    if other_kind == "rows":
+        other = pd.Series([2.0, 2.0, np.nan, 4.0])
+        dother = dd.from_pandas(other, npartitions=2)
+        axis = "index"
+    elif other_kind == "columns":
+        other = pd.Series({"a": 2.0, "b": 3.0})
+        dother = other
+        axis = "columns"
+    else:
+        other = dother = 3
+        axis = "columns"
+    expected = getattr(left, comparison)(other, axis=axis)
+    result = getattr(dleft, comparison)(dother, axis=axis)
+    assert_eq(result, expected)
+    assert_eq(result.optimize(fuse=False), expected)
+
+
 def test_sum_intna():
     a = pd.Series([1, None, 2], dtype=pd.Int32Dtype())
     b = dd.from_pandas(a, 2)
