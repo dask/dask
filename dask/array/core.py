@@ -2006,12 +2006,24 @@ class Array(DaskMethodsMixin):
             index = (index,)
 
         from dask.array.slicing import (
+            _separated_fancy_index,
             normalize_index,
             slice_with_bool_dask_array,
             slice_with_int_dask_array,
         )
 
         index2 = normalize_index(index, self.shape)
+        separated = _separated_fancy_index(index, index2)
+        if separated is not None:
+            pos, axis = separated
+            # Apply basic indexing first, then move the fancy dimension to the
+            # front, as NumPy does for separated integer indices.
+            basic = index2[:pos] + (slice(None),) + index2[pos + 1 :]
+            arr = self[basic]
+            arr = arr[(slice(None),) * axis + (index2[pos],)]
+            return arr.transpose(
+                (axis,) + tuple(i for i in range(arr.ndim) if i != axis)
+            )
         dependencies = {self.name}
         for i in index2:
             if isinstance(i, Array):
