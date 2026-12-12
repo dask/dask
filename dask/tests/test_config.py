@@ -736,6 +736,7 @@ def test__get_paths(monkeypatch):
     monkeypatch.delenv("DASK_CONFIG", raising=False)
     monkeypatch.delenv("DASK_ROOT_CONFIG", raising=False)
     monkeypatch.setattr(site, "PREFIXES", [])
+    monkeypatch.setattr(dask.config, "WINDOWS", False)
 
     expected = [
         "/etc/dask",
@@ -764,6 +765,25 @@ def test__get_paths(monkeypatch):
         paths = _get_paths()
         assert os.path.join(prefix, "etc", "dask") in paths
         assert len(paths) == len(set(paths))
+
+
+def test__get_paths_windows(monkeypatch):
+    # On Windows "/etc/dask" resolves to <drive>:\etc\dask, which any local user
+    # can create, so it must only be searched when DASK_ROOT_CONFIG is set
+    monkeypatch.delenv("DASK_CONFIG", raising=False)
+    monkeypatch.delenv("DASK_ROOT_CONFIG", raising=False)
+    monkeypatch.setattr(site, "PREFIXES", [])
+    monkeypatch.setattr(dask.config, "WINDOWS", True)
+
+    expected = [
+        os.path.join(sys.prefix, "etc", "dask"),
+        os.path.join(os.path.expanduser("~"), ".config", "dask"),
+    ]
+    assert _get_paths() == expected
+
+    with monkeypatch.context() as m:
+        m.setenv("DASK_ROOT_CONFIG", "foo-bar")
+        assert _get_paths() == ["foo-bar"] + expected
 
 
 def test_default_search_paths():
