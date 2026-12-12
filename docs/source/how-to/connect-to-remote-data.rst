@@ -202,12 +202,12 @@ The following parameters may be passed to s3fs using ``storage_options``:
       interest to Dask users, as they concern the behaviour of the buffer
       between successive reads
 
-    - kwargs: Other parameters are passed to the `boto3 Session`_ object,
-      such as `profile_name`, to pick one of the authentication sections from
-      the configuration files referred to above (see `here`_)
+    - profile: Name of an AWS profile from the shared configuration files
+      (see `here`_). Pass it directly, for example
+      ``storage_options={"profile": "my-profile"}``. In a distributed setup,
+      the named profile must be available on each machine that uses it.
 
 .. _boto3 client: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/core/session.html#boto3.session.Session.client
-.. _boto3 Session: https://boto3.amazonaws.com/v1/documentation/api/latest/reference/core/session.html
 .. _here: https://boto3.amazonaws.com/v1/documentation/api/latest/guide/credentials.html#shared-credentials-file
 .. _s3fs.S3FileSystem: https://s3fs.readthedocs.io/en/latest/api.html#s3fs.core.S3FileSystem
 .. _boto3 client's config: https://botocore.amazonaws.com/v1/documentation/api/latest/reference/config.html
