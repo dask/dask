@@ -1013,6 +1013,7 @@ class SortValues(BaseSetIndexSortValues):
             self._npartitions_input,
             self._divisions_ascending,
             upsample=self.upsample,
+            na_position=self.na_position,
         )
         if presorted:
             return self.frame.divisions
@@ -1068,6 +1069,7 @@ class SortValues(BaseSetIndexSortValues):
             self._npartitions_input,
             self._divisions_ascending,
             upsample=self.upsample,
+            na_position=self.na_position,
         )
         if presorted and self.npartitions == self.frame.npartitions:
             return SortValuesBlockwise(
@@ -1078,6 +1080,7 @@ class SortValues(BaseSetIndexSortValues):
             _divisions_by,
             _divisions_by._meta._constructor(divisions).sort_values(),
             ascending=self._divisions_ascending,
+            na_position=self.na_position,
         )
         assigned = Assign(self.frame, "_partitions", partitions)
         shuffled = Shuffle(
@@ -1189,6 +1192,7 @@ class SetPartition(SetIndex):
             self.ascending,
             128e6,
             self.upsample,
+            None,
         )
         computed_divisions = divisions_lru.get(lru_key)
         index_set = _SetIndexPost(
@@ -1343,15 +1347,30 @@ def _get_divisions(
     ascending: bool = True,
     partition_size: float = 128e6,
     upsample: float = 1.0,
+    na_position: str | None = None,
 ):
-    key = (other._name, npartitions, ascending, partition_size, upsample)
+    key = (other._name, npartitions, ascending, partition_size, upsample, na_position)
     if key in divisions_lru:
         return divisions_lru[key]
     result = _calculate_divisions(
-        frame, other, npartitions, ascending, partition_size, upsample
+        frame, other, npartitions, ascending, partition_size, upsample, na_position
     )
     divisions_lru[key] = result
     return result
+
+
+def _partition_min(
+    s: pd.Series, na_partition: int, partition_info: dict | None = None
+) -> AnyType:
+    # A blockwise sort can only place nulls correctly in the requested end
+    # partition. A null minimum anywhere else rules out the presorted path.
+    if (
+        partition_info is not None
+        and partition_info["number"] != na_partition
+        and s.isna().any()
+    ):
+        return np.nan
+    return s.min()
 
 
 def _calculate_divisions(
@@ -1361,8 +1380,9 @@ def _calculate_divisions(
     ascending: bool = True,
     partition_size: float = 128e6,
     upsample: float = 1.0,
+    na_position: str | None = None,
 ):
-    from dask.dataframe.dask_expr import RepartitionQuantiles, new_collection
+    from dask.dataframe.dask_expr import new_collection
 
     if is_index_like(other._meta):
         other = ToSeriesIndex(other)
@@ -1370,11 +1390,21 @@ def _calculate_divisions(
     if is_categorical_dtype(other._meta.dtype):
         other = new_collection(other).cat.as_ordered()._expr
 
+    column = new_collection(other)
     try:
+        if na_position is None:
+            samples = column
+            minima = column.map_partitions(M.min)
+        else:
+            # sort_values assigns nulls to an end partition separately. An
+            # all-null partition must not introduce null division boundaries.
+            samples = column.dropna()
+            na_partition = 0 if na_position == "first" else other.npartitions - 1
+            minima = column.map_partitions(_partition_min, na_partition)
         divisions, mins, maxes = compute(
-            new_collection(RepartitionQuantiles(other, npartitions, upsample=upsample)),
-            new_collection(other).map_partitions(M.min),
-            new_collection(other).map_partitions(M.max),
+            samples._repartition_quantiles(npartitions, upsample=upsample),
+            minima,
+            column.map_partitions(M.max),
         )
     except TypeError as e:
         # When there are nulls and a column is non-numeric, a TypeError is sometimes raised as a result of
@@ -1420,8 +1450,9 @@ def _calculate_divisions(
             list(divisions.iloc[: n - 1].unique()) + divisions.iloc[n - 1 :].tolist()
         )
 
-    mins = mins.bfill()
-    maxes = maxes.bfill()
+    if na_position is None:
+        mins = mins.bfill()
+        maxes = maxes.bfill()
     if isinstance(other._meta.dtype, pd.CategoricalDtype):
         dtype = other._meta.dtype
         mins = mins.astype(dtype)
