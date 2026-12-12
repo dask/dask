@@ -4840,16 +4840,18 @@ class Index(Series):
         return list(o)
 
     def _numeric_reduction(
-        self, name: str, axis: int | None, split_every: int | None, **kwargs: Any
+        self,
+        name: str,
+        axis: int | None,
+        split_every: int | bool | None,
+        **kwargs: Any,
     ) -> Scalar:
-        # The Series graph already infers metadata for numeric inputs. Probe only
-        # when pandas needs to validate the Index axis or a non-numeric dtype.
-        if axis not in (None, 0) or not is_numeric_dtype(self.dtype):
-            sample = self._meta_nonempty
-            if not hasattr(sample, name):  # pandas < 3.2
-                axis = 0 if axis is None else normalize_axis_index(axis, 1)
-                sample = sample.to_series()
-            getattr(sample, name)(axis=axis, **kwargs)
+        if axis is not None:
+            normalize_axis_index(axis, 1)
+        if not is_numeric_dtype(self.dtype):
+            # Let pandas raise TypeError for unsupported dtypes instead of the
+            # ValueError that Series._raise_if_object_series raises for strings.
+            getattr(self._meta_nonempty.to_series(), name)()
         return getattr(self.to_series(), name)(split_every=split_every, **kwargs)
 
     @derived_from(_REDUCTION_DOCS)
