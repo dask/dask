@@ -532,7 +532,14 @@ def normalize_arg(x):
         return x
 
 
-def _pass_extra_kwargs(func, keys, *args, **kwargs):
+def _pass_extra_kwargs(
+    func: Callable[..., Any],
+    keys: tuple[str, ...],
+    expected_ndim: int | None,
+    /,
+    *args: Any,
+    **kwargs: Any,
+) -> Any:
     """Helper for :func:`dask.array.map_blocks` to pass `block_info` or `block_id`.
 
     For each element of `keys`, a corresponding element of args is changed
@@ -540,7 +547,10 @@ def _pass_extra_kwargs(func, keys, *args, **kwargs):
     to `func`.
     """
     kwargs.update(zip(keys, args))
-    return func(*args[len(keys) :], **kwargs)
+    out = func(*args[len(keys) :], **kwargs)
+    if expected_ndim is not None:
+        return _enforce_output_ndim(out, expected_ndim, func)
+    return out
 
 
 def map_blocks(
@@ -1004,6 +1014,8 @@ def map_blocks(
             None,
             tuple(extra_names),
             None,
+            len(out_ind) if enforce_ndim else None,
+            None,
             *concat(extra_argpairs),
             *concat(argpairs),
             name=out.name,
@@ -1024,9 +1036,12 @@ def apply_and_enforce(*args, **kwargs):
     Ensures the output has the expected dimensionality."""
     func = kwargs.pop("_func")
     expected_ndim = kwargs.pop("expected_ndim")
-    out = func(*args, **kwargs)
-    if getattr(out, "ndim", 0) != expected_ndim:
-        out_ndim = getattr(out, "ndim", 0)
+    return _enforce_output_ndim(func(*args, **kwargs), expected_ndim, func)
+
+
+def _enforce_output_ndim(out: Any, expected_ndim: int, func: Callable[..., Any]) -> Any:
+    out_ndim = getattr(out, "ndim", 0)
+    if out_ndim != expected_ndim:
         raise ValueError(
             f"Dimension mismatch: expected output of {func} "
             f"to have dims = {expected_ndim}.  Got {out_ndim} instead."
