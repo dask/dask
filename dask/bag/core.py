@@ -2073,11 +2073,15 @@ class _MapChunk(Iterator):
             self.check_all_iterators_consumed()
             raise
 
-        if self.nkws:
-            args = vals[: -self.nkws]
-            kwargs = dict(zip(self.kwarg_keys, vals[-self.nkws :]))
-            return self.f(*args, **kwargs)
-        return self.f(*vals)
+        try:
+            if self.nkws:
+                args = vals[: -self.nkws]
+                kwargs = dict(zip(self.kwarg_keys, vals[-self.nkws :]))
+                return self.f(*args, **kwargs)
+            return self.f(*vals)
+        except StopIteration as exc:
+            # Only input exhaustion should end the partition.
+            raise RuntimeError("Bag.map callback raised StopIteration") from exc
 
     def check_all_iterators_consumed(self):
         if len(self.iters) > 1:
