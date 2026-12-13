@@ -6004,7 +6004,8 @@ def test_map_blocks_series_with_block_id_and_block_info():
     s = x.map_blocks(func, meta=pd.Series([], dtype=x.dtype))
     assert isinstance(s, dd.Series)
     assert s.npartitions == x.npartitions
-    dd_assert_eq(s, pd.Series([0, 1, 2, 16, 17, 18]), check_index=False)
+    expected = pd.Series([0, 1, 2, 16, 17, 18], dtype=x.dtype)
+    dd_assert_eq(s, expected, check_index=False)
 
 
 @pytest.mark.xfail(reason="need to remove singleton index dimension")
