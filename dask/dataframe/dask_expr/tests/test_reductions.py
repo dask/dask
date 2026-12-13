@@ -619,6 +619,31 @@ def test_cat_value_counts_large_unknown_categories():
     assert_eq(result, expected, check_index=False, check_dtype=False)
 
 
+@pytest.mark.parametrize("func", ["min", "max"])
+@pytest.mark.parametrize("skipna", [True, False])
+@pytest.mark.parametrize(
+    "values, dtype",
+    [
+        ([3, None, 1, None, 2, 5], "Int64"),
+        ([3.0, None, 1.0, None, 2.0, 5.0], "Float64"),
+        ([True, None, False, None, True, False], "boolean"),
+        (["c", None, "a", None, "b", "e"], "string"),
+        ([None, None, "a", "b", "d", "c"], "string"),
+        ([3.0, np.nan, 1.0, np.nan, 2.0, 5.0], "float64"),
+    ],
+)
+@pytest.mark.parametrize("split_every", [False, 2])
+def test_series_min_max_with_missing_values(func, skipna, values, dtype, split_every):
+    ps = pd.Series(pd.array(values, dtype=dtype))
+    ds = from_pandas(ps, npartitions=3)
+    result = getattr(ds, func)(skipna=skipna, split_every=split_every).compute()
+    expected = getattr(ps, func)(skipna=skipna)
+    if pd.isna(expected):
+        assert pd.isna(result)
+    else:
+        assert result == expected
+
+
 def test_reductions_timestamps_display():
     data = pd.to_datetime(["2024-10-02 12:00:00", "2024-10-02 14:00:00"])
     df = from_pandas(pd.DataFrame({"valid_time": data}))
