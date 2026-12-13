@@ -870,6 +870,19 @@ def map_blocks(
     else:
         adjust_chunks = None
 
+    has_block_id = has_keyword(func, "block_id")
+    has_block_info = has_keyword(func, "block_info")
+    has_overlap_trim_info = has_keyword(func, "_overlap_trim_info")
+
+    first_meta = meta
+    if (has_block_id or has_block_info or has_overlap_trim_info) and (
+        is_dataframe_like(meta) or is_series_like(meta) or is_index_like(meta)
+    ):
+        # With dataframe-like meta, blockwise returns a dask DataFrame, which
+        # has no chunks. The first pass is only used for the output chunks,
+        # so build it as an array; the second pass below uses ``meta``.
+        first_meta = np.empty((0,) * len(out_ind))
+
     if enforce_ndim:
         out = blockwise(
             apply_and_enforce,
@@ -884,7 +897,7 @@ def map_blocks(
             concatenate=True,
             align_arrays=False,
             adjust_chunks=adjust_chunks,
-            meta=meta,
+            meta=first_meta,
             **kwargs,
         )
     else:
@@ -899,7 +912,7 @@ def map_blocks(
             concatenate=True,
             align_arrays=False,
             adjust_chunks=adjust_chunks,
-            meta=meta,
+            meta=first_meta,
             **kwargs,
         )
 
@@ -907,11 +920,11 @@ def map_blocks(
     extra_names = []
 
     # If func has block_id as an argument, construct an object to inject it.
-    if has_keyword(func, "block_id"):
+    if has_block_id:
         extra_argpairs.append((ArrayBlockIdDep(out.chunks), out_ind))
         extra_names.append("block_id")
 
-    if has_keyword(func, "_overlap_trim_info"):
+    if has_overlap_trim_info:
         # Internal for map overlap to reduce size of graph
         num_chunks = out.numblocks
         block_id_dict = {
@@ -923,7 +936,7 @@ def map_blocks(
 
     # If func has block_info as an argument, construct a dict of block info
     # objects and prepare to inject it.
-    if has_keyword(func, "block_info"):
+    if has_block_info:
         starts = {}
         num_chunks = {}
         shapes = {}
