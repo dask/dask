@@ -1102,7 +1102,8 @@ def test_nan_full_like(xfail, val, shape_chunks, dtype):
 
 
 @pytest.mark.parametrize(
-    "func", [da.array, da.asarray, da.asanyarray, da.arange, da.tri]
+    "func",
+    [da.array, da.asarray, da.asanyarray, da.arange, da.tri, da.ones, da.zeros],
 )
 def test_like_forgets_graph(func):
     """Test that array creation functions with like=x do not
@@ -1114,3 +1115,12 @@ def test_like_forgets_graph(func):
 
     a = func(1, like=x)
     pickle.dumps(a)
+
+
+@pytest.mark.parametrize("like", [np.array([1, 2]), da.array([1, 2])])
+def test_shape_functions_like(like):
+    # https://github.com/dask/dask/issues/11967
+    assert_eq(da.zeros((2, 3), chunks=2, like=like), np.zeros((2, 3)))
+    assert_eq(da.ones((2, 3), chunks=2, like=like), np.ones((2, 3)))
+    assert_eq(da.full((2, 3), 7, chunks=2, like=like), np.full((2, 3), 7))
+    assert da.empty((2, 3), chunks=2, like=like).compute().shape == (2, 3)
