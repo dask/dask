@@ -5989,6 +5989,25 @@ def test_map_blocks_series():
     dd_assert_eq(s, s)
 
 
+def test_map_blocks_series_with_block_id_and_block_info():
+    # https://github.com/dask/dask/issues/11127
+    dd = pytest.importorskip("dask.dataframe")
+    import pandas as pd
+
+    from dask.dataframe.utils import assert_eq as dd_assert_eq
+
+    def func(block, block_id=None, block_info=None):
+        start = block_info[0]["array-location"][0][0]
+        return pd.Series(block + 10 * block_id[0] + start)
+
+    x = da.arange(6, chunks=3)
+    s = x.map_blocks(func, meta=pd.Series([], dtype=x.dtype))
+    assert isinstance(s, dd.Series)
+    assert s.npartitions == x.npartitions
+    expected = pd.Series([0, 1, 2, 16, 17, 18], dtype=x.dtype)
+    dd_assert_eq(s, expected, check_index=False)
+
+
 @pytest.mark.xfail(reason="need to remove singleton index dimension")
 def test_map_blocks_dataframe():
     dd = pytest.importorskip("dask.dataframe")
