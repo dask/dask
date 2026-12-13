@@ -1260,25 +1260,27 @@ def blockdims_from_blockshape(shape, chunks):
     )
 
 
-def finalize(results):
+def finalize(results: Any, is_scalar: bool = False) -> Any:
     if not results:
         return concatenate3(results)
-    results2 = results
-    while isinstance(results2, (tuple, list)):
-        if len(results2) > 1:
+    chunk = results
+    while isinstance(chunk, (tuple, list)):
+        if len(chunk) > 1:
             return concatenate3(results)
-        else:
-            results2 = results2[0]
+        chunk = chunk[0]
+        if is_scalar:
+            # Scalar keys have one outer list. The value inside may itself
+            # be a list or tuple stored in an object array.
+            break
 
-    results = unpack_singleton(results)
     # Single chunk. There is a risk that the result holds a buffer stored in the
     # graph or on a process-local Worker. Deep copy to make sure that nothing can
     # accidentally write back to it.
     try:
-        return results.copy()  # numpy, sparse, scipy.sparse (any version)
+        return chunk.copy()  # numpy, sparse, scipy.sparse (any version)
     except AttributeError:
         # Not an Array API object
-        return results
+        return chunk
 
 
 CHUNKS_NONE_ERROR_MESSAGE = """
@@ -1420,7 +1422,7 @@ class Array(DaskMethodsMixin):
     __dask_scheduler__ = staticmethod(DEFAULT_GET)
 
     def __dask_postcompute__(self):
-        return finalize, ()
+        return finalize, (self.ndim == 0,)
 
     def __dask_postpersist__(self):
         return self._rebuild, ()
