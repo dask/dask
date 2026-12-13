@@ -502,11 +502,36 @@ class DiskShuffle(SimpleShuffle):
     """Disk-based shuffle implementation"""
 
     @staticmethod
-    def _shuffle_group(df, col, _filter, p):
+    def _shuffle_group(df, col, _filter, p, input_partition):
         with ensure_cleanup_on_exception(p):
             g = df.groupby(col)
-            d = {i: g.get_group(i) for i in g.groups if i in _filter}
+            d = {}
+            for i in g.groups:
+                if i not in _filter:
+                    continue
+                # Every row of this piece has ``col == i``. Store the input
+                # partition number there instead, so that ``_collect`` can put
+                # the pieces back in input order: partd returns them in the
+                # order the tasks happened to run.
+                piece = g.get_group(i).copy(deep=False)
+                dtype = np.result_type(
+                    piece[col].dtype, np.min_scalar_type(input_partition)
+                )
+                piece[col] = np.full(len(piece), input_partition, dtype=dtype)
+                d[i] = piece
             p.append(d, fsync=True)
+
+    @staticmethod
+    def _collect(p, part, meta, barrier_token, col):
+        res = collect(p, part, meta, barrier_token)
+        if len(res) == 0:
+            return res
+        with ensure_cleanup_on_exception(p):
+            if not res[col].is_monotonic_increasing:
+                # A stable sort keeps the row order within each input partition
+                res = res.sort_values(col, kind="stable")
+            res[col] = np.full(len(res), part, dtype=meta[col].dtype)
+            return res
 
     def _layer(self):
         from dask.dataframe.dispatch import partd_encode_dispatch
@@ -523,7 +548,7 @@ class DiskShuffle(SimpleShuffle):
         # Partition data on disk
         name = f"shuffle-partition-{always_new_token}"
         dsk2 = {
-            (name, i): (self._shuffle_group, key, column, self._partitions, p)
+            (name, i): (self._shuffle_group, key, column, self._partitions, p, i)
             for i, key in enumerate(df.__dask_keys__())
         }
 
@@ -533,7 +558,7 @@ class DiskShuffle(SimpleShuffle):
 
         # Collect groups
         dsk4 = {
-            (self._name, j): (collect, p, k, df._meta, barrier_token)
+            (self._name, j): (self._collect, p, k, df._meta, barrier_token, column)
             for j, k in enumerate(self._partitions)
         }
 

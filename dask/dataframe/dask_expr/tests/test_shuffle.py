@@ -72,6 +72,27 @@ def test_disk_shuffle(ignore_index, npartitions, df):
     assert len(a.optimize().dask) < len(df2.optimize().dask)
 
 
+@pytest.mark.parametrize("scheduler", ["sync", "threads"])
+@pytest.mark.parametrize("npartitions", [None, 3, 15])
+def test_disk_shuffle_preserves_order(scheduler, npartitions):
+    # Rows that land in the same output partition must keep their original
+    # relative order, as with the "tasks" and "p2p" methods.
+    # See https://github.com/dask/dask/issues/10034
+    pdf = pd.DataFrame({"x": np.arange(500) % 7, "y": np.arange(500)})
+    df = from_pandas(pdf, npartitions=10)
+    kwargs = {"npartitions": npartitions, "ignore_index": False}
+    with dask.config.set(scheduler=scheduler):
+        disk = df.shuffle("x", shuffle_method="disk", **kwargs)
+        tasks = df.shuffle("x", shuffle_method="tasks", **kwargs)
+        disk_parts = [p.compute() for p in disk.partitions]
+        tasks_parts = [p.compute() for p in tasks.partitions]
+
+    for d, t in zip(disk_parts, tasks_parts, strict=True):
+        assert d.index.is_monotonic_increasing
+        assert d["y"].is_monotonic_increasing
+        assert_eq(d, t)
+
+
 @pytest.mark.parametrize("ignore_index", [True, False])
 @pytest.mark.parametrize("npartitions", [8, 12])
 @pytest.mark.parametrize("max_branch", [32, 6])
