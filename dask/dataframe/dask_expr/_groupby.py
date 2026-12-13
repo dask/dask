@@ -630,6 +630,18 @@ class ValueCounts(SingleAggregation):
     groupby_chunk = staticmethod(_value_counts)
     groupby_aggregate = staticmethod(_value_counts_aggregate)
 
+    @classmethod
+    def combine(cls, inputs, **kwargs):
+        return cls.aggregate(inputs, **kwargs)
+
+    @property
+    def combine_kwargs(self) -> dict:  # type: ignore[override]
+        # Intermediate steps only sum the counts. ``normalize`` must wait
+        # until all counts for a group are together in ``aggregate``.
+        kwargs = dict(self.aggregate_kwargs)
+        kwargs.pop("normalize", None)
+        return kwargs
+
 
 class Unique(SingleAggregation):
     groupby_chunk = M.unique
@@ -2237,8 +2249,11 @@ class SeriesGroupBy(GroupBy):
         )
 
     @derived_from(pd.core.groupby.SeriesGroupBy)
-    def value_counts(self, **kwargs):
-        return self._single_agg(ValueCounts, **kwargs)
+    def value_counts(self, normalize=False, **kwargs):
+        aggregate_kwargs = {"normalize": True} if normalize else None
+        return self._single_agg(
+            ValueCounts, aggregate_kwargs=aggregate_kwargs, **kwargs
+        )
 
     @derived_from(pd.core.groupby.SeriesGroupBy)
     def unique(self, **kwargs):

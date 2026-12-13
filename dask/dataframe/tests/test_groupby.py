@@ -2145,6 +2145,28 @@ def test_groupby_value_counts_10322():
     assert_eq(counts, dcounts)
 
 
+@pytest.mark.parametrize("by", ["foo", ["foo", "bar"]])
+@pytest.mark.parametrize("split_out", [1, 3])
+def test_groupby_value_counts_normalize(by, split_out):
+    # https://github.com/dask/dask/issues/10587
+    rng = np.random.RandomState(42)
+    df = pd.DataFrame(
+        {
+            "foo": rng.randint(3, size=100),
+            "bar": rng.randint(2, size=100),
+            "baz": rng.randint(5, size=100).astype("float64"),
+        }
+    )
+    df.loc[::7, "baz"] = np.nan
+    ddf = dd.from_pandas(df, npartitions=10)
+
+    expected = df.groupby(by).baz.value_counts(normalize=True)
+    result = ddf.groupby(by).baz.value_counts(
+        normalize=True, split_every=2, split_out=split_out
+    )
+    assert_eq(result, expected, check_divisions=False)
+
+
 @contextlib.contextmanager
 def groupby_axis_and_meta(axis=0):
     # Because we're checking for multiple warnings, we need to record
