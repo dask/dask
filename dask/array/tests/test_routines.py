@@ -312,6 +312,8 @@ def test_rot90(kwargs, shape):
         [(7, 11, 15, 19), (11, 19, 13), (), ()],
         [(7, 11, 15, 19), (7, 11, 19, 15), (), ()],
         # These tests use explicitly special/disparate chunk sizes:
+        [(1,), (3,), (1,), (1,)],
+        [(2, 3), (1, 4), (2, 3), (1, 4)],
         [(), (7,), (), (5,)],
         [(), (7, 11, 15, 19), (), (1, 3, 5, 19)],
         [(7, 11), (11, 7), (1, 1), (1, 1)],
@@ -337,11 +339,17 @@ def test_matmul(x_shape, y_shape, x_chunks, y_chunks):
         pass
 
     for d1, d2 in itertools.product([a, x], [b, y]):
-        if x.ndim == 0 or y.ndim == 0:
+        if expected is None:
             with pytest.raises(ValueError):
                 da.matmul(d1, d2)
         else:
             assert_eq(expected, da.matmul(d1, d2))
+
+
+def test_matmul_unknown_contraction_dimension() -> None:
+    a = da.arange(5, chunks=2)
+    filtered = a[a < 3]
+    assert_eq(da.matmul(filtered, filtered), np.int64(5))
 
 
 def test_tensordot():
