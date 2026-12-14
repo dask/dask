@@ -769,8 +769,7 @@ def test_reductions_non_numeric_dtypes():
     check_raises(dds, pds, "skew")
     check_raises(dds, pds, "kurtosis")
 
-    # ToDo: pandas supports timedelta std, dask returns float64
-    # assert_eq(dds.std(), pds.std())
+    assert_eq(dds.std(), pds.std())
 
     # ToDo: pandas supports timedelta std, otherwise dask raises:
     # TypeError: unsupported operand type(s) for *: 'float' and 'Timedelta'
@@ -955,6 +954,16 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     numeric_only_false_raises = ["sum", "prod", "product", "std", "var", "quantile"]
 
+    # The wording of the error that pandas raises when reducing a non-numeric column
+    # with ``numeric_only=False`` changed across pandas versions
+    err_match = (
+        "'DatetimeArray' with dtype datetime64.*|"
+        "'DatetimeArray' does not implement reduction|could not convert|"
+        "'ArrowStringArray' with dtype string"
+        "|unsupported operand|no kernel|not supported"
+        "|Cannot perform reduction|does not support operation"
+    )
+
     # `numeric_only=True` is always supported
     assert_eq(
         getattr(df, func)(numeric_only=True),
@@ -968,14 +977,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     # `numeric_only=False`
     if func in numeric_only_false_raises:
-        with pytest.raises(
-            errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
-        ):
+        with pytest.raises(errors, match=err_match):
             getattr(ddf, func)(numeric_only=False)
 
     else:
@@ -986,14 +988,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     # `numeric_only` default value
     if func in numeric_only_false_raises:
-        with pytest.raises(
-            errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
-        ):
+        with pytest.raises(errors, match=err_match):
             getattr(ddf, func)()
     else:
         assert_eq(
@@ -1430,14 +1425,6 @@ def test_datetime_std_across_axis1_null_results(skipna, numeric_only):
     result = ddf2.std(axis=1, **kwargs)
     if success:
         assert_eq(result, expected)
-
-
-def test_std_raises_on_index():
-    with pytest.raises(
-        (NotImplementedError, AttributeError),
-        match="`std` is only supported with objects that are Dataframes or Series|has no attribute",
-    ):
-        dd.from_pandas(pd.DataFrame({"test": [1, 2]}), npartitions=2).index.std()
 
 
 def test_std_raises_with_arrow_string_ea():

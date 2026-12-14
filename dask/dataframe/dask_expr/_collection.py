@@ -32,6 +32,7 @@ from dask._collections import new_collection
 from dask._expr import OptimizerStage
 from dask._task_spec import Dict, TaskRef
 from dask.array import Array
+from dask.array.numpy_compat import normalize_axis_index
 from dask.base import DaskMethodsMixin, is_dask_collection, named_schedulers
 from dask.core import flatten
 from dask.dataframe import methods
@@ -39,6 +40,7 @@ from dask.dataframe._compat import (
     PANDAS_GE_210,
     PANDAS_GE_220,
     PANDAS_GE_300,
+    PANDAS_GE_320,
     PANDAS_VERSION,
 )
 from dask.dataframe.accessor import CachedAccessor
@@ -1583,8 +1585,10 @@ Expr={expr}"""
         _raise_if_object_series(self, "std")
         axis = self._validate_axis(axis)
         numeric_dd = self
+        # Infer the result dtype, not its value: the caller's ddof may exceed
+        # the size of the sample and turn a representative Timedelta into NaT.
         meta = meta_nonempty(self._meta).std(
-            axis=axis, skipna=skipna, ddof=ddof, numeric_only=numeric_only
+            axis=axis, skipna=skipna, ddof=0, numeric_only=numeric_only
         )
         needs_time_conversion, time_cols = False, None
         if is_dataframe_like(self._meta):
@@ -1614,7 +1618,9 @@ Expr={expr}"""
                     for col in time_cols:
                         numeric_dd[col] = _convert_to_numeric(numeric_dd[col], skipna)
         else:
-            needs_time_conversion = is_datetime64_any_dtype(self._meta)
+            needs_time_conversion = is_datetime64_any_dtype(
+                self.dtype
+            ) or is_timedelta64_dtype(self.dtype)
             if needs_time_conversion:
                 numeric_dd = _convert_to_numeric(self, skipna)
 
@@ -4704,6 +4710,11 @@ for name in [
     setattr(Series, name, _wrap_expr_method_operator(name, Series))
 
 
+# pandas < 3.2 has no numeric reductions on Index; derive their docstrings from
+# Series, which is where the semantics come from
+_REDUCTION_DOCS = pd.Index if PANDAS_GE_320 else pd.Series
+
+
 class Index(Series):
     """Index-like Expr Collection.
 
@@ -4828,6 +4839,55 @@ class Index(Series):
             o.update(self._cat_attributes)
         return list(o)
 
+    def _numeric_reduction(
+        self,
+        name: str,
+        axis: int | None,
+        split_every: int | bool | None,
+        **kwargs: Any,
+    ) -> Scalar:
+        if axis is not None:
+            normalize_axis_index(axis, 1)
+        if not is_numeric_dtype(self.dtype):
+            # Let pandas raise TypeError for unsupported dtypes instead of the
+            # ValueError that Series._raise_if_object_series raises for strings.
+            getattr(self._meta_nonempty.to_series(), name)()
+        return getattr(self.to_series(), name)(split_every=split_every, **kwargs)
+
+    @derived_from(_REDUCTION_DOCS)
+    def sum(self, *, axis=None, skipna=True, min_count=0, split_every=False):
+        return self._numeric_reduction(
+            "sum", axis, split_every, skipna=skipna, min_count=min_count
+        )
+
+    @derived_from(_REDUCTION_DOCS)
+    def prod(self, *, axis=None, skipna=True, min_count=0, split_every=False):
+        return self._numeric_reduction(
+            "prod", axis, split_every, skipna=skipna, min_count=min_count
+        )
+
+    @derived_from(_REDUCTION_DOCS)
+    def mean(self, *, axis=None, skipna=True, split_every=False):
+        return self._numeric_reduction("mean", axis, split_every, skipna=skipna)
+
+    @derived_from(_REDUCTION_DOCS)
+    def var(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "var", axis, split_every, skipna=skipna, ddof=ddof
+        )
+
+    @derived_from(_REDUCTION_DOCS)
+    def std(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "std", axis, split_every, skipna=skipna, ddof=ddof
+        )
+
+    @derived_from(_REDUCTION_DOCS)
+    def sem(self, *, axis=None, skipna=True, ddof=1, split_every=False):
+        return self._numeric_reduction(
+            "sem", axis, split_every, skipna=skipna, ddof=ddof
+        )
+
     # Methods and properties of Series that are not implemented on Index
 
     def count(self, split_every=False):
@@ -4836,21 +4896,6 @@ class Index(Series):
     @property  # type: ignore[misc]
     def index(self):
         raise AttributeError("'Index' object has no attribute 'index'")
-
-    def sum(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'sum'")
-
-    def prod(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'prod'")
-
-    def mean(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'mean'")
-
-    def std(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'std'")
-
-    def var(self, *args, **kwargs):
-        raise AttributeError("'Index' object has no attribute 'var'")
 
     def idxmax(self, *args, **kwargs):
         raise AttributeError("'Index' object has no attribute 'idxmax'")
