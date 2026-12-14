@@ -363,6 +363,37 @@ def test_sfqr(m, n, chunks, error_type):
             q, r = sfqr(data)
 
 
+def test_qr_complex_projection() -> None:
+    a = np.array([[1j, 1]])
+    x = da.from_array(a, chunks=(1, 1))
+    for func in (da.linalg.qr, np.linalg.qr):
+        q, r = func(x)
+        assert_eq(q @ r, a)
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64", "complex64", "complex128"])
+def test_sfqr_column_blocks(dtype: str) -> None:
+    rng = np.random.default_rng(42)
+    a = rng.standard_normal((3, 11))
+    if np.issubdtype(dtype, np.complexfloating):
+        a = a + 1j * rng.standard_normal(a.shape)
+    a = a.astype(dtype)
+    x = da.from_array(a, chunks=(3, (4, 2, 5)))
+
+    q, r = sfqr(x)
+    assert q.shape == (3, 3)
+    assert r.shape == a.shape
+    assert q.chunks == ((3,), (3,))
+    assert r.chunks == x.chunks
+    assert q.dtype == r.dtype == a.dtype
+
+    q, r = da.compute(q, r)
+    tol = 10 * np.finfo(dtype).eps
+    np.testing.assert_allclose(q @ r, a, atol=tol, rtol=tol)
+    np.testing.assert_allclose(q.conj().T @ q, np.eye(3), atol=tol, rtol=tol)
+    np.testing.assert_array_equal(r, np.triu(r))
+
+
 @pytest.mark.parametrize(
     "m,n,chunks,error_type",
     [

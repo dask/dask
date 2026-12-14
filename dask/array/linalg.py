@@ -612,7 +612,10 @@ def sfqr(data, name=None):
             chunks=(cr, data.chunks[1][1:]),
             meta=A_rest_meta,
         )
-        Rs.append(Q.T.dot(A_rest))
+        QH = Q.T
+        if np.issubdtype(Q.dtype, np.complexfloating):
+            QH = QH.conj()
+        Rs.append(QH.dot(A_rest))
 
     R = concatenate(Rs, axis=1)
 
