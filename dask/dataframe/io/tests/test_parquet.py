@@ -4003,18 +4003,29 @@ def test_parquet_botocore_exception(tmpdir):
 def test_read_parquet_metadata_file_path_traversal(tmpdir, filesystem):
     root = os.path.join(str(tmpdir), "root")
     outside = os.path.join(str(tmpdir), "outside")
-    dd.from_pandas(pd.DataFrame({"a": [1, 2, 3, 4]}), npartitions=2).to_parquet(
-        root, write_metadata_file=True
-    )
-    dd.from_pandas(pd.DataFrame({"a": [9, 9, 9, 9]}), npartitions=1).to_parquet(outside)
+    os.mkdir(root)
+    os.mkdir(outside)
 
-    # Rewrite the dataset's _metadata so that its only file_path escapes the
-    # dataset directory
-    md = pq.read_metadata(os.path.join(outside, "part.0.parquet"))
-    md.set_file_path("../outside/part.0.parquet")
-    pq.write_metadata(
-        md.schema.to_arrow_schema(), os.path.join(root, "_metadata"), [md]
+    # Write the dataset out by hand so that `_metadata` is the only metadata
+    # file in the directory. `to_parquet(write_metadata_file=True)` also leaves
+    # a `_common_metadata` behind, and which of the two the pyarrow filesystem
+    # reader treats as the metadata file depends on the order the directory
+    # happens to list in.
+    table = pa.Table.from_pandas(
+        pd.DataFrame({"a": [1, 2, 3, 4]}), preserve_index=False
     )
+    pq.write_table(table, os.path.join(root, "part.0.parquet"))
+
+    collector = []
+    pq.write_table(
+        pa.Table.from_pandas(pd.DataFrame({"a": [9, 9, 9, 9]}), preserve_index=False),
+        os.path.join(outside, "part.0.parquet"),
+        metadata_collector=collector,
+    )
+
+    # Point the dataset's only row group at a file outside the dataset directory
+    collector[0].set_file_path("../outside/part.0.parquet")
+    pq.write_metadata(table.schema, os.path.join(root, "_metadata"), collector)
 
     with pytest.raises(ValueError, match="outside that directory"):
         dd.read_parquet(root, filesystem=filesystem).compute()
