@@ -32,6 +32,7 @@ from dask.dataframe.io.parquet.utils import (
     _set_gather_statistics,
     _set_metadata_task_size,
     _sort_and_analyze_paths,
+    _validate_metadata_file_paths,
 )
 from dask.dataframe.io.utils import _get_pyarrow_dtypes, _is_local_fs, _open_input_files
 from dask.dataframe.utils import clear_known_categories, pyarrow_strings_enabled
@@ -951,6 +952,7 @@ class ArrowDatasetEngine(Engine):
                     filesystem=_wrapped_fs(fs),
                     **_processed_dataset_kwargs,
                 )
+                _validate_metadata_file_paths(meta_path, ds.files)
                 has_metadata_file = True
             elif parquet_file_extension:
                 # Need to materialize all paths if we are missing the _metadata file
@@ -979,6 +981,7 @@ class ArrowDatasetEngine(Engine):
                         filesystem=_wrapped_fs(fs),
                         **_processed_dataset_kwargs,
                     )
+                    _validate_metadata_file_paths(meta_path, ds.files)
                     has_metadata_file = True
 
                 # Populate valid_paths, since the original path list
