@@ -11,6 +11,7 @@ import pytest
 
 import dask
 from dask import compute, delayed
+from dask.local import SynchronousExecutor
 from dask.multiprocessing import _dumps, _loads, get, get_context, remote_exception
 from dask.system import CPU_COUNT
 from dask.utils_test import inc
@@ -149,6 +150,37 @@ def test_reuse_pool(pool_typ):
     with pool_typ(CPU_COUNT) as pool, dask.config.set(pool=pool):
         assert get({"x": (inc, 1)}, "x") == 2
         assert get({"x": (inc, 1)}, "x") == 2
+
+
+@pytest.mark.parametrize(
+    "n, config, kwargs, expected_batches",
+    [
+        (2, {}, {}, [1, 1]),
+        (4, {}, {}, [1, 1, 1, 1]),
+        (12, {}, {}, [3, 3, 3, 3]),
+        (30, {}, {}, [6] * 5),
+        (4, {}, {"chunksize": 6}, [4]),
+        (4, {"chunksize": 2}, {}, [2, 2]),
+        (4, {"chunksize": 6}, {"chunksize": 1}, [1, 1, 1, 1]),
+    ],
+)
+def test_process_batching(n, config, kwargs, expected_batches):
+    # Record submissions rather than relying on timing or process startup.
+    batches = []
+
+    class RecordingPool(SynchronousExecutor):
+        _max_workers = 4
+
+        def submit(self, fn, batch):
+            batches.append(len(batch))
+            return super().submit(fn, batch)
+
+    # Only the first n tasks are needed, followed by a final reduction.
+    dsk = {f"x{i}": (inc, i) for i in range(50)}
+    dsk["total"] = (sum, [f"x{i}" for i in range(n)])
+    with dask.config.set(config):
+        assert get(dsk, "total", pool=RecordingPool(), **kwargs) == sum(range(1, n + 1))
+    assert batches == [*expected_batches, 1]
 
 
 def test_dumps_loads():
