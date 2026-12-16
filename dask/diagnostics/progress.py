@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import sys
 import threading
-import time
 from timeit import default_timer
 
 from dask.callbacks import Callback
@@ -95,7 +94,7 @@ class ProgressBar(Callback):
         self._state = None
         self._start_time = default_timer()
         # Start background thread
-        self._running = True
+        self._stop = threading.Event()
         self._timer = threading.Thread(target=self._timer_func)
         self._timer.daemon = True
         self._timer.start()
@@ -106,7 +105,7 @@ class ProgressBar(Callback):
             self._file.flush()
 
     def _finish(self, dsk, state, errored):
-        self._running = False
+        self._stop.set()
         self._timer.join()
         elapsed = default_timer() - self._start_time
         self.last_duration = elapsed
@@ -122,11 +121,11 @@ class ProgressBar(Callback):
 
     def _timer_func(self):
         """Background thread for updating the progress bar"""
-        while self._running:
+        while not self._stop.is_set():
             elapsed = default_timer() - self._start_time
             if elapsed > self._minimum:
                 self._update_bar(elapsed)
-            time.sleep(self._dt)
+            self._stop.wait(self._dt)
 
     def _update_bar(self, elapsed):
         s = self._state
