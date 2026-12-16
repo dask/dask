@@ -3,7 +3,7 @@ from __future__ import annotations
 import itertools
 import pickle
 import sys
-from collections import namedtuple
+from collections import Counter, OrderedDict, defaultdict, namedtuple
 from collections.abc import Mapping
 
 import pytest
@@ -535,6 +535,38 @@ def test_pickle_literals():
 @pytest.mark.parametrize("obj", [set, {0}, [], [1], {}, {2: 3}, (), (4,)])
 def test_parse_non_task_inputs(obj):
     assert parse_input(obj) == obj
+
+
+def test_dict_subclass_preserved():
+    class AttrDict(dict):
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+
+        def __getattr__(self, key):
+            try:
+                return self[key]
+            except KeyError:
+                raise AttributeError(key)
+
+    for obj in [
+        AttrDict(a=1),
+        OrderedDict(a=1),
+        defaultdict(list, a=[1]),
+        Counter(a=2),
+    ]:
+        dsk = convert_legacy_graph({"x": (identity, obj)})
+        res = execute_graph(dsk)["x"]
+        assert type(res) is type(obj)
+        assert res == obj
+
+    d = AttrDict(a=1)
+    dsk = convert_legacy_graph({"x": (lambda x: x.a, d)})
+    assert execute_graph(dsk)["x"] == 1
+
+    # parse_input should not downgrade dict subclasses into Dict
+    parsed = parse_input(AttrDict(a=TaskRef("x")))
+    assert type(parsed) is AttrDict
+    assert parsed == {"a": TaskRef("x")}
 
 
 def test_resolve_aliases():
