@@ -5681,7 +5681,22 @@ def concatenate3(arrays):
         except AttributeError:
             return type(x)
 
-    result = np.empty(shape=shape, dtype=dtype(deepfirst(arrays)))
+    result_dtype = np.dtype(dtype(deepfirst(arrays)))
+    # Fixed-width strings can have different item sizes in different chunks.
+    # Match NumPy's widest dtype for homogeneous string kinds without
+    # changing the existing behavior for mixed or non-string chunks.
+    if result_dtype.kind in "SU":
+        widest_dtype = result_dtype
+        for arr in core.flatten(arrays, container=(list, tuple)):
+            block_dtype = np.dtype(dtype(arr))
+            if block_dtype.kind != result_dtype.kind:
+                break
+            if block_dtype.itemsize > widest_dtype.itemsize:
+                widest_dtype = block_dtype
+        else:
+            result_dtype = widest_dtype
+
+    result = np.empty(shape=shape, dtype=result_dtype)
 
     for idx, arr in zip(
         slices_from_chunks(chunks), core.flatten(arrays, container=(list, tuple))
