@@ -113,6 +113,22 @@ where large intermediate results may be depended upon by multiple downstream tas
 we generally recommend the use of the distributed scheduler on a local machine.
 The distributed scheduler is more intelligent about moving around large intermediate results.
 
+The process scheduler batches ready tasks to reduce dispatch overhead.
+A batch runs in a single process, even when several workers are available.
+For a few expensive, independent tasks, try submitting each task separately:
+
+.. code-block:: python
+
+   from dask import delayed
+
+   if __name__ == "__main__":
+       tasks = [delayed(abs)(value) for value in (-1, -2, -3, -4)]
+       total = delayed(sum)(tasks)
+       print(total.compute(scheduler="processes", num_workers=4, chunksize=1))
+
+Here, ``chunksize`` counts tasks per scheduler batch, not elements in a data
+chunk. Smaller batches can increase scheduling overhead for inexpensive tasks.
+
 .. _single-threaded-scheduler:
 
 Single Thread
