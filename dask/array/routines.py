@@ -430,6 +430,13 @@ def matmul(a, b):
         b_is_1d = True
         b = b[:, np.newaxis]
 
+    # Only batch dimensions may broadcast, not the contracted dimension.
+    left_k, right_k = a.shape[-1], b.shape[-2]
+    if left_k != right_k and not (math.isnan(left_k) or math.isnan(right_k)):
+        raise ValueError(
+            f"matmul: mismatch in core dimension (size {right_k} is different from {left_k})"
+        )
+
     if a.ndim < b.ndim:
         a = a[(b.ndim - a.ndim) * (np.newaxis,)]
     elif a.ndim > b.ndim:
