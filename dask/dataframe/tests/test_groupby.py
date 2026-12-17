@@ -3295,6 +3295,7 @@ def test_agg_pyarrow_casts():
     assert_eq(result, expected)
 
 
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
 def test_groupby_sum_mean_inf_and_neg_inf_in_one_group():
     # A group holding both +inf and -inf has an undefined sum, and pandas says
     # so with NaN. Dask used to answer 0.0 on a single partition and NaN on two,
@@ -3312,5 +3313,3 @@ def test_groupby_sum_mean_inf_and_neg_inf_in_one_group():
     for npartitions in [1, 2]:
         ddf = dd.from_pandas(missing, npartitions=npartitions)
         assert ddf.groupby("g").x.sum().compute().iloc[0] == 0.0
-
-
