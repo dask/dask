@@ -3892,7 +3892,7 @@ def _write_dask_to_existing_zarr(
 
 
 def _setup_zarr_store(
-    url: str, storage_options: dict[str, object] | None = None, **kwargs: object
+    url: Any, storage_options: dict[str, Any] | None = None, **kwargs: Any
 ):
     """
     Set up a Zarr store for reading or writing, handling both Zarr v2 and v3.
@@ -3927,7 +3927,23 @@ def _setup_zarr_store(
 
     if storage_options is not None:
         if _zarr_v3():
-            read_only = kwargs.pop("read_only", kwargs.pop("mode", "a") == "r")
+            read_only = bool(kwargs.pop("read_only", kwargs.pop("mode", "a") == "r"))
+            if not read_only and isinstance(url, (str, os.PathLike)):
+                url_str = os.fspath(url)
+                if isinstance(url_str, str) and "::" not in url_str:
+                    from fsspec.core import split_protocol
+                    from fsspec.implementations.local import LocalFileSystem
+
+                    protocol = (
+                        storage_options.get("protocol") or split_protocol(url_str)[0]
+                    )
+                    local_protocols = (
+                        (LocalFileSystem.protocol,)
+                        if isinstance(LocalFileSystem.protocol, str)
+                        else LocalFileSystem.protocol
+                    )
+                    if protocol is None or protocol in local_protocols:
+                        storage_options = {"auto_mkdir": True, **storage_options}
             store = storage.FsspecStore.from_url(
                 url, read_only=read_only, storage_options=storage_options
             )
