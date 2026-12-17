@@ -349,7 +349,7 @@ def test_matmul(x_shape, y_shape, x_chunks, y_chunks):
 def test_matmul_unknown_contraction_dimension() -> None:
     a = da.arange(5, chunks=2)
     filtered = a[a < 3]
-    assert_eq(da.matmul(filtered, filtered), np.int64(5))
+    assert_eq(da.matmul(filtered, filtered), np.matmul(np.arange(3), np.arange(3)))
 
 
 def test_tensordot():
