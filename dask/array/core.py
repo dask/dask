@@ -3937,7 +3937,12 @@ def _setup_zarr_store(
                     protocol = (
                         storage_options.get("protocol") or split_protocol(url_str)[0]
                     )
-                    if protocol is None or protocol in LocalFileSystem.protocol:
+                    local_protocols = (
+                        (LocalFileSystem.protocol,)
+                        if isinstance(LocalFileSystem.protocol, str)
+                        else LocalFileSystem.protocol
+                    )
+                    if protocol is None or protocol in local_protocols:
                         storage_options = {"auto_mkdir": True, **storage_options}
             store = storage.FsspecStore.from_url(
                 url, read_only=read_only, storage_options=storage_options

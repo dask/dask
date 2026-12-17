@@ -5320,15 +5320,26 @@ def test_zarr_regions():
     "url_kind", ["str", "path", "file_uri", "local_uri", "existing_dir"]
 )
 def test_zarr_to_zarr_local_storage_options(tmp_path, url_kind):
-    pytest.importorskip("zarr")
+    zarr = pytest.importorskip("zarr")
     target = tmp_path / "arr.zarr"
     if url_kind == "str":
         url = str(target)
     elif url_kind == "path":
+        if Version(zarr.__version__) < Version("3.0.0"):
+            pytest.skip("Zarr v2 FSStore requires str paths on older fsspec")
         url = target
     elif url_kind == "file_uri":
         url = target.as_uri()
     elif url_kind == "local_uri":
+        from fsspec.implementations.local import LocalFileSystem
+
+        local_protocols = (
+            (LocalFileSystem.protocol,)
+            if isinstance(LocalFileSystem.protocol, str)
+            else LocalFileSystem.protocol
+        )
+        if "local" not in local_protocols:
+            pytest.skip("installed fsspec does not register the 'local' protocol")
         url = f"local://{target.as_posix()}"
     else:
         target.mkdir()
