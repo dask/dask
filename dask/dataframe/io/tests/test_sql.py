@@ -392,6 +392,21 @@ def test_bigint_divisions(tmp_path, ids, limits, divisions):
     assert data.divisions == divisions
 
 
+@pytest.mark.parametrize(
+    "limits,npartitions,message",
+    [
+        ((4, 1), 2, "lower limit"),
+        (None, 0, "positive integer"),
+        (None, -2, "positive integer"),
+    ],
+)
+def test_invalid_integer_partitions(db, limits, npartitions, message):
+    with pytest.raises(ValueError, match=message):
+        read_sql_table(
+            "test", db, index_col="number", limits=limits, npartitions=npartitions
+        )
+
+
 def test_unsigned_bigint_divisions(tmp_path, monkeypatch):
     from sqlalchemy import column, select, table
 

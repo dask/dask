@@ -108,6 +108,10 @@ def read_sql_query(
             )
     if divisions and npartitions:
         raise TypeError("Must supply either 'divisions' or 'npartitions', not both")
+    if divisions is None and npartitions is not None:
+        npartitions = operator.index(npartitions)
+        if npartitions < 1:
+            raise ValueError("npartitions must be a positive integer")
 
     engine_kwargs = {} if engine_kwargs is None else engine_kwargs
     engine = sa.create_engine(con, **engine_kwargs)
@@ -174,7 +178,9 @@ def read_sql_query(
             # Float interpolation loses large integer IDs. Python ints also
             # avoid overflow when the range spans the full width of the dtype.
             mini, maxi = int(mini), int(maxi)
-            npartitions = operator.index(npartitions)
+            if mini > maxi:
+                engine.dispose()
+                raise ValueError("The lower limit must not exceed the upper limit")
             span = maxi - mini
             divisions = [mini + span * i // npartitions for i in range(npartitions)]
             divisions.append(maxi)
