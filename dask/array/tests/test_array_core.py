@@ -5316,6 +5316,119 @@ def test_zarr_regions():
         a.to_zarr(d, region=(slice(2), slice(2)))
 
 
+@pytest.mark.parametrize(
+    "url_kind", ["str", "path", "file_uri", "local_uri", "existing_dir"]
+)
+def test_zarr_to_zarr_local_storage_options(tmp_path, url_kind):
+    pytest.importorskip("zarr")
+    target = tmp_path / "arr.zarr"
+    if url_kind == "str":
+        url = str(target)
+    elif url_kind == "path":
+        url = target
+    elif url_kind == "file_uri":
+        url = target.as_uri()
+    elif url_kind == "local_uri":
+        url = f"local://{target.as_posix()}"
+    else:
+        target.mkdir()
+        url = str(target)
+
+    a = da.arange(16, chunks=4).reshape((4, 4))
+    storage_options = {}
+    a.to_zarr(url, storage_options=storage_options)
+    assert storage_options == {}
+
+    a2 = da.from_zarr(url)
+    assert_eq(a, a2)
+    assert a2.chunks == a.chunks
+
+
+def test_zarr_to_zarr_no_compression_with_storage_options(tmp_path):
+    zarr = pytest.importorskip("zarr")
+    a = da.arange(16, chunks=4).reshape((4, 4))
+
+    # Reproducer from gh-11864: passing storage_options to local to_zarr
+    repro_path = tmp_path / "repro.zarr"
+    repro_opts = {"compressor": None}
+    a.to_zarr(str(repro_path), storage_options=repro_opts)
+    assert repro_opts == {"compressor": None}
+    assert_eq(a, da.from_zarr(repro_path))
+
+    if Version(zarr.__version__) >= Version("3.0.0"):
+        nocomp_path = tmp_path / "nocomp.zarr"
+        opts = {}
+        a.to_zarr(str(nocomp_path), storage_options=opts, compressors=None)
+        assert opts == {}
+        assert zarr.open_array(nocomp_path).compressors == ()
+        assert_eq(a, da.from_zarr(nocomp_path))
+
+
+def test_zarr_to_zarr_local_storage_options_auto_mkdir_false(tmp_path):
+    pytest.importorskip("zarr", minversion="3.0.0")
+    a = da.ones((4, 4), chunks=(2, 2))
+    storage_options = {"auto_mkdir": False}
+    with pytest.raises(FileNotFoundError):
+        a.to_zarr(str(tmp_path / "missing.zarr"), storage_options=storage_options)
+    assert storage_options == {"auto_mkdir": False}
+
+
+def test_zarr_storage_options_non_local_and_read_only(tmp_path, monkeypatch):
+    zarr = pytest.importorskip("zarr", minversion="3.0.0")
+    from dask.array.core import _setup_zarr_store
+
+    # Round-trip on non-local memory:// store still succeeds without auto_mkdir
+    mem_url = f"memory://{tmp_path.name}_mem_test.zarr"
+    a = da.arange(16, chunks=4).reshape((4, 4))
+    mem_opts = {}
+    a.to_zarr(mem_url, storage_options=mem_opts)
+    assert mem_opts == {}
+    assert_eq(a, da.from_zarr(mem_url))
+
+    calls = []
+
+    def fake_from_url(url, read_only=False, storage_options=None):
+        calls.append((url, read_only, storage_options))
+        return "sentinel"
+
+    monkeypatch.setattr(zarr.storage.FsspecStore, "from_url", fake_from_url)
+
+    # Non-local URLs and explicit non-local protocol must not receive auto_mkdir
+    for url, opts in [
+        ("s3://bucket/arr.zarr", {"anon": True}),
+        ("memory://arr.zarr", {}),
+        ("https://example.com/arr.zarr", {}),
+        ("simplecache::file:///tmp/arr.zarr", {}),
+        ("simplecache::/tmp/arr.zarr", {}),
+        ("/tmp/arr.zarr", {"protocol": "s3"}),
+    ]:
+        orig = dict(opts)
+        _setup_zarr_store(url, storage_options=opts, mode="w")
+        assert opts == orig
+        assert calls[-1][1] is False
+        assert "auto_mkdir" not in calls[-1][2]
+
+    # Read-only local stores must not receive auto_mkdir
+    for kwargs in [{"mode": "r"}, {"read_only": True}]:
+        opts = {}
+        _setup_zarr_store(str(tmp_path / "ro.zarr"), storage_options=opts, **kwargs)
+        assert opts == {}
+        assert calls[-1][1] is True
+        assert "auto_mkdir" not in calls[-1][2]
+
+    # Writable local stores get auto_mkdir=True by default, respecting explicit False
+    local_opts = {}
+    _setup_zarr_store(tmp_path / "rw.zarr", storage_options=local_opts, mode="w")
+    assert local_opts == {}
+    assert calls[-1][1] is False
+    assert calls[-1][2] == {"auto_mkdir": True}
+
+    explicit_false = {"auto_mkdir": False}
+    _setup_zarr_store(tmp_path / "rw.zarr", storage_options=explicit_false, mode="w")
+    assert explicit_false == {"auto_mkdir": False}
+    assert calls[-1][2] == {"auto_mkdir": False}
+
+
 def test_tiledb_roundtrip():
     tiledb = pytest.importorskip("tiledb")
     # 1) load with default chunking
