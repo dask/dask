@@ -565,6 +565,14 @@ class DecomposableGroupbyAggregation(GroupbyAggregationBase):
 class Sum(SingleAggregation):
     groupby_chunk = M.sum
 
+    @property
+    def aggregate_kwargs(self) -> dict:  # type: ignore[override]
+        # A partial sum is already free of the NaNs that were in the data, so a
+        # NaN here means the addition itself was undefined, as it is for a
+        # partition holding both +inf and -inf. Skipping it would report 0.0
+        # where pandas reports NaN.
+        return {**super().aggregate_kwargs, "min_count": 1}
+
 
 class Prod(SingleAggregation):
     groupby_chunk = M.prod
@@ -801,11 +809,18 @@ def _mean_chunk(df, *by, observed=None, dropna=None):
 
 
 def _mean_combine(g, levels, sort=False, observed=None, dropna=None):
-    return g.groupby(level=levels, sort=sort, observed=observed, dropna=dropna).sum()
+    # min_count keeps a partial that is NaN because the addition was undefined,
+    # as it is for a partition holding both +inf and -inf. A partition whose
+    # values were all missing summed to 0.0 already, so nothing is lost here.
+    return g.groupby(level=levels, sort=sort, observed=observed, dropna=dropna).sum(
+        min_count=1
+    )
 
 
 def _mean_agg(g, levels, sort=False, observed=False, dropna=True):
-    result = g.groupby(level=levels, sort=sort, observed=observed, dropna=dropna).sum()
+    result = g.groupby(level=levels, sort=sort, observed=observed, dropna=dropna).sum(
+        min_count=1
+    )
     s = result[result.columns[: len(result.columns) // 2]]
     c = result[result.columns[len(result.columns) // 2 :]]
     c.columns = s.columns

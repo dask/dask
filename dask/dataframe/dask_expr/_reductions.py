@@ -971,7 +971,11 @@ class Sum(Reduction):
 
     @property
     def aggregate_kwargs(self):
-        return {"skipna": self.skipna, "axis": self.axis}
+        # Partials are already free of the NaNs that were in the data, so a
+        # NaN here means the addition itself was undefined, as it is for a
+        # partition holding both +inf and -inf. Skipping it would report 0.0
+        # where pandas reports NaN.
+        return {"skipna": False, "axis": self.axis}
 
 
 class Prod(Sum):
