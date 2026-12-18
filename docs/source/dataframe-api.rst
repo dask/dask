@@ -112,6 +112,7 @@ DataFrame
     DataFrame.sample
     DataFrame.select_dtypes
     DataFrame.sem
+    DataFrame.set_axis
     DataFrame.set_index
     DataFrame.shape
     DataFrame.shuffle

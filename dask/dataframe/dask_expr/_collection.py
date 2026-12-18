@@ -5,7 +5,7 @@ import functools
 import inspect
 import sys
 import warnings
-from collections.abc import Callable, Hashable, Iterable, Mapping
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from functools import wraps
 from numbers import Integral, Number
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -3317,6 +3317,18 @@ class DataFrame(FrameBase):
         if index is not None:
             raise ValueError("Cannot rename index.")
         return new_collection(expr.RenameFrame(self, columns=columns))
+
+    @derived_from(pd.DataFrame)
+    def set_axis(self, labels, *, axis=0):
+        if axis in (1, "columns"):
+            if isinstance(labels, Iterator):
+                labels = list(labels)
+            result = new_collection(expr.SetAxis(self, labels))
+            _ = result._meta
+            return result
+        if axis in (0, "index", "rows"):
+            raise NotImplementedError(f"set_axis({axis=}) is not implemented in Dask")
+        raise ValueError(f"No axis named {axis} for object type {type(self).__name__}")
 
     @derived_from(pd.DataFrame)
     def squeeze(self, axis=None):
