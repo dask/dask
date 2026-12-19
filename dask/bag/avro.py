@@ -11,16 +11,30 @@ from dask.highlevelgraph import HighLevelGraph
 
 MAGIC = b"Obj\x01"
 SYNC_SIZE = 16
+# An avro long is a 64 bit value, so the last seven-bit group of a well formed
+# zig-zag encoding starts at bit 63.
+MAX_LONG_SHIFT = 63
+# Upper bound on a single read while walking the header, so a declared length
+# is never allocated before the bytes behind it have been seen.
+READ_CHUNK = 2**16
+
+
+def _read_byte(fo):
+    c = fo.read(1)
+    if not c:
+        raise ValueError("Truncated avro header")
+    return ord(c)
 
 
 def read_long(fo):
     """variable-length, zig-zag encoding."""
-    c = fo.read(1)
-    b = ord(c)
+    b = _read_byte(fo)
     n = b & 0x7F
     shift = 7
     while (b & 0x80) != 0:
-        b = ord(fo.read(1))
+        if shift > MAX_LONG_SHIFT:
+            raise ValueError("Avro header contains an over-long encoded value")
+        b = _read_byte(fo)
         n |= (b & 0x7F) << shift
         shift += 7
     return (n >> 1) ^ -(n & 1)
@@ -29,7 +43,16 @@ def read_long(fo):
 def read_bytes(fo):
     """a long followed by that many bytes of data."""
     size = read_long(fo)
-    return fo.read(size)
+    if size < 0:
+        raise ValueError(f"Avro header declares a negative length: {size}")
+    out = []
+    while size:
+        chunk = fo.read(min(size, READ_CHUNK))
+        if not chunk:
+            raise ValueError("Truncated avro header")
+        out.append(chunk)
+        size -= len(chunk)
+    return b"".join(out)
 
 
 def read_header(fo):
