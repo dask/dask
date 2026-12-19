@@ -2914,7 +2914,7 @@ class DataFrame(FrameBase):
         Parameters
         ----------
         right: dask.dataframe.DataFrame
-        how : {'left', 'right', 'outer', 'inner', 'leftsemi'}, default: 'inner'
+        how : {'left', 'right', 'outer', 'inner', 'leftsemi', 'cross'}, default: 'inner'
             How to handle the operation of the two objects:
 
             - left: use calling frame's index (or column if on is specified)
@@ -2928,6 +2928,8 @@ class DataFrame(FrameBase):
             - leftsemi: Choose all rows in left where the join keys can be found
               in right. Won't duplicate rows if the keys are duplicated in right.
               Drops all columns from right.
+            - cross: creates the cartesian product from both frames, preserves
+              the order of the left keys.
 
         on : label or list
             Column or index level names to join on. These must be found in both
@@ -5684,7 +5686,25 @@ def merge(
     for o in [on, left_on, right_on]:
         if isinstance(o, FrameBase):
             raise NotImplementedError()
-    if not on and not left_on and not right_on and not left_index and not right_index:
+    supported_how = ("left", "right", "outer", "inner", "leftsemi", "cross")
+    if how not in supported_how:
+        raise ValueError(
+            f"dask.dataframe.merge does not support how='{how}'."
+            f"Options are: {supported_how}."
+        )
+
+    if how == "cross":
+        if (
+            on is not None
+            or left_on is not None
+            or right_on is not None
+            or left_index
+            or right_index
+        ):
+            raise pd.errors.MergeError(
+                "Can not pass on, right_on, left_on or set right_index=True or left_index=True"
+            )
+    elif not on and not left_on and not right_on and not left_index and not right_index:
         on = [c for c in left.columns if c in right.columns]
         if not on:
             left_index = right_index = True
@@ -5696,13 +5716,6 @@ def merge(
         left_on = list(left_on)
     if pd.api.types.is_list_like(right_on) and not isinstance(right_on, FrameBase):
         right_on = list(right_on)
-
-    supported_how = ("left", "right", "outer", "inner", "leftsemi")
-    if how not in supported_how:
-        raise ValueError(
-            f"dask.dataframe.merge does not support how='{how}'."
-            f"Options are: {supported_how}."
-        )
 
     if how == "leftsemi":
         if right_index or any(
