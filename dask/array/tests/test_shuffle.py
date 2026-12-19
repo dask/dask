@@ -164,3 +164,13 @@ def test_shuffle_indexer_larger_than_uint8():
     result = shuffle(x, indexer, axis=0, chunks="auto")
     expected = np.concatenate([np.arange(10_000)[idx] for idx in indexer])
     assert_eq(result, expected)
+
+
+@pytest.mark.parametrize("source_chunk_size", [1, 2])
+def test_shuffle_repeated_indexer_larger_than_input(source_chunk_size):
+    arr = np.array([10, 20])
+    x = da.from_array(arr, chunks=source_chunk_size)
+    indexer = [[1, 0] * 128 + [1]]
+    result = shuffle(x, indexer, axis=0, chunks="auto")
+    assert result.chunks == ((257,),)
+    assert_eq(result, arr[indexer[0]])
