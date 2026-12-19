@@ -937,7 +937,7 @@ class Bag(DaskMethodsMixin):
         >>> import dask.bag as db
         >>> b = db.from_sequence(['Alice', 'Bob', 'Alice'])
         >>> dict(b.frequencies())       # doctest: +SKIP
-        {'Alice': 2, 'Bob', 1}
+        {'Alice': 2, 'Bob': 1}
         """
         result = self.reduction(
             frequencies,
