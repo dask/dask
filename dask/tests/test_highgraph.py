@@ -361,3 +361,35 @@ def test_culling_changes_layer_names():
     expr_opt = collections_to_expr([yopt, zopt]).optimize()
     dsk_out = expr_opt.__dask_graph__()
     assert set(dsk_out) == set("xyz")
+
+
+def test_compute_layer_dependencies():
+    from operator import add
+
+    from dask.highlevelgraph import compute_layer_dependencies
+
+    layers = {
+        "a": {"x": 1, "y": (inc, "x")},
+        "b": {"z": (add, "y", 2)},
+        "c": {"w": (add, "x", "z")},
+        "d": {"u": 10},
+    }
+    assert compute_layer_dependencies(layers) == {
+        "a": set(),
+        "b": {"a"},
+        "c": {"a", "b"},
+        "d": set(),
+    }
+
+    # Self-contained duplicate key should not add a dependency on an earlier layer,
+    # while references to keys only in earlier layers resolve to the first layer.
+    dup_layers = {
+        "l1": {"k": 1, "shared": 2},
+        "l2": {"shared": 3},
+        "l3": {"k": (inc, "k"), "out": (add, "shared", 1)},
+    }
+    assert compute_layer_dependencies(dup_layers) == {
+        "l1": set(),
+        "l2": set(),
+        "l3": {"l1"},
+    }

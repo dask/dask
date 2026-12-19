@@ -33,18 +33,17 @@ from dask.widgets import get_template
 
 def compute_layer_dependencies(layers):
     """Returns the dependencies between layers"""
+    key_to_layer = {}
+    for k, v in layers.items():
+        for key in v:
+            key_to_layer.setdefault(key, k)
 
-    def _find_layer_containing_key(key):
-        for k, v in layers.items():
-            if key in v:
-                return k
-        raise RuntimeError(f"{key!r} not found")
-
-    all_keys = {key for layer in layers.values() for key in layer}
+    all_keys = key_to_layer.keys()
     ret = {k: set() for k in layers}
     for k, v in layers.items():
-        for key in keys_in_tasks(all_keys - v.keys(), v.values()):
-            ret[k].add(_find_layer_containing_key(key))
+        for key in keys_in_tasks(all_keys, v.values()):
+            if key not in v:
+                ret[k].add(key_to_layer[key])
     return ret
 
 
