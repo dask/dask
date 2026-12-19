@@ -2345,6 +2345,10 @@ Expr={expr}"""
         return new_collection(expr.NotNull(self))
 
     @derived_from(pd.DataFrame)
+    def notna(self):
+        return self.notnull()
+
+    @derived_from(pd.DataFrame)
     def isnull(self):
         return ~self.notnull()
 
