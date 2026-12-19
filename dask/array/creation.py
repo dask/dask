@@ -878,7 +878,12 @@ def repeat(a, repeats, axis=None):
     elif repeats == 1:
         return a
 
-    cchunks = cached_cumsum(a.chunks[axis], initial_zero=True)
+    axis_chunks = a.chunks[axis]
+    # An empty selected axis has no slabs to repeat.
+    if repeats > 1 and all(chunk == 0 for chunk in axis_chunks):
+        return a
+
+    cchunks = cached_cumsum(axis_chunks, initial_zero=True)
     slices = []
     for c_start, c_stop in sliding_window(2, cchunks):
         ls = np.linspace(c_start, c_stop, repeats).round(0)

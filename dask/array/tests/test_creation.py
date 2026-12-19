@@ -750,6 +750,32 @@ def test_repeat():
         assert all(concat(d.repeat(r).chunks))
 
 
+@pytest.mark.parametrize("shape, axis", [((0,), None), ((2, 0), -1), ((0, 3), 0)])
+@pytest.mark.parametrize("repeat", [da.repeat, da.Array.repeat, np.repeat])
+def test_repeat_empty_selected_axis(shape, axis, repeat):
+    x = np.empty(shape, dtype=np.int16)
+    d = da.from_array(x, chunks=2)
+
+    result = repeat(d, 3, axis=axis)
+
+    assert isinstance(result, da.Array)
+    assert_eq(result, np.repeat(x, 3, axis=axis))
+
+
+@pytest.mark.parametrize("repeats, axis", [(0, 0), (1, 0), (2, 1)])
+def test_repeat_empty_array_controls(repeats, axis):
+    x = np.empty((0, 3), dtype=np.int16)
+    d = da.from_array(x, chunks=2)
+    assert_eq(da.repeat(d, repeats, axis=axis), np.repeat(x, repeats, axis=axis))
+
+
+@pytest.mark.parametrize("repeats, axis", [(-1, 0), (2, 2)])
+def test_repeat_empty_array_invalid_arguments(repeats, axis):
+    d = da.empty((0, 3), chunks=2)
+    with pytest.raises(ValueError):
+        da.repeat(d, repeats, axis=axis)
+
+
 @pytest.mark.parametrize("reps", [2, (2, 2), (1, 2), (2, 1), (2, 3, 4, 0)])
 def test_tile_basic(reps):
     a = da.asarray([0, 1, 2])
