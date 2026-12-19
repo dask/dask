@@ -2461,6 +2461,8 @@ def delete(arr, obj, axis):
     """
     NOTE: If ``obj`` is a dask array it is implicitly computed when this function
     is called.
+
+    Boolean masks require a known length for the selected axis.
     """
     # axis is a required argument here to avoid needing to deal with the numpy
     # default case (which reshapes the array to make it flat)
@@ -2471,6 +2473,19 @@ def delete(arr, obj, axis):
         obj = tmp[::-1] if obj.step and obj.step < 0 else tmp
     else:
         obj = np.asarray(obj)
+        if obj.dtype == bool:
+            axis_length = arr.shape[axis]
+            if math.isnan(axis_length):
+                raise ValueError(
+                    "Boolean masks require a known axis length. "
+                    "Use compute_chunk_sizes() before calling delete."
+                )
+            if obj.shape != (axis_length,):
+                raise ValueError(
+                    "boolean array argument obj to delete must be one dimensional "
+                    f"and match the axis length of {axis_length}"
+                )
+            return asanyarray(arr)[(slice(None),) * axis + (~obj,)]
         obj = np.where(obj < 0, obj + arr.shape[axis], obj)
         obj = np.unique(obj)
 

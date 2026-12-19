@@ -6,11 +6,15 @@ import pickle
 import sys
 import warnings
 from numbers import Number
+from typing import TYPE_CHECKING
 
 import pytest
 
 import dask
 from dask.delayed import delayed
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
 
 np = pytest.importorskip("numpy")
 
@@ -2466,6 +2470,83 @@ def test_delete():
 
     with pytest.raises(AxisError):
         da.delete(a, [3], axis=-3)
+
+
+@pytest.mark.parametrize(
+    "values, mask",
+    [
+        ([10, 20, 30, 40], [False, False, True, False]),
+        ([10, 20, 30, 40], [False, False, False, False]),
+        ([10, 20, 30, 40], [True, True, True, True]),
+        ([], []),
+    ],
+)
+def test_delete_boolean_mask(values: list[int], mask: list[bool]) -> None:
+    x = np.array(values, dtype=np.int16)
+    obj = np.asarray(mask, dtype=bool)
+    a = da.from_array(x, chunks=2)
+
+    assert_eq(da.delete(a, obj, axis=0), np.delete(x, obj, axis=0))
+
+
+@pytest.mark.parametrize(
+    "axis, mask",
+    [(0, [False, True, False]), (-1, [False, True, True, False])],
+)
+def test_delete_boolean_mask_axis(axis: int, mask: list[bool]) -> None:
+    x = np.arange(12, dtype=np.int8).reshape(3, 4)
+    a = da.from_array(x, chunks=(2, 2))
+    expected = np.delete(x, mask, axis=axis)
+
+    assert_eq(np.delete(a, mask, axis=axis), expected)
+    assert_eq(da.delete(a, da.from_array(mask, chunks=2), axis=axis), expected)
+
+
+@pytest.mark.parametrize("masked", [False, True])
+def test_delete_boolean_mask_preserves_dask_result(masked: bool) -> None:
+    x = np.arange(4, dtype=np.int16)
+    if masked:
+        x = np.ma.array(x, mask=[True, False, False, True])
+    mask = np.array([False, True, False, False])
+    result = da.delete(x, mask, axis=0)
+    assert isinstance(result, da.Array)
+    expected = x[~mask]
+    actual = result.compute(scheduler="synchronous")
+
+    assert type(actual) is type(expected)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(np.ma.getdata(actual), np.ma.getdata(expected))
+    np.testing.assert_array_equal(
+        np.ma.getmaskarray(actual), np.ma.getmaskarray(expected)
+    )
+
+
+@pytest.mark.parametrize("shape", [(), (2,), (5,), (4, 1)])
+def test_delete_boolean_mask_invalid_shape(shape: tuple[int, ...]) -> None:
+    obj = np.ones(shape, dtype=bool)
+    with pytest.raises(ValueError, match="boolean array argument obj"):
+        da.delete(da.arange(4, chunks=2), obj, axis=0)
+
+
+def test_delete_boolean_mask_requires_known_axis_length() -> None:
+    a = da.from_delayed(delayed(np.arange)(4), shape=(np.nan,), dtype=np.int64)
+    with pytest.raises(ValueError, match="known axis length"):
+        da.delete(a, [False, False, True, False], axis=0)
+
+
+def test_delete_boolean_mask_does_not_compute_input() -> None:
+    x = np.arange(4)
+    executed = []
+
+    def load_array() -> NDArray:
+        executed.append(True)
+        return x
+
+    a = da.from_delayed(delayed(load_array)(), shape=x.shape, dtype=x.dtype)
+    mask = [False, False, True, False]
+    result = da.delete(a, mask, axis=0)
+    assert not executed
+    assert_eq(result, np.delete(x, mask, axis=0))
 
 
 def test_result_type():
