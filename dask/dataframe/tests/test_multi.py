@@ -837,9 +837,9 @@ def test_merge_how_raises():
     )
 
     with pytest.raises(
-        ValueError, match="dask.dataframe.merge does not support how='cross'"
+        ValueError, match="dask.dataframe.merge does not support how='invalid'"
     ):
-        dd.merge(left, right, how="cross")
+        dd.merge(left, right, how="invalid")
 
 
 @pytest.mark.parametrize("parts", [(3, 3), (3, 1), (1, 3)])
