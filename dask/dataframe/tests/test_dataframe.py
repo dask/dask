@@ -2356,8 +2356,24 @@ def test_embarrassingly_parallel_operations():
     assert_eq(a.x.isnull(), df.x.isnull())
     assert_eq(a.notnull(), df.notnull())
     assert_eq(a.isnull(), df.isnull())
-
+    assert_eq(a.x.notna(), df.x.notna())
+    assert_eq(a.notna(), df.notna())
     assert len(a.sample(frac=0.5).compute()) < len(df)
+
+
+def test_notna_after_to_numeric():
+    # https://github.com/dask/dask/issues/12889
+    pdf = pd.DataFrame({"c0": [0.06387795083121994, -518971433.0]})
+    df = dd.from_pandas(pdf, npartitions=1)
+
+    assert_eq(
+        dd.to_numeric(df.c0, errors="coerce").notna(),
+        pd.to_numeric(pdf.c0, errors="coerce").notna(),
+    )
+    assert_eq(
+        dd.to_numeric(df.c0, errors="coerce").notna(),
+        dd.to_numeric(df.c0, errors="coerce").notnull(),
+    )
 
 
 def test_fillna():
