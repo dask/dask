@@ -1417,6 +1417,28 @@ class ColumnsSetter(RenameFrame):
         return _rename(columns, df)
 
 
+class SetAxis(Elemwise):
+    _parameters: ClassVar[list[str]] = ["frame", "labels"]
+    _preserves_partitioning_information = True
+
+    @functools.cached_property
+    def unique_partition_mapping_columns_from_shuffle(self):
+        if not self._meta.columns.is_unique:
+            return set()
+        result = set()
+        name_mapping = dict(zip(self.frame.columns, self.columns))
+        for elem in self.frame.unique_partition_mapping_columns_from_shuffle:
+            if isinstance(elem, tuple):
+                result.add(tuple(name_mapping.get(col, col) for col in elem))
+            else:
+                result.add(name_mapping.get(elem, elem))
+        return result
+
+    @staticmethod
+    def operation(df, labels):
+        return df.set_axis(labels, axis=1)
+
+
 class _DeepCopy(Elemwise):
     _parameters: ClassVar[list[str]] = ["frame"]
     _projection_passthrough = True
