@@ -10,6 +10,7 @@ from numbers import Number
 import pytest
 
 import dask
+from dask.callbacks import Callback
 from dask.delayed import delayed
 
 np = pytest.importorskip("numpy")
@@ -1546,6 +1547,79 @@ def test_ravel_1D_no_op():
     assert_eq(dx.ravel(), x.ravel())
     # Unknown dims
     assert_eq(dx[dx > 2].ravel(), x[x > 2].ravel())
+
+
+@pytest.mark.parametrize(
+    "mask",
+    [
+        pytest.param([True, False, False, False, True, True], id="empty-block"),
+        pytest.param([False] * 6, id="all-empty"),
+        pytest.param([True] * 6, id="all-selected"),
+    ],
+)
+@pytest.mark.parametrize(
+    "ravel", [da.ravel, da.Array.ravel], ids=["function", "method"]
+)
+def test_ravel_unknown_rows(mask, ravel):
+    values = np.arange(18).reshape(6, 3)
+    array = da.from_array(values, chunks=(2, 3))
+    mask = np.asarray(mask)
+    selected = array[da.from_array(mask, chunks=2)]
+
+    with Callback(start=lambda _graph: pytest.fail("ravel must not compute")):
+        result = ravel(selected)
+
+    assert selected.numblocks == (3, 1)
+    assert result.numblocks == (3,)
+    assert np.isnan(result.shape[0])
+    assert np.isnan(result.chunks[0]).all()
+    assert result.dtype == values.dtype
+    np.testing.assert_array_equal(
+        result.compute(scheduler="synchronous"), values[mask].ravel()
+    )
+
+
+def test_ravel_unknown_rows_with_multiple_column_chunks():
+    array = da.from_array(np.arange(18).reshape(6, 3), chunks=(2, 2))
+    selected = array[da.from_array([True, False] * 3, chunks=2)]
+
+    with pytest.raises(ValueError, match="NaN|unknown"):
+        selected.ravel()
+
+
+def test_ravel_unknown_rows_with_no_columns():
+    array = da.from_array(np.empty((6, 0)), chunks=(2, 0))
+    selected = array[da.from_array([True, False] * 3, chunks=2)]
+    result = selected.ravel()
+
+    assert result.shape == (0,)
+    np.testing.assert_array_equal(result.compute(scheduler="synchronous"), np.empty(0))
+
+
+def test_ravel_unknown_rows_preserves_block_type():
+    class ArraySubclass(np.ndarray):
+        pass
+
+    values = np.arange(6).reshape(2, 3).view(ArraySubclass)
+    array = da.from_delayed(
+        delayed(values), shape=(np.nan, 3), dtype=values.dtype, meta=values[:0]
+    )
+
+    result = array.ravel().compute(scheduler="synchronous")
+    assert isinstance(result, ArraySubclass)
+    np.testing.assert_array_equal(result, values.ravel())
+
+
+def test_ravel_unknown_rows_does_not_concatenate(monkeypatch):
+    values = np.arange(6).reshape(2, 3)
+    array = da.from_delayed(delayed(values), shape=(np.nan, 3), dtype=values.dtype)
+
+    def unexpected_concat(*args, **kwargs):
+        pytest.fail("ravel should flatten complete rows without concatenating")
+
+    monkeypatch.setattr(da.core, "concatenate_axes", unexpected_concat)
+    result = array.ravel().compute(scheduler="synchronous", optimize_graph=False)
+    np.testing.assert_array_equal(result, values.ravel())
 
 
 def test_ravel_with_array_like():
