@@ -76,6 +76,46 @@ def test_fft2n_shapes(funcname):
     assert_eq(expect, actual)
 
 
+@pytest.mark.parametrize("funcname", ["fftn", "ifftn", "rfftn", "irfftn"])
+def test_fftn_partial_s_transforms_last_axes(funcname):
+    da_fft = getattr(dask.array.fft, funcname)
+    np_fft = getattr(np.fft, funcname)
+
+    a = np.arange(48, dtype=np.float64).reshape(6, 8)
+    # Chunked along axis 0, single chunk along axis 1 (the last axis transformed by s=(4,)).
+    d = da.from_array(a, chunks=(2, 8))
+
+    ctx = (
+        pytest.warns(
+            DeprecationWarning,
+            match="`axes` should not be `None` if `s` is not `None`",
+        )
+        if NUMPY_GE_200
+        else contextlib.nullcontext()
+    )
+    with ctx:
+        expect = np_fft(a, s=(4,))
+    with ctx:
+        actual = da_fft(d, s=(4,))
+    assert actual.shape == expect.shape
+    assert_eq(actual, expect)
+
+    a3 = np.arange(4 * 6 * 8, dtype=np.float64).reshape(4, 6, 8)
+    d3 = da.from_array(a3, chunks=(2, 6, 8))
+    with ctx:
+        expect3 = np_fft(a3, s=(5, 4))
+    with ctx:
+        actual3 = da_fft(d3, s=(5, 4))
+    assert actual3.shape == expect3.shape
+    assert_eq(actual3, expect3)
+
+
+def test_fftn_duplicate_negative_axes_raises():
+    d = da.from_array(np.ones((6, 8)), chunks=(6, 8))
+    with pytest.raises(ValueError, match="Duplicate axes not allowed"):
+        da.fft.fftn(d, axes=(0, -2))
+
+
 @pytest.mark.parametrize("funcname", all_1d_funcnames)
 def test_fft_n_kwarg(funcname):
     da_fft = getattr(da.fft, funcname)
