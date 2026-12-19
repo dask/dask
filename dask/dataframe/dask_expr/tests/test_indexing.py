@@ -38,6 +38,15 @@ def test_iloc_errors(df):
         df.iloc[(1, 2, 3)]
 
 
+def test_iloc_empty_row_slice():
+    pdf = pd.DataFrame({"c0": [0.5355993655266206]})
+    df = from_pandas(pdf, npartitions=1)
+
+    assert_eq(df.iloc[:0], pdf.iloc[:0])
+    assert_eq(df.iloc[:0, :], pdf.iloc[:0, :])
+    assert_eq(df.iloc[:0, 0], pdf.iloc[:0, 0])
+
+
 def test_loc_slice(pdf, df):
     pdf.columns = [10, 20]
     df.columns = [10, 20]
