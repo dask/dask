@@ -519,6 +519,19 @@ def test_compute_with_literal():
     assert compute(5) == (5,)
 
 
+def test_compute_interleaved_collections():
+    b = db.from_sequence([1, 2, 3], npartitions=2)
+    assert compute(b.sum(), delayed(7), b.max(), scheduler="sync") == (6, 7, 3)
+
+
+def test_persist_interleaved_collections():
+    b = db.from_sequence([1, 2, 3], npartitions=2)
+    total, value, items = persist(b.sum(), delayed(7), b, scheduler="sync")
+    assert total.compute(scheduler="sync") == 6
+    assert value.compute(scheduler="sync") == 7
+    assert items.compute(scheduler="sync") == [1, 2, 3]
+
+
 def test_compute_nested():
     a = delayed(1) + 5
     b = a + 1
