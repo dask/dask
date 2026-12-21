@@ -174,6 +174,9 @@ def percentile(a, q, method="linear", internal_method="default", **kwargs):
 
         # Otherwise use the custom percentile algorithm
         else:
+            # The merge scales percentiles by chunk sizes and the total length.
+            q = q.astype(np.promote_types(q.dtype, np.int64), copy=False)
+
             # Add 0 and 100 during calculation for more robust behavior (hopefully)
             zero = empty_lookup.dispatch(type(q))(1, dtype=q.dtype)
             zero[:] = 0
