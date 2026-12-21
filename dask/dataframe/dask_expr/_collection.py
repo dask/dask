@@ -2593,7 +2593,8 @@ Expr={expr}"""
             raise TypeError("The second operand must be a dask dataframe")
 
         if isinstance(other, DataFrame):
-            s = self.map_partitions(M.dot, other, meta=meta)
+            # Each partition produces a partial sum indexed by the same column names.
+            s = self.map_partitions(M.dot, other, meta=meta, clear_divisions=True)
             return s.groupby(by=s.index).apply(
                 lambda x: x.sum(skipna=False), meta=s._meta_nonempty
             )
