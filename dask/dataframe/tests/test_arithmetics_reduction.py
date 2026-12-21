@@ -1280,6 +1280,18 @@ def assert_near_timedeltas(t1, t2, atol=2000):
     assert_eq(pd.to_numeric(t1), pd.to_numeric(t2), atol=atol)
 
 
+@pytest.mark.parametrize("numeric_only", [False, True])
+def test_timedelta_std_axis1(numeric_only):
+    pdf = pd.DataFrame({"a": [0, 4, 7], "b": [2, 6, None]}, dtype="timedelta64[ns]")
+    if numeric_only:
+        pdf = pdf.assign(x=[1, 2, 3], y=[3, 4, 5])
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    assert_eq(
+        ddf.std(axis=1, numeric_only=numeric_only),
+        pdf.std(axis=1, numeric_only=numeric_only),
+    )
+
+
 @pytest.mark.parametrize("axis", [0, 1])
 @pytest.mark.parametrize("numeric_only", [True, False, None])
 def test_datetime_std_creates_copy_cols(axis, numeric_only):
