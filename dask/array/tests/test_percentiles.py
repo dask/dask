@@ -26,6 +26,14 @@ percentile_internal_methods = pytest.mark.parametrize(
 )
 
 
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.float16])
+@pytest.mark.parametrize("size", [20, 2000])
+def test_percentile_narrow_q_dtype(dtype, size):
+    a = da.arange(size, chunks=size // 2)
+    q = np.array([25, 50, 75])
+    assert_eq(da.percentile(a, q.astype(dtype)), da.percentile(a, q))
+
+
 @percentile_internal_methods
 def test_percentile(internal_method):
     d = da.ones((16,), chunks=(4,))
