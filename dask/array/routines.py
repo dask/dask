@@ -45,7 +45,14 @@ from dask.base import is_dask_collection, tokenize
 from dask.core import flatten
 from dask.delayed import Delayed, unpack_collections
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import apply, derived_from, funcname, is_arraylike, is_cupy_type
+from dask.utils import (
+    apply,
+    cached_cumsum,
+    derived_from,
+    funcname,
+    is_arraylike,
+    is_cupy_type,
+)
 
 # save built-in for histogram functions which use range as a kwarg.
 _range = range
@@ -2590,9 +2597,50 @@ def triu(m, k=0):
     return where(mask, np.zeros_like(m, shape=(1,)), m)
 
 
+def _count_tril(stop: int, k: int, m: int) -> int:
+    """Count the elements on or below the k-th diagonal among the first ``stop``
+    elements, in C order, of an array with ``m`` columns.
+    """
+    if m == 0:
+        return 0
+
+    def triangle(x: int) -> int:
+        return x * (x + 1) // 2 if x > 0 else 0
+
+    # Row i has clip(i + k + 1, 0, m) such elements, all at the start of the row
+    nrows, ncols = divmod(stop, m)
+    full_rows = (
+        triangle(nrows + k) - triangle(k) - triangle(nrows + k - m) + triangle(k - m)
+    )
+    return full_rows + min(max(nrows + k + 1, 0), ncols)
+
+
+def _tri_nonzero(mask: Array, k: int, upper: bool) -> tuple[Array, ...]:
+    """``nonzero(mask)`` with known chunks, where ``mask`` is ``tri(..., k=k)`` or,
+    if ``upper`` is True, its complement.
+    """
+    m = int(mask.shape[1])
+    k = math.floor(k)
+
+    # Every output chunk holds the matches of one chunk of the flattened mask
+    counts = []
+    for start, stop in sliding_window(
+        2, cached_cumsum(mask.ravel().chunks[0], initial_zero=True)
+    ):
+        start, stop = int(start), int(stop)
+        count = _count_tril(stop, k, m) - _count_tril(start, k, m)
+        counts.append(stop - start - count if upper else count)
+
+    out = nonzero(mask)
+    for ind in out:
+        ind._chunks = (tuple(counts),)
+    return out
+
+
 @derived_from(np)
 def tril_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(tri(n, m, k=k, dtype=bool, chunks=chunks))
+    mask = tri(n, m, k=k, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k, upper=False)
 
 
 @derived_from(np)
@@ -2604,7 +2652,8 @@ def tril_indices_from(arr, k=0):
 
 @derived_from(np)
 def triu_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(~tri(n, m, k=k - 1, dtype=bool, chunks=chunks))
+    mask = ~tri(n, m, k=k - 1, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k - 1, upper=True)
 
 
 @derived_from(np)
