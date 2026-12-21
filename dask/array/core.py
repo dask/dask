@@ -543,6 +543,34 @@ def _pass_extra_kwargs(func, keys, *args, **kwargs):
     return func(*args[len(keys) :], **kwargs)
 
 
+def _map_blocks_indices(
+    ndim: int, max_ndim: int, drop_axis: Iterable[int]
+) -> tuple[int, ...]:
+    """Blockwise indices for one input inside a ``max_ndim`` index space.
+
+    Axes line up from the right, as in NumPy. A shorter array is missing some
+    of those axes. Dropped axes are chosen first for the missing ones, so
+    ``drop_axis`` does not concatenate a real axis of a lower-dimensional
+    input that does not have the dropped dimension.
+    """
+    missing = max_ndim - ndim
+    dropped = set(drop_axis)
+    skipped: set[int] = set()
+    for pos in range(max_ndim - 1, -1, -1):
+        if missing == 0:
+            break
+        if pos in dropped:
+            skipped.add(pos)
+            missing -= 1
+    for pos in range(max_ndim):
+        if missing == 0:
+            break
+        if pos not in dropped:
+            skipped.add(pos)
+            missing -= 1
+    return tuple(max_ndim - 1 - pos for pos in range(max_ndim) if pos not in skipped)
+
+
 def map_blocks(
     func,
     *args,
@@ -844,6 +872,17 @@ def map_blocks(
                 f"but output is {ndim_out}d)."
             )
         drop_axis = [i % ndim_out for i in drop_axis]
+        argpairs = [
+            (
+                arr,
+                (
+                    _map_blocks_indices(arr.ndim, ndim_out, drop_axis)
+                    if isinstance(arr, Array)
+                    else ind
+                ),
+            )
+            for arr, ind in argpairs
+        ]
         out_ind = tuple(x for i, x in enumerate(out_ind) if i not in drop_axis)
     if new_axis is None and chunks is not None and len(out_ind) < len(chunks):
         new_axis = range(len(chunks) - len(out_ind))
