@@ -366,6 +366,49 @@ def test_groupby_index(pdf):
     assert_eq(result, expected)
 
 
+@pytest.mark.parametrize("name", ["x", None])
+def test_groupby_index_no_shuffle(pdf, name):
+    pdf = pdf.set_index("x").sort_index().rename_axis(name)
+    df = from_pandas(pdf, npartitions=5)
+    grouped = df.groupby(df.index, group_keys=False)
+    expected = pdf.groupby(pdf.index, group_keys=False)
+
+    for result, want in [
+        (grouped.apply(lambda x: x, meta=df._meta), expected.apply(lambda x: x)),
+        (grouped.transform("sum", meta=df._meta), expected.transform("sum")),
+        (grouped.shift(1, meta=df._meta.astype(float)), expected.shift(1)),
+    ]:
+        assert not list(result.optimize(fuse=False).expr.find_operations(Shuffle))
+        assert_eq(result, want)
+
+
+def test_groupby_index_apply_changes_index(pdf):
+    pdf = pdf.set_index("x").sort_index()
+    df = from_pandas(pdf, npartitions=5)
+
+    def move_index(group):
+        return group.rename(index=lambda x: x + 100)
+
+    result = df.groupby(df.index, group_keys=False).apply(move_index, meta=df._meta)
+    expected = pdf.groupby(pdf.index, group_keys=False).apply(move_index)
+    assert not result.known_divisions
+    assert_eq(result.loc[101:104], expected.loc[101:104])
+
+
+def test_groupby_index_requires_shuffle(pdf):
+    pdf = pdf.set_index("x").sort_index()
+    df = from_pandas(pdf, npartitions=5)
+    unknown = df.clear_divisions()
+
+    for frame, key, expected_key in [
+        (unknown, unknown.index, pdf.index),
+        (df, df.index % 2, pdf.index % 2),
+    ]:
+        result = frame.groupby(key).transform("sum", meta=frame._meta)
+        assert list(result.optimize(fuse=False).expr.find_operations(Shuffle))
+        assert_eq(result, pdf.groupby(expected_key).transform("sum"))
+
+
 def test_split_out_automatically():
     pdf = pd.DataFrame({"a": [1, 2, 3] * 1_000, "b": 1, "c": 1, "d": 1})
     df = from_pandas(pdf, npartitions=500)
