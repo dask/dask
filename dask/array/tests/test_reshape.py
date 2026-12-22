@@ -447,3 +447,22 @@ def test_blockwise_reshape_sanity_checks():
     arr = arr[arr[:, 0] > 0]
     with pytest.raises(ValueError, match="Array chunk size or shape is unknown"):
         reshape_blockwise(arr, (5, 2, 2))
+
+
+def test_reshape_name_depends_on_merge_chunks():
+    x = np.arange(96).reshape(4, 6, 4)
+    d = from_array(x, chunks=(2, 3, 2))
+    merged = d.reshape((4, 24))
+    unmerged = d.reshape((4, 24), merge_chunks=False)
+
+    assert merged.name != unmerged.name
+    assert_eq(merged + unmerged, 2 * x.reshape((4, 24)))
+
+
+def test_reshape_blockwise_name_depends_on_chunks():
+    d = from_array(np.arange(16), chunks=8)
+    a = reshape_blockwise(d, (4, 4), chunks=((2, 2), (4,)))
+    b = reshape_blockwise(d, (4, 4), chunks=((4,), (2, 2)))
+
+    assert a.name != b.name
+    assert_eq(a + b, a.compute() + b.compute())
