@@ -2794,6 +2794,15 @@ def test_average_weights(keepdims):
     assert_eq(da_avg, np.average(a, weights=weights, axis=1, keepdims=keepdims))
 
 
+def test_average_weights_small_integers():
+    a = np.array([200, 100, 50], dtype="uint8")
+    weights = np.array([100, 200, 60], dtype="uint8")
+
+    da_avg = da.average(da.from_array(a), weights=da.from_array(weights))
+
+    assert_eq(da_avg, np.average(a, weights=weights))
+
+
 def test_average_raises():
     d_a = da.arange(11, chunks=2)
 

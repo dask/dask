@@ -5109,7 +5109,8 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
         Mirrors the ``where`` argument to numpy ufuncs, see e.g. ``numpy.add``
         for more information.
     dtype : dtype, optional
-        If provided, overrides the output array dtype.
+        If provided, overrides the output array dtype. NumPy ufuncs also calculate
+        in this dtype.
     name : str, optional
         A unique key name to use when building the backing dask graph. If not
         provided, one will be automatically generated based on the input
@@ -5155,6 +5156,11 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
 
     if dtype is not None:
         need_enforce_dtype = True
+        if isinstance(op, np.ufunc) and op.nout == 1:
+            # NumPy calculates in this dtype. Only casting the result would
+            # keep an overflow in the dtype of the inputs. (np.frexp and np.modf
+            # have two outputs and get a dummy dtype, see _enforce_dtype)
+            op = partial(op, dtype=dtype)
     else:
         # We follow NumPy's rules for dtype promotion, which special cases
         # scalars and 0d ndarrays (which it considers equivalent) by using
