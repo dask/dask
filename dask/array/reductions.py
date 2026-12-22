@@ -66,14 +66,23 @@ def nannumel(x, **kwargs):
     return nannumel_lookup(x, **kwargs)
 
 
+def timedelta_sum(x, sum=chunk.sum, **kwargs):
+    # No dtype argument, so that `reduction` doesn't pass one: ufuncs reject
+    # timedelta64 dtypes that have a unit
+    return sum(x, **kwargs)
+
+
 @derived_from(np)
 def sum(a, axis=None, dtype=None, keepdims=False, split_every=None, out=None):
+    func = chunk.sum
     if dtype is None:
         dtype = getattr(np.zeros(1, dtype=a.dtype).sum(), "dtype", object)
+        if a.dtype.kind == "m":
+            func = timedelta_sum
     result = reduction(
         a,
-        chunk.sum,
-        chunk.sum,
+        func,
+        func,
         axis=axis,
         keepdims=keepdims,
         dtype=dtype,
@@ -183,10 +192,13 @@ def nansum(a, axis=None, dtype=None, keepdims=False, split_every=None, out=None)
         dt = dtype
     else:
         dt = getattr(chunk.nansum(np.ones((1,), dtype=a.dtype)), "dtype", object)
+    chunk_func, agg_func = chunk.nansum, chunk.sum
+    if dtype is None and a.dtype.kind == "m":
+        chunk_func, agg_func = partial(timedelta_sum, sum=chunk.nansum), timedelta_sum
     return reduction(
         a,
-        chunk.nansum,
-        chunk.sum,
+        chunk_func,
+        agg_func,
         axis=axis,
         keepdims=keepdims,
         dtype=dt,
@@ -382,6 +394,21 @@ def mean_agg(pairs, dtype="f8", axis=None, computing_meta=False, **kwargs):
         return divide(total, n, dtype=dtype)
 
 
+def timedelta_mean_chunk(x, sum=chunk.sum, numel=numel, computing_meta=False, **kwargs):
+    # No dtype argument for the same reason as in `timedelta_sum`
+    if computing_meta:
+        return x
+    return {"n": numel(x, dtype="i8", **kwargs), "total": sum(x, **kwargs)}
+
+
+def timedelta_mean_agg(pairs, computing_meta=False, **kwargs):
+    result = mean_combine(pairs, computing_meta=computing_meta, **kwargs)
+    if computing_meta:
+        return result
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return result["total"] / result["n"]
+
+
 @derived_from(np)
 def mean(a, axis=None, dtype=None, keepdims=False, split_every=None, out=None):
     if dtype is not None:
@@ -390,10 +417,13 @@ def mean(a, axis=None, dtype=None, keepdims=False, split_every=None, out=None):
         dt = object
     else:
         dt = getattr(np.mean(np.zeros(shape=(1,), dtype=a.dtype)), "dtype", object)
+    chunk_func, agg_func = mean_chunk, mean_agg
+    if dtype is None and a.dtype.kind == "m":
+        chunk_func, agg_func = timedelta_mean_chunk, timedelta_mean_agg
     return reduction(
         a,
-        mean_chunk,
-        mean_agg,
+        chunk_func,
+        agg_func,
         axis=axis,
         keepdims=keepdims,
         dtype=dt,
@@ -410,10 +440,13 @@ def nanmean(a, axis=None, dtype=None, keepdims=False, split_every=None, out=None
         dt = dtype
     else:
         dt = getattr(np.mean(np.ones(shape=(1,), dtype=a.dtype)), "dtype", object)
+    chunk_func, agg_func = mean_chunk, mean_agg
+    if dtype is None and a.dtype.kind == "m":
+        chunk_func, agg_func = timedelta_mean_chunk, timedelta_mean_agg
     return reduction(
         a,
-        partial(mean_chunk, sum=chunk.nansum, numel=nannumel),
-        mean_agg,
+        partial(chunk_func, sum=chunk.nansum, numel=nannumel),
+        agg_func,
         axis=axis,
         keepdims=keepdims,
         dtype=dt,

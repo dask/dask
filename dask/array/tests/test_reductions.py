@@ -279,6 +279,30 @@ def test_reductions_2D_datetime():
     reduction_2d_test(da.nanmax, a, np.nanmax, x, False)
 
 
+@pytest.mark.parametrize("func", ["sum", "nansum", "mean", "nanmean"])
+@pytest.mark.parametrize("unit", ["ns", "s", "D"])
+def test_reductions_timedelta(func, unit):
+    da_func, np_func = getattr(da, func), getattr(np, func)
+
+    x = np.arange(5).astype(f"timedelta64[{unit}]")
+    reduction_1d_test(da_func, da.from_array(x, chunks=(2,)), np_func, x, False)
+
+    x = np.arange(1, 122).reshape(11, 11).astype(f"timedelta64[{unit}]")
+    reduction_2d_test(da_func, da.from_array(x, chunks=(4, 4)), np_func, x, False)
+
+
+@pytest.mark.parametrize("func", ["sum", "nansum", "mean", "nanmean"])
+def test_reductions_timedelta_nat(func):
+    x = np.arange(12).reshape(3, 4).astype("timedelta64[s]")
+    x[0, 1] = "NaT"
+    a = da.from_array(x, chunks=2)
+    for axis in [None, 0, 1]:
+        # NaT != NaT, so compare with numpy instead of assert_eq
+        np.testing.assert_array_equal(
+            getattr(da, func)(a, axis=axis).compute(), getattr(np, func)(x, axis=axis)
+        )
+
+
 @pytest.mark.parametrize(
     ["dfunc", "func"],
     [
