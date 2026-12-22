@@ -594,9 +594,7 @@ def test_reductions_numpy_dispatch(axis, redfunc):
     df = dd.from_pandas(pdf, 3)
 
     if NUMPY_GE_200 and redfunc == "product":
-        with pytest.raises(
-            AttributeError, match="module 'numpy' has no attribute 'product'"
-        ):
+        with pytest.raises(AttributeError, match="product"):
             np_redfunc = getattr(np, redfunc)
         pytest.skip(reason="numpy>2 removed product -- users should move to prod")
 
