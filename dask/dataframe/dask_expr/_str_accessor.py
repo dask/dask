@@ -98,11 +98,17 @@ class StringAccessor(Accessor):
         return self._function_map(method, pat=pat, n=n, expand=expand)
 
     def split(self, pat=None, n=-1, expand=False):
-        """Known inconsistencies: ``expand=True`` with unknown ``n`` will raise a ``NotImplementedError``."""
+        """Known inconsistencies: ``expand=True`` requires a known ``n``.
+
+        With ``expand=True`` and positive ``n``, shorter partitions are padded to ``n + 1`` columns.
+        """
         return self._split("split", pat=pat, n=n, expand=expand)
 
     def rsplit(self, pat=None, n=-1, expand=False):
-        """Split strings around the given separator, starting from the end."""
+        """Split strings around the given separator, starting from the end.
+
+        With ``expand=True`` and positive ``n``, shorter partitions are padded to ``n + 1`` columns.
+        """
         return self._split("rsplit", pat=pat, n=n, expand=expand)
 
     def cat(self, others=None, sep=None, na_rep=None):
@@ -169,6 +175,26 @@ class Cat(Reduction):
 
 class SplitMap(FunctionMap):
     _parameters: ClassVar[list[str]] = ["frame", "accessor", "attr", "args", "kwargs"]
+
+    @staticmethod
+    def operation(obj, accessor, attr, args, kwargs):
+        import pandas as pd
+
+        out = FunctionMap.operation(obj, accessor, attr, args, kwargs)
+        if (
+            isinstance(out, pd.DataFrame)
+            and kwargs["n"] > 0
+            and len(out.columns) <= kwargs["n"]
+        ):
+            if len(out.columns):
+                first = out.iloc[:, 0]
+                padding = first.where(first.isna(), None)
+            else:
+                dtype = obj.dtype if isinstance(obj.dtype, pd.StringDtype) else object
+                padding = pd.Series(index=out.index, dtype=dtype)
+            for col in range(len(out.columns), kwargs["n"] + 1):
+                out[col] = padding
+        return out
 
     @property
     def n(self):

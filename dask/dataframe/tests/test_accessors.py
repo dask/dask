@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 pd = pytest.importorskip("pandas")
+import dask
 import dask.dataframe as dd
 from dask.dataframe._compat import PANDAS_GE_210, PANDAS_GE_300
 from dask.dataframe._pyarrow import to_pyarrow_string
@@ -312,20 +313,29 @@ def test_str_accessor_split_expand(method):
         )
 
 
-@pytest.mark.xfail(reason="Need to pad columns")
-def test_str_accessor_split_expand_more_columns():
-    s = pd.Series(["a b c d", "aa", "aaa bbb ccc dddd"])
-    ds = dd.from_pandas(s, npartitions=2)
+@pytest.mark.parametrize("method", ["split", "rsplit"])
+@pytest.mark.parametrize(
+    "dtype",
+    ["object", "string[python]", "string[pyarrow]", pd.CategoricalDtype(["a b", "aa"])],
+)
+@pytest.mark.parametrize("data", [["a b", "aa", None], []])
+@pytest.mark.parametrize("n", [1, 3])
+def test_str_accessor_split_expand_more_columns(method, dtype, data, n):
+    s = pd.Series(data, dtype=dtype)
+    with dask.config.set({"dataframe.convert-string": False}):
+        ds = dd.from_pandas(s, npartitions=3)
+    expected = getattr(s.str, method)(n=n, expand=True)
+    result_dtype = s.dtype if isinstance(s.dtype, pd.StringDtype) else object
+    for col in range(len(expected.columns), n + 1):
+        expected[col] = pd.Series(
+            [None if pd.notna(value) else value for value in s.astype(result_dtype)],
+            index=s.index,
+            dtype=result_dtype,
+        )
 
-    assert_eq(s.str.split(n=3, expand=True), ds.str.split(n=3, expand=True))
-
-    s = pd.Series(["a b c", "aa bb cc", "aaa bbb ccc"])
-    ds = dd.from_pandas(s, npartitions=2)
-
-    assert_eq(
-        ds.str.split(n=10, expand=True),
-        s.str.split(n=10, expand=True),
-    )
+    result = getattr(ds.str, method)(n=n, expand=True)
+    assert_eq(result, expected)
+    pd.testing.assert_series_equal(result[1].compute(), expected[1])
 
 
 @pytest.mark.parametrize("index", [None, [0]], ids=["range_index", "other index"])
