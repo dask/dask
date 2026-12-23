@@ -2353,8 +2353,10 @@ def test_embarrassingly_parallel_operations():
     assert_eq(a.x.clip(2, 4), df.x.clip(2, 4))
 
     assert_eq(a.x.notnull(), df.x.notnull())
+    assert_eq(a.x.notna(), df.x.notna())
     assert_eq(a.x.isnull(), df.x.isnull())
     assert_eq(a.notnull(), df.notnull())
+    assert_eq(a.notna(), df.notna())
     assert_eq(a.isnull(), df.isnull())
 
     assert len(a.sample(frac=0.5).compute()) < len(df)
@@ -5438,3 +5440,14 @@ def test_loc_partitions_are_plain_scalars():
 
     result = ddf.loc[indexer.tolist()]
     assert type(result.divisions[0]) is int
+
+
+def test_to_numeric_notna():
+    # https://github.com/dask/dask/issues/12889
+    pdf = pd.DataFrame({"c0": ["0.0638", "-518971433.0", "bad", None]})
+    ddf = dd.from_pandas(pdf, npartitions=2)
+
+    expected = pd.to_numeric(pdf.c0, errors="coerce").notna()
+    result = dd.to_numeric(ddf.c0, errors="coerce").notna()
+    assert_eq(result, expected)
+    assert_eq(result, dd.to_numeric(ddf.c0, errors="coerce").notnull())
