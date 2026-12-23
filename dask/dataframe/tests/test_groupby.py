@@ -3293,3 +3293,53 @@ def test_agg_pyarrow_casts():
         x=("y", "var"), y=("y", "mean"), **additional_aggs
     )
     assert_eq(result, expected)
+
+
+@pytest.mark.parametrize("func", ["var", "std"])
+@pytest.mark.parametrize("agg", [False, True])
+def test_groupby_var_std_integer_overflow(func, agg):
+    rng = np.random.default_rng(0)
+    n = 100_000
+    values = rng.integers(100, 100_000, 2 * n)
+    df = pd.DataFrame({"group": ["a"] * n + ["b"] * n, "value": values})
+    ddf = dd.from_pandas(df, npartitions=4)
+    if agg:
+        expected = df.groupby("group").agg({"value": func})
+        actual = ddf.groupby("group").agg({"value": func})
+    else:
+        expected = getattr(df.groupby("group").value, func)()
+        actual = getattr(ddf.groupby("group").value, func)()
+    assert_eq(actual, expected)
+
+
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
+@pytest.mark.parametrize("func", ["cov", "corr"])
+def test_groupby_cov_corr_integer_overflow(func):
+    rng = np.random.default_rng(0)
+    n = 100_000
+    x = rng.integers(100, 100_000, 2 * n)
+    df = pd.DataFrame(
+        {
+            "group": ["a"] * n + ["b"] * n,
+            "x": x,
+            "y": 2 * x + rng.integers(0, 1000, 2 * n),
+        }
+    )
+    ddf = dd.from_pandas(df, npartitions=4)
+    expected = getattr(df.groupby("group")[["x", "y"]], func)()
+    actual = getattr(ddf.groupby("group")[["x", "y"]], func)()
+    assert_eq(actual, expected)
+
+
+def test_groupby_var_integer_extension_dtypes():
+    pytest.importorskip("pyarrow")
+    df = pd.DataFrame(
+        {
+            "group": [0, 0, 1, 1],
+            "nullable": pd.Series([1, 2, 3, 4], dtype="Int64"),
+            "arrow": pd.Series([1, 2, 3, 4], dtype="int64[pyarrow]"),
+        }
+    )
+    ddf = dd.from_pandas(df, npartitions=2)
+    assert_eq(ddf.groupby("group").var(), df.groupby("group").var())
+    assert_eq(ddf.groupby("group").agg("var"), df.groupby("group").agg("var"))
