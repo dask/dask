@@ -405,23 +405,34 @@ def _cov_finalizer(df, cols, std=False):
         y = col_idx_mapping[j]
         idx = x + num_cols * y
         mul_col = f"{i}{j}"
-        ni = df[f"{i}-count"]
-        nj = df[f"{j}-count"]
-
-        n = np.sqrt(ni * nj)
-        div = n - 1
-        div[div < 0] = 0
-        val = (df[mul_col] - df[i] * df[j] / n).values[0] / div.values[0]
-        if std:
-            ii = f"{i}{i}"
-            jj = f"{j}{j}"
-            std_val_i = (df[ii] - (df[i] ** 2) / ni).values[0] / div.values[0]
-            std_val_j = (df[jj] - (df[j] ** 2) / nj).values[0] / div.values[0]
-            sqrt_val = np.sqrt(std_val_i * std_val_j)
-            if sqrt_val == 0:
+        if i == j:
+            n = df[f"{i}-count"].values[0]
+            if n <= 1:
                 val = np.nan
             else:
-                val = val / sqrt_val
+                sum_i = df[i].values[0]
+                var_i = df[mul_col].values[0] - (sum_i**2) / n
+                if std:
+                    val = 1.0 if var_i > 0 else np.nan
+                else:
+                    val = max(0.0, var_i) / (n - 1)
+        else:
+            n = df[f"{i}_{j}-count"].values[0]
+            if n <= 1:
+                val = np.nan
+            else:
+                sum_i = df[f"{i}_{j}-sum-i"].values[0]
+                sum_j = df[f"{i}_{j}-sum-j"].values[0]
+                num = df[mul_col].values[0] - sum_i * sum_j / n
+                if std:
+                    var_i = df[f"{i}_{j}-sq-i"].values[0] - (sum_i**2) / n
+                    var_j = df[f"{i}_{j}-sq-j"].values[0] - (sum_j**2) / n
+                    if var_i <= 0 or var_j <= 0:
+                        val = np.nan
+                    else:
+                        val = num / np.sqrt(var_i * var_j)
+                else:
+                    val = num / (n - 1)
 
         vals[idx] = val
         if i != j:
@@ -442,7 +453,18 @@ def _mul_cols(df, cols):
     _df = df.__class__()
     for i, j in it.combinations_with_replacement(cols, 2):
         col = f"{i}{j}"
-        _df[col] = df[i] * df[j]
+        if i == j:
+            _df[col] = df[i] * df[j]
+        else:
+            valid = df[i].notna() & df[j].notna()
+            xi = df[i].where(valid)
+            xj = df[j].where(valid)
+            _df[col] = xi * xj
+            _df[f"{i}_{j}-sum-i"] = xi
+            _df[f"{i}_{j}-sum-j"] = xj
+            _df[f"{i}_{j}-sq-i"] = xi * xi
+            _df[f"{i}_{j}-sq-j"] = xj * xj
+            _df[f"{i}_{j}-count"] = valid.astype(np.int64)
 
     # Fix index in a groupby().apply() context
     # https://github.com/dask/dask/issues/8137
