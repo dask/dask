@@ -14,6 +14,7 @@ from pandas.api.types import is_integer_dtype
 from dask.base import tokenize
 from dask.core import flatten
 from dask.dataframe._compat import (
+    PANDAS_GE_210,
     PANDAS_GE_220,
     PANDAS_GE_300,
     check_groupby_axis_deprecation,
@@ -353,7 +354,9 @@ def _apply_chunk(df, *by, dropna=None, observed=None, **kwargs):
 
 def _var_float_dtype(dtype):
     if isinstance(dtype, pd.ArrowDtype):
-        return "double[pyarrow]"
+        # pandas < 2.1 computes groupby.var on Arrow integers as float64 and
+        # fails to subtract double[pyarrow] frames from integer count frames.
+        return "double[pyarrow]" if PANDAS_GE_210 else "float64"
     if isinstance(dtype, pd.api.extensions.ExtensionDtype):
         return "Float64"
     return "float64"
