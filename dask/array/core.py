@@ -1187,6 +1187,12 @@ def store(
 
     if lock is True:
         lock = get_scheduler_lock(collection=Array, scheduler=kwargs.get("scheduler"))
+    elif isinstance(lock, SerializableLock):
+        scheduler_lock = get_scheduler_lock(
+            collection=Array, scheduler=kwargs.get("scheduler"), token=lock.token
+        )
+        if not isinstance(scheduler_lock, SerializableLock):
+            lock = scheduler_lock
 
     arrays = []
     for s, t, r in zip(sources, targets, regions_list):
