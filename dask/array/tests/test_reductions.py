@@ -804,6 +804,21 @@ def test_argtopk_empty_or_full_selection(
     assert_eq(da.argtopk(array, k, axis=axis, split_every=split_every), expected)
 
 
+@pytest.mark.parametrize("batch_size", [0, 3])
+@pytest.mark.parametrize("k", [-7, 0, 7])
+def test_argtopk_uneven_middle_axis(batch_size: int, k: int) -> None:
+    # The final chunk has only one element along the reduction axis.
+    data = np.arange(batch_size * 7 * 2).reshape(batch_size, 7, 2)
+    array = da.from_array(data, chunks=(2, 2, 2))
+    expected = np.argsort(data, axis=1)
+    if k > 0:
+        expected = expected[:, ::-1, :]
+    elif k == 0:
+        expected = expected[:, :0, :]
+
+    assert_eq(da.argtopk(array, k, axis=1, split_every=2), expected)
+
+
 def test_topk_argtopk3():
     a = da.random.default_rng().random((10, 20, 30), chunks=(4, 8, 8))
 
