@@ -2793,7 +2793,9 @@ def test_groupby_sort_true_split_out():
 def test_groupby_aggregate_categorical_observed(
     xfail, agg_func, known_cats, ordered_cats, groupby, observed
 ):
-    if agg_func in ("cov", "corr", "nunique"):
+    if agg_func in ("cov", "corr", "nunique") and not (
+        agg_func == "corr" and observed and groupby == ["cat_1", "cat_2"]
+    ):
         xfail("Not implemented for DataFrameGroupBy yet.")
     elif (
         agg_func in ("mean", "median", "std", "sum", "var", "prod")
@@ -2850,6 +2852,33 @@ def test_groupby_cov_non_numeric_grouping_column():
 
     ddf = dd.from_pandas(pdf, npartitions=2)
     assert_eq(ddf.groupby("b").cov(numeric_only=True), pdf.groupby("b").cov())
+
+
+@pytest.mark.parametrize("npartitions", [2, 3])
+def test_groupby_cov_corr_missing_values(npartitions):
+    pdf = pd.DataFrame(
+        {
+            "g": [0, 0, 0, 1, 1, 1, 1],
+            "x": [1.0, 2.0, 3.0, 1.0, None, 3.0, 4.0],
+            "y": [1.0, None, 3.0, 1.0, 2.0, None, 4.0],
+        }
+    )
+    ddf = dd.from_pandas(pdf, npartitions=npartitions)
+    assert_eq(ddf.groupby("g").cov(), pdf.groupby("g").cov())
+    assert_eq(ddf.groupby("g").corr(), pdf.groupby("g").corr())
+
+
+def test_groupby_cov_corr_missing_values_edge_cases():
+    pdf = pd.DataFrame(
+        {
+            "g": [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3],
+            "a": [1.0, 2.0, None, 1.0, None, 1.0, 2.0, 1.0, 1.0, 2.0, None, 4.0],
+            "b": [1.0, None, 3.0, None, 2.0, 5.0, None, 5.0, 2.0, None, 6.0, 8.0],
+        }
+    )
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    assert_eq(ddf.groupby("g").cov(), pdf.groupby("g").cov())
+    assert_eq(ddf.groupby("g").corr(), pdf.groupby("g").corr())
 
 
 def test_groupby_numeric_only_None_column_name():
