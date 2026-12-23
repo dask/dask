@@ -731,17 +731,26 @@ def test_fromfunction_positional_shape_with_chunks():
     assert_eq(result, np.fromfunction(func, (3, 5), dtype=int, scale=2))
 
 
-def test_fromfunction_legacy_positional_chunks():
+@pytest.mark.parametrize(
+    "args, kwargs",
+    [
+        (((2, 3),), {"shape": (3, 5), "dtype": int}),
+        (((2, 3), (3, 5)), {"dtype": int}),
+        (((2, 3), (3, 5), int), {}),
+    ],
+)
+def test_fromfunction_legacy_positional_chunks(args, kwargs):
     def func(i, j):
         return i + j
 
     expected = da.fromfunction(func, chunks=(2, 3), shape=(3, 5), dtype=int)
-    for result in (
-        da.fromfunction(func, (2, 3), shape=(3, 5), dtype=int),
-        da.fromfunction(func, (2, 3), (3, 5), int),
-    ):
-        assert_eq(result, expected)
-        assert same_keys(result, expected)
+    with pytest.warns(FutureWarning, match="chunks=chunks") as record:
+        result = da.fromfunction(func, *args, **kwargs)
+
+    assert len(record) == 1
+    assert record[0].filename == __file__
+    assert_eq(result, expected)
+    assert same_keys(result, expected)
 
 
 @pytest.mark.parametrize(

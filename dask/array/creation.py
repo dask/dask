@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import warnings
 from collections.abc import Sequence
 from functools import partial, wraps
 from itertools import product
@@ -844,6 +845,13 @@ def _accept_positional_chunks(fromfunction):
     # Older Dask versions accepted (func, chunks, shape, dtype). Let Python
     # bind those arguments when shape is supplied separately from chunks.
     def legacy(func, chunks, shape, dtype=None, **kwargs):
+        warnings.warn(
+            "Passing chunks positionally to fromfunction is deprecated and will "
+            "be removed in a future release. Use "
+            "fromfunction(func, shape, chunks=chunks, dtype=dtype) instead.",
+            FutureWarning,
+            stacklevel=3,
+        )
         return fromfunction(func, shape, chunks=chunks, dtype=dtype, **kwargs)
 
     @wraps(fromfunction)
