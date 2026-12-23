@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 from collections.abc import Sequence
-from functools import partial
+from functools import partial, wraps
 from itertools import product
 from numbers import Integral, Number
 
@@ -840,8 +840,24 @@ def tri(N, M=None, k=0, dtype=float, chunks="auto", *, like=None):
     return m
 
 
+def _accept_positional_chunks(fromfunction):
+    # Older Dask versions accepted (func, chunks, shape, dtype). Let Python
+    # bind those arguments when shape is supplied separately from chunks.
+    def legacy(func, chunks, shape, dtype=None, **kwargs):
+        return fromfunction(func, shape, chunks=chunks, dtype=dtype, **kwargs)
+
+    @wraps(fromfunction)
+    def wrapper(*args, **kwargs):
+        if len(args) > 2 or (len(args) == 2 and "shape" in kwargs):
+            return legacy(*args, **kwargs)
+        return fromfunction(*args, **kwargs)
+
+    return wrapper
+
+
 @derived_from(np)
-def fromfunction(func, chunks="auto", shape=None, dtype=None, **kwargs):
+@_accept_positional_chunks
+def fromfunction(func, shape, *, chunks="auto", dtype=None, **kwargs):
     dtype = dtype or float
     chunks = normalize_chunks(chunks, shape, dtype=dtype)
 

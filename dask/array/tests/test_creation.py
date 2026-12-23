@@ -715,6 +715,52 @@ def test_fromfunction(func, dtype, kwargs):
     assert same_keys(d, d2)
 
 
+def test_fromfunction_positional_shape():
+    def func(i, j):
+        return j <= i
+
+    assert_eq(da.fromfunction(func, (4, 4)), np.fromfunction(func, (4, 4)))
+
+
+def test_fromfunction_positional_shape_with_chunks():
+    def func(i, j, scale):
+        return i + scale * j
+
+    result = da.fromfunction(func, (3, 5), chunks=(2, 3), dtype=int, scale=2)
+    assert result.chunks == ((2, 1), (3, 2))
+    assert_eq(result, np.fromfunction(func, (3, 5), dtype=int, scale=2))
+
+
+def test_fromfunction_legacy_positional_chunks():
+    def func(i, j):
+        return i + j
+
+    expected = da.fromfunction(func, chunks=(2, 3), shape=(3, 5), dtype=int)
+    for result in (
+        da.fromfunction(func, (2, 3), shape=(3, 5), dtype=int),
+        da.fromfunction(func, (2, 3), (3, 5), int),
+    ):
+        assert_eq(result, expected)
+        assert same_keys(result, expected)
+
+
+@pytest.mark.parametrize(
+    "args, kwargs",
+    [
+        ((), {"chunks": (2, 2)}),
+        (((2, 2), (4, 4)), {"shape": (4, 4)}),
+        (((2, 2), (4, 4)), {"chunks": (1, 1)}),
+        (((2, 2), (4, 4)), {"chunks": "auto"}),
+        (((2, 2), (4, 4), int), {"dtype": None}),
+        (((2, 2), (4, 4), int), {"dtype": float}),
+        (((2, 2), (4, 4), int, 1), {}),
+    ],
+)
+def test_fromfunction_invalid_arguments(args, kwargs):
+    with pytest.raises(TypeError):
+        da.fromfunction(np.add, *args, **kwargs)
+
+
 def test_repeat():
     x = np.random.random((10, 11, 13))
     d = da.from_array(x, chunks=(4, 5, 3))
