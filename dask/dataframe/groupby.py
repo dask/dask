@@ -9,10 +9,12 @@ from functools import partial
 
 import numpy as np
 import pandas as pd
+from pandas.api.types import is_integer_dtype
 
 from dask.base import tokenize
 from dask.core import flatten
 from dask.dataframe._compat import (
+    PANDAS_GE_210,
     PANDAS_GE_220,
     PANDAS_GE_300,
     check_groupby_axis_deprecation,
@@ -350,6 +352,30 @@ def _apply_chunk(df, *by, dropna=None, observed=None, **kwargs):
         return func(g[columns], **kwargs)
 
 
+def _var_float_dtype(dtype):
+    if isinstance(dtype, pd.ArrowDtype):
+        # pandas < 2.1 computes groupby.var on Arrow integers as float64 and
+        # fails to subtract double[pyarrow] frames from integer count frames.
+        return "double[pyarrow]" if PANDAS_GE_210 else "float64"
+    if isinstance(dtype, pd.api.extensions.ExtensionDtype):
+        return "Float64"
+    return "float64"
+
+
+def _to_float_for_var(obj):
+    """Cast integer data to float before squaring to avoid overflow."""
+    if is_dataframe_like(obj):
+        dtypes = {
+            col: _var_float_dtype(dtype)
+            for col, dtype in obj.dtypes.items()
+            if is_integer_dtype(dtype)
+        }
+        return obj.astype(dtypes) if dtypes else obj
+    if is_integer_dtype(obj.dtype):
+        return obj.astype(_var_float_dtype(obj.dtype))
+    return obj
+
+
 def _var_chunk(df, *by, numeric_only=no_default, observed=False, dropna=True):
     numeric_only_kwargs = get_numeric_only_kwargs(numeric_only)
     if is_series_like(df):
@@ -363,7 +389,8 @@ def _var_chunk(df, *by, numeric_only=no_default, observed=False, dropna=True):
     n = g[x.columns].count().rename(columns=lambda c: (c, "-count"))
 
     cols = x.columns
-    df[cols] = df[cols] ** 2
+    x = _to_float_for_var(x)
+    df[cols] = _to_float_for_var(df[cols]) ** 2
 
     g2 = _groupby_raise_unaligned(df, by=by, observed=observed, dropna=dropna)
     x2 = g2.sum(**numeric_only_kwargs).rename(columns=lambda c: (c, "-x2"))
@@ -489,6 +516,8 @@ def _cov_chunk(df, *by, numeric_only=no_default):
     if not is_mask:
         by = [col_mapping[k] for k in by]
         cols = cols.difference(pd.Index(by))
+
+    df[cols] = _to_float_for_var(df[cols])
 
     g = _groupby_raise_unaligned(df, by=by)
     x = g.sum(**numeric_only_kwargs)
@@ -1036,7 +1065,8 @@ def _compute_sum_of_squares(grouped, column):
         else:
             # Handle CuDF groupby object (different from pandas)
             keys = grouped.grouping.keys
-    df = grouped.obj[column].pow(2) if column else grouped.obj.pow(2)
+    obj = grouped.obj[column] if column else grouped.obj
+    df = _to_float_for_var(obj).pow(2)
     return df.groupby(keys).sum()
 
 
@@ -1119,8 +1149,8 @@ def _finalize_var(
     # we're only using ddof, and raising an error on other keyword args.
     ddof = kwargs.get("ddof", 1)
     n = df[count_column]
-    x = df[sum_column]
-    x2 = df[sum2_column]
+    x = _to_float_for_var(df[sum_column])
+    x2 = _to_float_for_var(df[sum2_column])
 
     result = x2 - x**2 / n
     div = n - ddof
