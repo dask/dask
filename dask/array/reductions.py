@@ -791,9 +791,10 @@ def arg_chunk(func, argfunc, x, axis, offset_info):
     if x.ndim > 0:
         if arg_axis is None:
             offset, total_shape = offset_info
-            ind = np.unravel_index(arg.ravel()[0], x.shape)
-            total_ind = tuple(o + i for (o, i) in zip(offset, ind))
-            arg[:] = np.ravel_multi_index(total_ind, total_shape)
+            if total_shape is not None:
+                ind = np.unravel_index(arg.ravel()[0], x.shape)
+                total_ind = tuple(o + i for (o, i) in zip(offset, ind))
+                arg[:] = np.ravel_multi_index(total_ind, total_shape)
         else:
             arg += offset_info
 
@@ -888,7 +889,10 @@ def arg_reduction(
     keys = list(product(*map(range, x.numblocks)))
     offsets = list(product(*(accumulate(operator.add, bd[:-1], 0) for bd in x.chunks)))
     if ravel:
-        offset_info = zip(offsets, repeat(x.shape))
+        # A single block's flattened index is already the global index.
+        # In particular, the overall shape may be unknown until execution.
+        total_shape = None if len(keys) == 1 and np.isnan(x.shape).any() else x.shape
+        offset_info = zip(offsets, repeat(total_shape))
     else:
         offset_info = pluck(axis[0], offsets)
 
