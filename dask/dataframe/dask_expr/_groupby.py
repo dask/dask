@@ -46,6 +46,7 @@ from dask.dataframe.dask_expr._shuffle import RearrangeByColumn
 from dask.dataframe.dask_expr._util import _convert_to_list, get_specified_shuffle
 from dask.dataframe.dispatch import concat, make_meta, meta_nonempty
 from dask.dataframe.groupby import (
+    _NUNIQUE_KEY_COLUMN,
     GROUP_KEYS_DEFAULT,
     _agg_finalize,
     _aggregate_docstring,
@@ -829,8 +830,9 @@ def nunique_df_aggregate(dfs, levels, name, sort=False):
     if df.ndim == 1:
         # split out reduces to a Series
         return df.groupby(level=levels, sort=sort, observed=True).nunique()
-    else:
-        return df.groupby(level=levels, sort=sort, observed=True)[name].nunique()
+    column = _NUNIQUE_KEY_COLUMN if _NUNIQUE_KEY_COLUMN in df.columns else name
+    result = df.groupby(level=levels, sort=sort, observed=True)[column].nunique()
+    return result.rename(name)
 
 
 class NUnique(SingleAggregation):
