@@ -71,6 +71,19 @@ def test_nanarg_reductions(dfunc, func):
             dfunc(a).compute()
 
 
+def test_nanmedian():
+    pytest.importorskip("numbagg", minversion="0.8.0")
+    x = cupy.arange(12.0).reshape(3, 4)
+    x[0, 0] = cupy.nan
+    a = da.from_array(x, chunks=-1)
+    result = da.nanmedian(a, axis=1)
+    assert_eq(result, np.nanmedian(x, axis=1))
+    assert_eq(
+        da.nanmedian(result, axis=0),
+        np.nanmedian(np.nanmedian(x, axis=1), axis=0),
+    )
+
+
 @pytest.mark.parametrize("func", [np.cumsum, np.cumprod])
 def test_cumreduction_with_cupy(func):
     a = cupy.ones((10, 10))
