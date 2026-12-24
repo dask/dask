@@ -252,7 +252,8 @@ def test_merge_asof_indexed_two_partitions():
     assert_eq(c, C)
 
 
-def test_merge_asof_on_by():
+@pytest.mark.parametrize("chunksize", [1, 2, 3, 5])
+def test_merge_asof_on_by(chunksize):
     times_A = [
         pd.to_datetime(d)
         for d in [
@@ -297,20 +298,17 @@ def test_merge_asof_on_by():
         },
         columns=["time", "ticker", "price", "quantity"],
     )
-    # TODO: Use from_pandas(B, npartitions=3)
-    # (see https://github.com/dask/dask/issues/9225)
-    b = dd.from_map(
-        lambda x: x,
-        [B.iloc[0:2], B.iloc[2:5]],
-        divisions=[0, 2, 4],
-    )
+    # Exercise layouts that split equal timestamps across partitions (#9225).
+    b = dd.from_pandas(B, chunksize=chunksize)
+    assert b.npartitions == (len(B) + chunksize - 1) // chunksize
 
     C = pd.merge_asof(B, A, on="time", by="ticker")
     c = dd.merge_asof(b, a, on="time", by="ticker")
     assert_eq(c, C, check_index=False)
 
 
-def test_merge_asof_on_by_tolerance():
+@pytest.mark.parametrize("chunksize", [1, 2, 3, 5])
+def test_merge_asof_on_by_tolerance(chunksize):
     times_A = [
         pd.to_datetime(d)
         for d in [
@@ -355,20 +353,17 @@ def test_merge_asof_on_by_tolerance():
         },
         columns=["time", "ticker", "price", "quantity"],
     )
-    # TODO: Use from_pandas(B, npartitions=3)
-    # (see https://github.com/dask/dask/issues/9225)
-    b = dd.from_map(
-        lambda x: x,
-        [B.iloc[0:2], B.iloc[2:5]],
-        divisions=[0, 2, 4],
-    )
+    # Exercise layouts that split equal timestamps across partitions (#9225).
+    b = dd.from_pandas(B, chunksize=chunksize)
+    assert b.npartitions == (len(B) + chunksize - 1) // chunksize
 
     C = pd.merge_asof(B, A, on="time", by="ticker", tolerance=pd.Timedelta("2ms"))
     c = dd.merge_asof(b, a, on="time", by="ticker", tolerance=pd.Timedelta("2ms"))
     assert_eq(c, C, check_index=False)
 
 
-def test_merge_asof_on_by_tolerance_no_exact_matches():
+@pytest.mark.parametrize("chunksize", [1, 2, 3, 5])
+def test_merge_asof_on_by_tolerance_no_exact_matches(chunksize):
     times_A = [
         pd.to_datetime(d)
         for d in [
@@ -413,13 +408,9 @@ def test_merge_asof_on_by_tolerance_no_exact_matches():
         },
         columns=["time", "ticker", "price", "quantity"],
     )
-    # TODO: Use from_pandas(B, npartitions=3)
-    # (see https://github.com/dask/dask/issues/9225)
-    b = dd.from_map(
-        lambda x: x,
-        [B.iloc[0:2], B.iloc[2:5]],
-        divisions=[0, 2, 4],
-    )
+    # Exercise layouts that split equal timestamps across partitions (#9225).
+    b = dd.from_pandas(B, chunksize=chunksize)
+    assert b.npartitions == (len(B) + chunksize - 1) // chunksize
 
     C = pd.merge_asof(
         B,
