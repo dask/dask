@@ -59,3 +59,15 @@ def test_rewrite_filters_query(df, pdf):
     expected = pdf[((pdf.x == 1) & (pdf.y > 1)) | ((pdf.x == 1) & (pdf.y > 2))]
     expected = expected[["x"]]
     assert_eq(result, expected)
+
+
+def test_filter_with_blockwise_predicate():
+    # The predicate is a blockwise expression (`astype`) that must not be
+    # pushed below the filter as if it were the filtered frame.
+    pdf = pd.DataFrame({"a": [0, 1, 2, 0]})
+    df = from_pandas(pdf, npartitions=2)
+    assert_eq(df[df["a"].astype(bool)], pdf[pdf["a"].astype(bool)])
+
+    pdf = pd.DataFrame({"a": ["", "x", "y"]})
+    df = from_pandas(pdf, npartitions=2)
+    assert_eq(df[df["a"].astype(bool)], pdf[pdf["a"].astype(bool)])
