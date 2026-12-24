@@ -1347,7 +1347,7 @@ class SerializableLock:
     __repr__ = __str__
 
 
-def get_scheduler_lock(collection=None, scheduler=None):
+def get_scheduler_lock(collection=None, scheduler=None, *, token=None):
     """Get an instance of the appropriate lock for a certain situation based on
     scheduler used."""
     from dask import multiprocessing
@@ -1369,9 +1369,10 @@ def get_scheduler_lock(collection=None, scheduler=None):
             pass
         else:
             if actual_get == client.get:
-                return distributed.lock.Lock()
+                name = f"SerializableLock-{token}" if token is not None else None
+                return distributed.lock.Lock(name=name)
 
-    return SerializableLock()
+    return SerializableLock(token)
 
 
 def ensure_dict(d: Mapping[K, V], *, copy: bool = False) -> dict[K, V]:
