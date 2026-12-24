@@ -23,6 +23,7 @@ from dask.dataframe.methods import concat
 from dask.dataframe.utils import (
     get_numeric_only_kwargs,
     is_dataframe_like,
+    is_index_like,
     is_series_like,
 )
 from dask.typing import no_default
@@ -563,8 +564,18 @@ def _cov_agg(_t, levels, ddof, std=False, sort=False):
 ###############################################################
 
 
+# Intermediate name for the counted column when it is also a group key
+_NUNIQUE_KEY_COLUMN = "__nunique_key__"
+
+
 def _nunique_df_chunk(df, *by, **kwargs):
     name = kwargs.pop("name")
+    key_names = [key for key in by if not (is_series_like(key) or is_index_like(key))]
+    if name in key_names:
+        # The group keys move to the index, so count a copy of the key instead.
+        # The copy needs its own name, because shuffling resets the index.
+        df = df.assign(**{_NUNIQUE_KEY_COLUMN: df[name]})
+        name = _NUNIQUE_KEY_COLUMN
     with contextlib.suppress(Exception):
         # This is a lot faster but kind of a pain to implement when by
         # has a boolean series in it.
