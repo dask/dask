@@ -5684,6 +5684,16 @@ def merge(
     for o in [on, left_on, right_on]:
         if isinstance(o, FrameBase):
             raise NotImplementedError()
+    # A named Series is treated as a DataFrame with a single named column,
+    # matching pandas.merge
+    if is_series_like(left):
+        if left.name is None:
+            raise ValueError("Cannot merge a Series without a name")
+        left = left.to_frame()
+    if is_series_like(right):
+        if right.name is None:
+            raise ValueError("Cannot merge a Series without a name")
+        right = right.to_frame()
     if not on and not left_on and not right_on and not left_index and not right_index:
         on = [c for c in left.columns if c in right.columns]
         if not on:
