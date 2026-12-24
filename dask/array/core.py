@@ -1081,7 +1081,7 @@ def broadcast_chunks(*chunkss):
 def store(
     sources: Array | Collection[Array],
     targets: ArrayLike | Delayed | Collection[ArrayLike | Delayed],
-    lock: bool | Lock = True,
+    lock: bool | Lock | SerializableLock = True,
     regions: tuple[slice, ...] | Collection[tuple[slice, ...]] | None = None,
     compute: bool = True,
     return_stored: bool = False,
