@@ -1541,7 +1541,13 @@ def nanmedian(a, axis=None, keepdims=False, out=None):
     if builtins.any(a.numblocks[ax] > 1 for ax in axis):
         a = a.rechunk({ax: -1 if ax in axis else "auto" for ax in range(a.ndim)})
 
-    if HAS_NUMBAGG and a.dtype.kind in "uif" and not keepdims:
+    # numbagg only supports NumPy arrays.
+    if (
+        HAS_NUMBAGG
+        and isinstance(a._meta, np.ndarray)
+        and a.dtype.kind in "uif"
+        and not keepdims
+    ):
         func = numbagg.nanmedian
         kwargs = {}
     else:
@@ -1559,6 +1565,9 @@ def nanmedian(a, axis=None, keepdims=False, out=None):
         ),
         **kwargs,
     )
+    # Preserve a non-NumPy input backend for chained reductions.
+    if not isinstance(a._meta, np.ndarray):
+        result._meta = meta_from_array(a._meta, ndim=result.ndim, dtype=result.dtype)
 
     result = handle_out(out, result)
     return result
