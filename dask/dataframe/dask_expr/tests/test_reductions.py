@@ -44,6 +44,21 @@ def test_median(pdf, df):
         df.x.median()
 
 
+def test_median_bool():
+    # https://github.com/dask/dask/issues/12941
+    pdf = pd.DataFrame({"x": [True, False] * 5, "y": range(10)})
+    df = from_pandas(pdf, npartitions=1)
+    assert_eq(df.x.median(), pdf.x.median())
+    assert_eq(df.median(), pdf.median())
+    assert_eq(df.median(numeric_only=True), pdf.median(numeric_only=True))
+
+
+def test_median_nullable_bool():
+    pdf = pd.DataFrame({"x": pd.array([True, None, False, True], dtype="boolean")})
+    df = from_pandas(pdf, npartitions=1)
+    assert_eq(df.x.median(), pdf.x.median())
+
+
 def test_min_dt(pdf):
     pdf["dt"] = "a"
     df = from_pandas(pdf, npartitions=10)

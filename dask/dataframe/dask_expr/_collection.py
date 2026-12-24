@@ -167,6 +167,10 @@ if TYPE_CHECKING:
 # (Helps limit boiler-plate code in collection APIs)
 
 
+def _is_bool(dtype):
+    return dtype == bool or isinstance(dtype, pd.BooleanDtype)
+
+
 def _wrap_expr_api(*args, wrap_api=None, **kwargs):
     # Use Expr API, but convert to/from Expr objects
     assert wrap_api is not None
@@ -3931,7 +3935,12 @@ class DataFrame(FrameBase):
             algorithm (``"dask"``).  If set to ``"tdigest"`` will use tdigest
             for floats and ints and fallback to the ``"dask"`` otherwise.
         """
-        return self.quantile(
+        # pandas computes the median of booleans, but not their quantiles
+        bool_columns = {
+            col: float for col, dtype in self.dtypes.items() if _is_bool(dtype)
+        }
+        frame = self.astype(bool_columns) if bool_columns else self
+        return frame.quantile(
             axis=axis, method=method, numeric_only=numeric_only
         ).rename(None)
 
@@ -4589,7 +4598,9 @@ class Series(FrameBase):
             algorithm (``"dask"``).  If set to ``"tdigest"`` will use tdigest
             for floats and ints and fallback to the ``"dask"`` otherwise.
         """
-        return self.quantile(method=method)
+        # pandas computes the median of booleans, but not their quantiles
+        series = self.astype(float) if _is_bool(self.dtype) else self
+        return series.quantile(method=method)
 
     @derived_from(pd.Series)
     def cov(self, other, min_periods=None, split_every=False):
