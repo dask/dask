@@ -21,7 +21,9 @@ from fsspec.core import open as open_file
 from fsspec.utils import infer_compression
 from pandas.api.types import (
     CategoricalDtype,
+    is_bool_dtype,
     is_datetime64_any_dtype,
+    is_extension_array_dtype,
     is_float_dtype,
     is_integer_dtype,
     is_object_dtype,
@@ -100,6 +102,7 @@ def coerce_dtypes(df, dtypes):
     """
     bad_dtypes = []
     bad_dates = []
+    bad_bools = []
     errors = []
     for c in df.columns:
         if c in dtypes and df.dtypes[c] != dtypes[c]:
@@ -113,6 +116,14 @@ def coerce_dtypes(df, dtypes):
                 # to object dtype. Since `object_array.astype(datetime)` will
                 # silently overflow, error here and report.
                 bad_dates.append(c)
+            elif (
+                is_bool_dtype(desired)
+                and not is_extension_array_dtype(desired)
+                and df[c].isna().any()
+            ):
+                # Casting missing values to numpy bool turns them into True,
+                # so report them instead of changing the data.
+                bad_bools.append(c)
             else:
                 try:
                     df[c] = df[c].astype(dtypes[c])
@@ -171,9 +182,27 @@ def coerce_dtypes(df, dtypes):
     else:
         date_msg = None
 
-    if bad_dtypes or bad_dates:
+    if bad_bools:
+        also = " also " if (bad_dtypes or bad_dates) else " "
+        cols = "\n".join(f"- {c}" for c in bad_bools)
+        dtype_kw = "dtype={{{}}}".format(
+            ", ".join(f"{c!r}: 'boolean'" for c in bad_bools)
+        )
+        bool_msg = (
+            f"The following columns{also}contain missing values that cannot be\n"
+            "converted to bool:\n\n"
+            f"{cols}\n\n"
+            "Pandas reads such a column as object dtype, so specify a nullable\n"
+            "boolean dtype by adding:\n\n"
+            f"{dtype_kw}\n\n"
+            "to the call to `read_csv`/`read_table`."
+        )
+    else:
+        bool_msg = None
+
+    if bad_dtypes or bad_dates or bad_bools:
         rule = "\n\n%s\n\n" % ("-" * 61)
-        msg = f"Mismatched dtypes found in `pd.read_csv`/`pd.read_table`.\n\n{rule.join(filter(None, [dtype_msg, date_msg]))}"
+        msg = f"Mismatched dtypes found in `pd.read_csv`/`pd.read_table`.\n\n{rule.join(filter(None, [dtype_msg, date_msg, bool_msg]))}"
         raise ValueError(msg)
 
 

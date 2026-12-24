@@ -1069,6 +1069,22 @@ def test_late_dtype_overflow() -> None:
         assert "OverflowError" in str(exc.value)
 
 
+def test_late_missing_boolean():
+    text = "id,c1\n" + "a,false\n" * 24 + "b,\nc,true\n"
+    with filetext(text) as fn:
+        df = dd.read_csv(fn)
+        with pytest.raises(ValueError, match="Mismatched dtypes found") as exc:
+            df.compute(scheduler="sync")
+        assert "contain missing values that cannot be" in str(exc.value)
+        assert "dtype={'c1': 'boolean'}" in str(exc.value)
+
+        # A nullable boolean dtype keeps the missing value, as pandas does.
+        res = dd.read_csv(fn, dtype={"c1": "boolean"})
+        expected = pd.read_csv(fn, dtype={"c1": "boolean"})
+        assert_eq(res, expected)
+        assert res.c1.sum().compute(scheduler="sync") == 1
+
+
 def test_assume_missing():
     text = "numbers,names,more_numbers,integers\n"
     for _ in range(1000):
