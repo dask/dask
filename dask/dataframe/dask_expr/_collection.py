@@ -1702,9 +1702,12 @@ Expr={expr}"""
 
            Further, this method currently does not support filtering out NaN
            values, which is again a difference to Pandas.
+
+           With ``axis=None`` on a DataFrame, the same biased moments are
+           calculated over all selected values, returning a scalar.
         """
         _raise_if_object_series(self, "skew")
-        if axis is None:
+        if axis is None and not is_dataframe_like(self):
             raise ValueError("`axis=None` isn't currently supported for `skew`")
         axis = self._validate_axis(axis)
 
@@ -1734,8 +1737,8 @@ Expr={expr}"""
             frame = frame.select_dtypes(
                 include=["number", "bool"], exclude=[np.timedelta64]
             )
-        m2 = new_collection(Moment(frame, order=2))
-        m3 = new_collection(Moment(frame, order=3))
+        m2 = new_collection(Moment(frame, order=2, axis=axis))
+        m3 = new_collection(Moment(frame, order=3, axis=axis))
         result = m3 / m2**1.5
         if result.ndim == 1:
             result = result.fillna(0.0)
@@ -1761,9 +1764,12 @@ Expr={expr}"""
 
            Further, this method currently does not support filtering out NaN
            values, which is again a difference to Pandas.
+
+           With ``axis=None`` on a DataFrame, the same biased moments are
+           calculated over all selected values, returning a scalar.
         """
         _raise_if_object_series(self, "kurtosis")
-        if axis is None:
+        if axis is None and not is_dataframe_like(self):
             raise ValueError("`axis=None` isn't currently supported for `skew`")
         axis = self._validate_axis(axis)
 
@@ -1795,8 +1801,8 @@ Expr={expr}"""
             frame = frame.select_dtypes(
                 include=["number", "bool"], exclude=[np.timedelta64]
             )
-        m2 = new_collection(Moment(frame, order=2))
-        m4 = new_collection(Moment(frame, order=4))
+        m2 = new_collection(Moment(frame, order=2, axis=axis))
+        m4 = new_collection(Moment(frame, order=4, axis=axis))
         result = m4 / m2**2.0
         if result.ndim == 1:
             result = result.fillna(0.0)

@@ -1081,6 +1081,53 @@ def test_skew_kurt_numeric_only_false(func):
         getattr(ddf, func)()
 
 
+@pytest.mark.parametrize("npartitions", [1, 2, 4])
+@pytest.mark.parametrize(
+    "func, kwargs",
+    [
+        ("skew", {}),
+        ("kurtosis", {"fisher": True}),
+        ("kurtosis", {"fisher": False}),
+    ],
+)
+@pytest.mark.parametrize("numeric_only", [False, True])
+def test_skew_kurt_axis_none(npartitions, func, kwargs, numeric_only):
+    scipy_stats = pytest.importorskip("scipy.stats")
+    from dask.callbacks import Callback
+
+    pdf = pd.DataFrame(
+        {
+            "a": [1, 2, 8, 4, 0, 10],
+            "b": [-5.2, -1.1, 3.3, 2.5, 7.7, 9.1],
+            "c": [True, False, True, True, False, True],
+        },
+        index=[0, 2, 4, 7, 8, 11],
+    )
+    if numeric_only:
+        pdf["text"] = "x"
+        pdf["elapsed"] = pd.to_timedelta([1, 2, 3, 4, 5, 6], unit="s")
+
+    ddf = dd.from_pandas(pdf, npartitions=npartitions)
+    values = pdf[["a", "b", "c"]].to_numpy(dtype=float).ravel()
+    # Dask's default estimator is biased, unlike pandas.
+    expected = getattr(scipy_stats, func)(values, bias=True, **kwargs)
+
+    tasks = []
+    with Callback(pretask=lambda key, dsk, state: tasks.append(key)):
+        result = getattr(ddf, func)(axis=None, numeric_only=numeric_only, **kwargs)
+    assert isinstance(result, dd.Scalar)
+    assert tasks == []
+    assert_eq(result, expected)
+
+
+@pytest.mark.parametrize("func", ["skew", "kurtosis"])
+def test_skew_kurt_axis_none_invalid_numeric_only(func):
+    pdf = pd.DataFrame({"a": [1, 2, 3, 4], "b": ["x"] * 4})
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    with pytest.raises(TypeError):
+        getattr(ddf, func)(axis=None, numeric_only=False)
+
+
 @pytest.mark.parametrize("split_every", [False, 2])
 def test_reductions_frame_nan(split_every):
     df = pd.DataFrame(
