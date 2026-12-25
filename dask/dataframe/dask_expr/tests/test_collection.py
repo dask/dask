@@ -2071,6 +2071,46 @@ def test_op_align():
     assert_eq(df - df2, pdf - pdf2)
 
 
+@pytest.mark.parametrize("indices", [(1, 2), (2, 5), (7, 8), (1, 4)])
+@pytest.mark.parametrize("op", ["add", "sub", "mul", "__add__", "__sub__", "__mul__"])
+@pytest.mark.parametrize("known", [True, False])
+def test_single_partition_arithmetic_divisions(
+    indices: tuple[int, int], op: str, known: bool
+) -> None:
+    left = pd.Series([10, 20, 30, 40], index=pd.Index([1, 2, 3, 4], name="i"), name="v")
+    right = pd.Series([2, 3], index=pd.Index(indices, name="i"), name="v")
+    a, b = from_pandas(left, npartitions=1), from_pandas(right, npartitions=1)
+    if not known:
+        a, b = a.clear_divisions(), b.clear_divisions()
+    kwargs = {} if op.startswith("__") else {"fill_value": 0}
+    expected = getattr(left, op)(right, **kwargs)
+    q = getattr(a, op)(b, **kwargs)
+    assert_eq(q, expected)
+    if known:
+        assert q.optimize(fuse=False).divisions == (
+            min(expected.index),
+            max(expected.index),
+        )
+    else:
+        assert q.optimize(fuse=False).divisions == (None, None)
+    frame = from_pandas(left.to_frame(), npartitions=1)
+    if not known:
+        frame = frame.clear_divisions()
+    wanted = left.to_frame()
+    wanted["v"] = expected
+    frame["v"] = q
+    assert_eq(frame, wanted)
+
+
+@pytest.mark.parametrize("op", [operator.add, operator.sub, operator.mul])
+def test_single_partition_index_arithmetic_is_positional(op) -> None:
+    left = pd.Index([1, 2, 3])
+    right = pd.Index([6, 7, 8])
+    a = from_pandas(pd.DataFrame(index=left), npartitions=1).index
+    b = from_pandas(pd.DataFrame(index=right), npartitions=1).index
+    assert_eq(op(a, b), op(left, right))
+
+
 def test_can_co_align(df, pdf):
     q = (df.x + df.y).optimize(fuse=False)
     assert_eq(q, pdf.x + pdf.y)

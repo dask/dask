@@ -3788,11 +3788,19 @@ class OpAlignPartitions(MaybeAlignPartitions):
         # This can be expensive when something that has expensive division
         # calculation is in the Expression
         dfs = self.args
+        # Align known, distinct Series divisions even for a single partition.
+        # Index arithmetic, in contrast, is positional.
         if (
             len(dfs) == 1
             or all(dfs[0].divisions == df.divisions for df in dfs)
-            or len(self.divisions) == 2
-            and max(len(x.divisions) for x in dfs) == 2
+            or (
+                (
+                    not self.known_divisions
+                    or not all(is_series_like(df._meta) for df in dfs)
+                )
+                and len(self.divisions) == 2
+                and max(len(x.divisions) for x in dfs) == 2
+            )
         ):
             return self._op(self.frame, self.op, self.other, *self.operands[3:])
 
