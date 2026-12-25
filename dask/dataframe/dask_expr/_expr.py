@@ -1986,7 +1986,12 @@ class Drop(Elemwise):
         col_op = self.operand("columns")
         if is_scalar(col_op):
             col_op = [col_op]
-        columns = [col for col in self.frame.columns if col not in col_op]
+        frame_columns = self.frame.columns
+        if len(set(frame_columns)) != len(frame_columns):
+            # A label list selects each repeated label once per occurrence,
+            # while drop removes the matching columns once
+            return None
+        columns = [col for col in frame_columns if col not in col_op]
         return Projection(self.frame, columns)
 
     @staticmethod

@@ -26,6 +26,7 @@ from dask.dataframe._compat import (
 from dask.dataframe.dask_expr import (
     DataFrame,
     Series,
+    concat,
     expr,
     from_dict,
     from_pandas,
@@ -1755,6 +1756,32 @@ def test_drop_duplicates_split_out(df, pdf):
     q = df.x.drop_duplicates()
     assert len(list(q.optimize().find_operations(Shuffle))) > 0
     assert_eq(q, pdf.x.drop_duplicates())
+
+
+@pytest.mark.parametrize("shuffle_method", ["tasks", "disk"])
+def test_drop_duplicates_repeated_columns(shuffle_method):
+    # #12937: shuffle after drop_duplicates duplicated columns with repeated labels
+    pdf = pd.DataFrame({"c0": [1, 1, 2]})
+    df = from_pandas(pdf, npartitions=2)
+    pdf = pd.concat([pdf, pdf], axis=1)
+    df = concat([df, df], axis=1)
+
+    assert_eq(
+        df.drop_duplicates(shuffle_method=shuffle_method),
+        pdf.drop_duplicates(),
+    )
+    assert_eq(
+        df.drop_duplicates(subset=["c0"], shuffle_method=shuffle_method),
+        pdf.drop_duplicates(subset=["c0"]),
+    )
+    assert_eq(
+        df.drop(columns=["c0"]).drop_duplicates(shuffle_method=shuffle_method),
+        pdf.drop(columns=["c0"]).drop_duplicates(),
+    )
+    assert_eq(
+        df.drop(columns=["zzz"], errors="ignore"),
+        pdf.drop(columns=["zzz"], errors="ignore"),
+    )
 
 
 def test_walk(df):

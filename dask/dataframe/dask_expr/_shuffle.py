@@ -18,6 +18,7 @@ from dask.dataframe.core import _concat
 from dask.dataframe.dask_expr._expr import (
     Assign,
     Blockwise,
+    Drop,
     Expr,
     Filter,
     PartitionsFiltered,
@@ -290,9 +291,7 @@ class RearrangeByColumn(ShuffleBase):
             return shuffled[index_added.columns[0]]
 
         # Drop "_partitions" column and return
-        return shuffled[
-            [c for c in shuffled.columns if c not in ["_partitions", "_partitions_0"]]
-        ]
+        return Drop(shuffled, ["_partitions", "_partitions_0"], errors="ignore")
 
 
 class SimpleShuffle(PartitionsFiltered, Shuffle):
