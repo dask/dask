@@ -1263,20 +1263,23 @@ class Var(ArrayReduction):
 
 
 class Moment(ArrayReduction):
-    _parameters: ClassVar[list[str]] = ["frame", "order"]
+    _parameters: ClassVar[list[str]] = ["frame", "order", "axis"]
+    _defaults: ClassVar[dict[str, AnyT]] = {"axis": 0}
 
     @functools.cached_property
     def _meta(self):
+        if self.axis is None:
+            return make_meta(np.float64(0))
         # Use var as proxy for result dimension
         return make_meta(meta_nonempty(self.frame._meta).var())
 
     @property
     def chunk_kwargs(self):
-        return {"order": self.order}
+        return {"order": self.order, "axis": self.axis}
 
     @property
     def combine_kwargs(self):
-        return self.chunk_kwargs
+        return {"order": self.order}
 
     @property
     def aggregate_kwargs(self):
@@ -1287,8 +1290,10 @@ class Moment(ArrayReduction):
         }
 
     @classmethod
-    def reduction_chunk(cls, x, order):
+    def reduction_chunk(cls, x, order, axis):
         values = x.values.astype("f8")
+        if axis is None:
+            values = values.ravel()
         return moment_chunk(values, order=order, axis=(0,), keepdims=True)
 
     @classmethod
