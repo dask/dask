@@ -4275,6 +4275,24 @@ class Series(FrameBase):
         if level is not None:
             raise NotImplementedError("level must be None")
         self._validate_axis(axis)
+        if isinstance(other, da.Array):
+            other = from_dask_array(other, index=self.index, columns=self.columns)
+            if self.ndim == 1 and len(self.columns):
+                other = other[self.columns[0]]
+        if isinstance(other, FrameBase) and not expr.are_co_aligned(
+            self.expr, other.expr
+        ):
+            op = expr_cls.__name__.removesuffix("Series").lower()
+            return new_collection(
+                expr.MethodOperatorAlign(
+                    op=op,
+                    frame=self,
+                    other=other,
+                    axis=axis,
+                    level=level,
+                    fill_value=fill_value,
+                )
+            )
         return new_collection(expr_cls(self, other, fill_value=fill_value))
 
     def lt(self, other, level=None, fill_value=None, axis=0):
