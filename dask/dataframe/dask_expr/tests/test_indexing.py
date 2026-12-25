@@ -134,6 +134,23 @@ def test_loc_with_array(df, pdf):
     assert_eq(df.loc[(df.x % 2 == 0).values], pdf.loc[(pdf.x % 2 == 0).values])
 
 
+@pytest.mark.parametrize("npartitions", [1, 2])
+def test_loc_merged_index_comparison(npartitions):
+    # https://github.com/dask/dask/issues/12938
+    pdf0 = pd.DataFrame({"c0": [1, 2]})
+    pdf1 = pd.DataFrame({"c0": [1, 2]})
+    ddf0 = from_pandas(pdf0, npartitions=npartitions)
+    ddf1 = from_pandas(pdf1, npartitions=npartitions)
+
+    merged_pd = pdf0.merge(pdf1, on="c0")
+    merged_dd = ddf0.merge(ddf1, on="c0")
+    assert_eq(merged_dd.loc[merged_dd.index == -1], merged_pd.loc[merged_pd.index == -1])
+    if npartitions == 1:
+        assert_eq(
+            merged_dd.loc[merged_dd.index == 0], merged_pd.loc[merged_pd.index == 0]
+        )
+
+
 def test_loc_with_function(df, pdf):
     assert_eq(df.loc[lambda df: df["x"] > 3, :], pdf.loc[lambda df: df["x"] > 3, :])
 

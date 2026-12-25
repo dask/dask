@@ -145,6 +145,11 @@ def from_dask_array(x, columns=None, index=None, meta=None):
     numblocks = {x.name: x.numblocks}
 
     if index is not None:
+        # Lower expression-backed indices so index._name matches __dask_graph__() keys.
+        if hasattr(index, "expr"):
+            from dask.dataframe.dask_expr._collection import new_collection
+
+            index = new_collection(index.expr.lower_completely())
         # An index is explicitly given by the caller, so we can pass it through to the
         # initializer after a few checks.
         if index.npartitions != x.numblocks[0]:
