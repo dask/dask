@@ -619,7 +619,6 @@ def test_reductions_numpy_dispatch(axis, redfunc):
 
 
 @pytest.mark.parametrize("split_every", [False, 2])
-@pytest.mark.xfail_with_pyarrow_strings
 def test_allany(split_every):
     df = pd.DataFrame(
         np.random.choice([True, False], size=(100, 4)), columns=["A", "B", "C", "D"]
@@ -637,6 +636,19 @@ def test_allany(split_every):
 
     assert_eq(ddf.A.all(split_every=split_every), df.A.all())
     assert_eq(ddf.A.any(split_every=split_every), df.A.any())
+
+
+@pytest.mark.parametrize("split_every", [False, 2])
+def test_allany_string_dtype_with_missing_values(split_every):
+    df = pd.DataFrame({"A": [np.nan, "", "value"], "B": [True, False, True]})
+    ddf = dd.from_pandas(df, npartitions=2)
+
+    assert_eq(ddf.A.all(split_every=split_every), df.A.all())
+    assert_eq(ddf.A.any(split_every=split_every), df.A.any())
+    assert_eq(ddf.all(split_every=split_every), df.all())
+    assert_eq(ddf.any(split_every=split_every), df.any())
+    assert_eq(ddf.all(axis=1, split_every=split_every), df.all(axis=1))
+    assert_eq(ddf.any(axis=1, split_every=split_every), df.any(axis=1))
 
 
 @pytest.mark.parametrize("split_every", [False, 2])
