@@ -41,6 +41,10 @@ class SeriesQuantile(Expr):
             meta = meta.to_series()
         return make_meta(meta_nonempty(meta).quantile(self.operand("q")))
 
+    @property
+    def _index_source(self):
+        return ("quantile", tuple(self.q))
+
     def _divisions(self):
         if is_series_like(self._meta):
             return (np.min(self.q), np.max(self.q))

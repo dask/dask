@@ -5627,10 +5627,15 @@ def concat(
     if join not in ("inner", "outer"):
         raise ValueError("'join' must be 'inner' or 'outer'")
 
-    dfs = [from_pandas(df) if not isinstance(df, FrameBase) else df for df in dfs]
+    if axis == 1 and join == "outer":
+        # pandas objects without rows and columns don't have known divisions
+        dfs = [
+            df
+            for df in dfs
+            if isinstance(df, FrameBase) or df.ndim == 1 or sum(df.shape)
+        ] or dfs[:1]
 
-    if axis == 1:
-        dfs = [df for df in dfs if len(df.columns) > 0 or isinstance(df, Series)]
+    dfs = [from_pandas(df) if not isinstance(df, FrameBase) else df for df in dfs]
 
     return new_collection(
         Concat(
