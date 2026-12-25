@@ -30,11 +30,13 @@ from dask.dataframe.dask_expr._expr import (
     Assign,
     Blockwise,
     Expr,
+    Map,
     MapPartitions,
     Projection,
     RenameFrame,
     RenameSeries,
     ToFrame,
+    ToSeriesIndex,
     _DeepCopy,
     _extract_meta,
     are_co_aligned,
@@ -950,11 +952,14 @@ class GroupByApply(Expr, GroupByBase):
                 is_series = df.ndim == 1
                 if is_series:
                     df = ToFrame(df)
-                cols, assign_exprs = [], []
+                by_columns, assign_exprs = {}, []
                 for i, b in enumerate(self.by):
                     if isinstance(b, Expr):
-                        assign_exprs.extend([f"_by_{i}", b])
-                        cols.append(f"_by_{i}")
+                        name = f"_by_{i}"
+                        while name in df.columns:
+                            name += "_"
+                        by_columns[i] = name
+                        assign_exprs.extend([name, b])
                 if len(assign_exprs):
                     df = Assign(df, *assign_exprs)
 
@@ -962,9 +967,17 @@ class GroupByApply(Expr, GroupByBase):
                 if map_columns:
                     df = RenameFrame(df, map_columns)
 
+                # Callable groupers can have object metadata but numeric keys.
+                # Shuffle by the mapped values to use their runtime dtypes.
+                shuffle_keys = list(by_columns.values())
+                if any(
+                    isinstance(b, Map) and isinstance(b.frame, ToSeriesIndex)
+                    for b in self.by
+                ):
+                    shuffle_keys = df[shuffle_keys]
                 df = RearrangeByColumn(
                     df,
-                    [map_columns.get(c, c) for c in cols],
+                    shuffle_keys,
                     df.npartitions,
                     method=self.shuffle_method,
                 )
@@ -985,13 +998,13 @@ class GroupByApply(Expr, GroupByBase):
                         if not isinstance(b, Expr)
                         else _DeepCopy(
                             RenameSeries(
-                                Projection(df, f"_by_{i}"), index=self.by[i].columns[0]
+                                Projection(df, by_columns[i]), index=b.columns[0]
                             )
                         )
                     )
                     for i, b in enumerate(self.by)
                 ]
-                cols = [col for col in df.columns if col not in cols]
+                cols = [col for col in df.columns if col not in by_columns.values()]
                 if is_series:
                     cols = cols[0]
                 df = Projection(df, cols)
@@ -2006,6 +2019,16 @@ Please provide `meta` if the result is unexpected.
         applied : Series or DataFrame depending on columns keyword
         """
         self._warn_if_no_meta(meta)
+        # Shuffle on the keys produced by callable groupers, keeping the
+        # original index for alignment. With explicit meta, avoid calling
+        # the grouper on synthetic index labels it may not accept.
+        by = []
+        for key in self.by:
+            if callable(key):
+                index = self.obj.expr.index
+                key_meta = None if meta is no_default else (index.name, object)
+                key = Map(ToSeriesIndex(index), key, meta=key_meta)
+            by.append(key)
         return new_collection(
             GroupByApply(
                 self.obj.expr,
@@ -2018,7 +2041,7 @@ Please provide `meta` if the result is unexpected.
                 args,
                 kwargs,
                 get_specified_shuffle(shuffle_method),
-                *self.by,
+                *by,
             )
         )
 

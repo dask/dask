@@ -108,7 +108,9 @@ class ShuffleBase(Expr):
 
     @functools.cached_property
     def unique_partition_mapping_columns_from_shuffle(self):
-        idx = self.original_partitioning_index or self._partitioning_index
+        idx = self.original_partitioning_index
+        if idx is None:
+            idx = self._partitioning_index
         return {tuple(idx)} if isinstance(idx, list) else set()
 
     def _simplify_up(self, parent, dependents):

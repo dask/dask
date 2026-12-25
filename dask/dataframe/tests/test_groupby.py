@@ -831,6 +831,18 @@ def test_numeric_column_names():
     )
 
 
+@pytest.mark.parametrize(
+    "npartitions, by",
+    [(1, lambda _: False), (2, {10: 1, 11: 2, 12: 1, 13: None}.__getitem__)],
+)
+def test_groupby_apply_callable(npartitions, by):
+    pdf = pd.DataFrame({"_by_0": [1, 2, 3, 4]}, index=range(10, 14))
+    ddf = dd.from_pandas(pdf, npartitions=npartitions)
+    expected = pdf.groupby(by).apply(lambda g: g.sum())
+    result = ddf.groupby(by).apply(lambda g: g.sum(), meta=expected)
+    assert_eq(result, expected)
+
+
 def test_groupby_apply_tasks(shuffle_method):
     if shuffle_method == "disk":
         pytest.skip("Tasks-only shuffle test")
