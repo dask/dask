@@ -177,3 +177,14 @@ def test_kurtosis_single_return_type():
     result_non_fisher = dask.array.stats.kurtosis(dask_array, fisher=False).compute()
     assert isinstance(result, np.float64)
     assert isinstance(result_non_fisher, np.float64)
+
+
+def test_kurtosistest_and_normaltest_platykurtic():
+    x = np.tile([-1.0, 1.0], 50)
+    dx = da.from_array(x, chunks=25)
+    assert allclose(
+        dask.array.stats.kurtosistest(dx).compute(), scipy.stats.kurtosistest(x)
+    )
+    assert allclose(
+        dask.array.stats.normaltest(dx).compute(), scipy.stats.normaltest(x)
+    )
