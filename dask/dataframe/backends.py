@@ -237,6 +237,22 @@ except ImportError:
 
 @pyarrow_schema_dispatch.register((pd.DataFrame,))
 def get_pyarrow_schema_pandas(obj, preserve_index=None):
+    # The nonempty metadata uses a bare ``object()`` placeholder for object
+    # columns on pandas 3, and pyarrow cannot infer a type from it. Use a
+    # string sample for those columns so object columns keep inferring as
+    # strings, as they did when they were converted to ``string[pyarrow]``.
+    object_columns = [
+        col
+        for col, dtype in obj.dtypes.items()
+        if isinstance(dtype, np.dtype) and dtype.kind == "O"
+    ]
+    if object_columns:
+        obj = obj.copy()
+        for col in object_columns:
+            obj[col] = obj[col].map(
+                lambda value: "foo" if type(value) is object else value
+            )
+
     return pa.Schema.from_pandas(obj, preserve_index=preserve_index)
 
 
