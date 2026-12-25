@@ -3292,6 +3292,47 @@ def are_co_aligned(*exprs):
     return len(unique_ancestors) <= 1
 
 
+def index_source(expr):
+    """Identify where the index of ``expr`` comes from
+
+    Expressions with the same source have the same index. This is stricter than
+    ``are_co_aligned``, which also accepts e.g. a frame and a filtered version of it.
+    """
+    from dask.dataframe.dask_expr._cumulative import CumulativeAggregations
+
+    changes_index = (
+        AddPrefixSeries,
+        AssignIndex,
+        RenameAxis,
+        ResetIndex,
+        ToFrameIndex,
+        ToTimestamp,
+    )
+    sources = set()
+    seen = set()
+    stack = [expr]
+    while stack:
+        e = stack.pop()
+        if e._name in seen or isinstance(e, _DelayedExpr) or e.ndim == 0:
+            continue
+        seen.add(e._name)
+        if isinstance(e, changes_index) or (
+            isinstance(e, RenameSeries)
+            and (callable(e.operand("index")) or not is_scalar(e.operand("index")))
+        ):
+            sources.add(e._name)
+        elif isinstance(e, (Elemwise, CumulativeAggregations)):
+            stack.extend(e.dependencies())
+        elif isinstance(e, IO):
+            # Account for column projection within IO expressions
+            ignore = ["columns", "_series", "_dataset_info_cache"]
+            sources.add((type(e), _tokenize_partial(e, ignore)))
+        else:
+            # Some reductions have an index that only depends on their parameters
+            sources.add(getattr(e, "_index_source", e._name))
+    return sources.pop() if len(sources) == 1 else expr._name
+
+
 ## Utilities for Expr fusion
 
 
