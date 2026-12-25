@@ -3514,7 +3514,7 @@ class DataFrame(FrameBase):
         if isinstance(other, Series):
             if other._name == self.index._name:
                 return self
-        elif other == self.index.name:
+        elif other == self.index.name and other not in self.columns:
             return self
 
         if divisions is not None:

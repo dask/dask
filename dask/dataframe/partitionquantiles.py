@@ -435,7 +435,8 @@ def percentiles_summary(df, num_old, num_new, upsample, state):
         # Fall back to DataFrame.quantile with "nearest" interpolation
         interpolation = "nearest"
         vals = (
-            data.to_frame()
+            # The index may share the name of the column; use a distinct label
+            data.to_frame(name="_values")
             .quantile(
                 q=qs / 100,
                 interpolation=interpolation,
