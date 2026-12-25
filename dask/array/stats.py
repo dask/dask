@@ -347,10 +347,10 @@ def kurtosistest(a, axis=0, nan_policy="propagate"):
     A = 6.0 + 8.0 / sqrtbeta1 * (2.0 / sqrtbeta1 + np.sqrt(1 + 4.0 / (sqrtbeta1**2)))
     term1 = 1 - 2 / (9.0 * A)
     denom = 1 + x * np.sqrt(2 / (A - 4.0))
-    denom = np.where(denom < 0, 99, denom)
-    term2 = np.where(denom < 0, term1, np.power((1 - 2.0 / A) / denom, 1 / 3.0))
+    term2 = np.where(
+        denom == 0, np.nan, np.cbrt((1 - 2.0 / A) / np.where(denom == 0, 1.0, denom))
+    )
     Z = (term1 - term2) / np.sqrt(2 / (9.0 * A))  # [1]_ Eq. 5
-    Z = np.where(denom == 99, 0, Z)
     if Z.ndim == 0:
         Z = Z[()]
 
