@@ -1774,13 +1774,26 @@ def test_drop_duplicates_repeated_columns(shuffle_method):
         df.drop_duplicates(subset=["c0"], shuffle_method=shuffle_method),
         pdf.drop_duplicates(subset=["c0"]),
     )
+    # Dropping the only (repeated) label leaves a frame without columns.
+    # Don't chain drop_duplicates here: shuffling a 0-column frame raises in
+    # hash_pandas_object on pandas < 3.1.
     assert_eq(
-        df.drop(columns=["c0"]).drop_duplicates(shuffle_method=shuffle_method),
-        pdf.drop(columns=["c0"]).drop_duplicates(),
+        df.drop(columns=["c0"]),
+        pdf.drop(columns=["c0"]),
     )
     assert_eq(
         df.drop(columns=["zzz"], errors="ignore"),
         pdf.drop(columns=["zzz"], errors="ignore"),
+    )
+
+    # Same, but with a repeated label surviving the drop before the shuffle
+    pdf = pd.DataFrame({"c0": [1, 1, 2], "c1": [3, 4, 5]})
+    df = from_pandas(pdf, npartitions=2)
+    pdf = pd.concat([pdf, pdf], axis=1)
+    df = concat([df, df], axis=1)
+    assert_eq(
+        df.drop(columns=["c0"]).drop_duplicates(shuffle_method=shuffle_method),
+        pdf.drop(columns=["c0"]).drop_duplicates(),
     )
 
 
