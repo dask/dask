@@ -33,6 +33,30 @@ def is_object_string_index(x) -> bool:
     return isinstance(x, pd.Index) and is_object_string_dtype(x.dtype)
 
 
+def _holds_only_strings(values) -> bool:
+    """Whether object-dtype values are all strings.
+
+    ``pd.api.types.is_string_dtype`` reports ``True`` for *any* ``object``
+    dtype, so it cannot tell a column of strings apart from one holding
+    booleans, dicts or mixed types.  Looking at the values keeps those
+    columns as ``object`` instead of silently turning ``True`` into
+    ``"True"``.
+    """
+    return pd.api.types.infer_dtype(values, skipna=True) == "string"
+
+
+def object_string_columns(df) -> set:
+    """Object-dtype columns of ``df`` that hold only string values."""
+    if not is_dataframe_like(df):
+        return set()
+
+    return {
+        col
+        for col, dtype in df.dtypes.items()
+        if is_object_string_dtype(dtype) and _holds_only_strings(df[col])
+    }
+
+
 def is_object_string_series(x) -> bool:
     return isinstance(x, pd.Series) and (
         is_object_string_dtype(x.dtype) or is_object_string_index(x.index)
@@ -46,7 +70,7 @@ def is_object_string_dataframe(x) -> bool:
     )
 
 
-def _to_string_dtype(df, dtype_check, index_check, string_dtype):
+def _to_string_dtype(df, dtype_check, index_check, string_dtype, columns=None):
     if not (is_dataframe_like(df) or is_series_like(df) or is_index_like(df)):
         return df
 
@@ -57,7 +81,9 @@ def _to_string_dtype(df, dtype_check, index_check, string_dtype):
     # Possibly convert DataFrame/Series/Index to `string[pyarrow]`
     if is_dataframe_like(df):
         dtypes = {
-            col: string_dtype for col, dtype in df.dtypes.items() if dtype_check(dtype)
+            col: string_dtype
+            for col, dtype in df.dtypes.items()
+            if dtype_check(dtype) and (columns is None or col in columns)
         }
         if dtypes:
             df = df.astype(dtypes)

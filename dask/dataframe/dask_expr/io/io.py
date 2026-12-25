@@ -12,7 +12,7 @@ import pyarrow as pa
 from dask import delayed
 from dask._task_spec import Alias, DataNode, List, Task
 from dask.dataframe import methods
-from dask.dataframe._pyarrow import to_pyarrow_string
+from dask.dataframe._pyarrow import object_string_columns, to_pyarrow_string
 from dask.dataframe.core import apply_and_enforce, is_dataframe_like
 from dask.dataframe.dask_expr._expr import (
     Blockwise,
@@ -448,9 +448,33 @@ class FromPandas(PartitionsFiltered, BlockwiseIO):
         return self.operand("frame")
 
     @functools.cached_property
+    def _pyarrow_string_columns(self):
+        """Columns to convert to ``string[pyarrow]``.
+
+        The metadata and every partition must agree on which columns are
+        converted, so the decision is made once here from the full frame
+        rather than separately for each partition.
+        """
+        if not self.pyarrow_strings_enabled:
+            return None
+
+        frame = self.frame
+        # ``self.frame`` may be wrapped in ``_BackendData``
+        frame = getattr(frame, "_data", frame)
+
+        try:
+            return object_string_columns(frame)
+        except (AttributeError, TypeError):
+            return None
+
+    @functools.cached_property
     def _meta(self):
         if self.pyarrow_strings_enabled:
-            meta = make_meta(to_pyarrow_string(self.frame.head(1)))
+            meta = make_meta(
+                to_pyarrow_string(
+                    self.frame.head(1), columns=self._pyarrow_string_columns
+                )
+            )
         else:
             meta = self.frame.head(0)
 
@@ -541,7 +565,7 @@ class FromPandas(PartitionsFiltered, BlockwiseIO):
         start, stop = self._locations()[index : index + 2]
         part = self.frame.iloc[start:stop]
         if self.pyarrow_strings_enabled:
-            part = to_pyarrow_string(part)
+            part = to_pyarrow_string(part, columns=self._pyarrow_string_columns)
         if self.operand("columns") is not None:
             return DataNode(
                 name, part[self.columns[0]] if self._series else part[self.columns]

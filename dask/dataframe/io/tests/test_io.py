@@ -304,6 +304,34 @@ def test_from_pandas_convert_string_config():
     assert_eq(df_pyarrow, ddf)
 
 
+def test_from_pandas_convert_string_only_converts_string_columns():
+    pytest.importorskip("pyarrow", reason="Requires pyarrow strings")
+    # https://github.com/dask/dask/issues/12945
+    df = pd.DataFrame(
+        {
+            "bools": [True, float("nan")],
+            "objects": [{"a": 1}, {"b": 2}],
+            "strings": ["foo", None],
+        }
+    )
+
+    with dask.config.set({"dataframe.convert-string": True}):
+        ddf = dd.from_pandas(df, npartitions=2)
+
+    assert ddf._meta.dtypes.to_dict() == {
+        "bools": np.dtype("object"),
+        "objects": np.dtype("object"),
+        "strings": pd.StringDtype("pyarrow"),
+    }
+
+    result = ddf.compute()
+    # Non-string objects keep their values and dtype
+    assert result["bools"].tolist()[0] is True
+    assert result["objects"].tolist() == [{"a": 1}, {"b": 2}]
+    # Actual string columns are still converted
+    assert result["strings"].dtype == pd.StringDtype("pyarrow")
+
+
 @pytest.mark.parametrize("index", [[1, 2, 3], [3, 2, 1]])
 @pytest.mark.parametrize("sort", [True, False])
 def test_from_pandas_immutable(sort, index):
