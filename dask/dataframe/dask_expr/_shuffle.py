@@ -758,7 +758,12 @@ class AssignPartitioningIndex(Blockwise):
 
         dtypes = {}
         for col, dtype in meta_index.dtypes.items():
-            if _is_numeric_cast_type(dtype):
+            # A callable grouper can have object metadata but produce integer
+            # and float keys in different partitions. Hash equal keys alike.
+            if _is_numeric_cast_type(dtype) or (
+                pd.api.types.is_object_dtype(dtype)
+                and _is_numeric_cast_type(index[col].dtype)
+            ):
                 dtypes[col] = np.float64
         if dtypes:
             index = index.astype(dtypes, errors="ignore")
