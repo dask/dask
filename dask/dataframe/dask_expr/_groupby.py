@@ -967,9 +967,17 @@ class GroupByApply(Expr, GroupByBase):
                 if map_columns:
                     df = RenameFrame(df, map_columns)
 
+                # Callable groupers can have object metadata but numeric keys.
+                # Shuffle by the mapped values to use their runtime dtypes.
+                shuffle_keys = list(by_columns.values())
+                if any(
+                    isinstance(b, Map) and isinstance(b.frame, ToSeriesIndex)
+                    for b in self.by
+                ):
+                    shuffle_keys = df[shuffle_keys]
                 df = RearrangeByColumn(
                     df,
-                    list(by_columns.values()),
+                    shuffle_keys,
                     df.npartitions,
                     method=self.shuffle_method,
                 )

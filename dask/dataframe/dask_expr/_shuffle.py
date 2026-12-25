@@ -108,7 +108,9 @@ class ShuffleBase(Expr):
 
     @functools.cached_property
     def unique_partition_mapping_columns_from_shuffle(self):
-        idx = self.original_partitioning_index or self._partitioning_index
+        idx = self.original_partitioning_index
+        if idx is None:
+            idx = self._partitioning_index
         return {tuple(idx)} if isinstance(idx, list) else set()
 
     def _simplify_up(self, parent, dependents):
@@ -758,12 +760,7 @@ class AssignPartitioningIndex(Blockwise):
 
         dtypes = {}
         for col, dtype in meta_index.dtypes.items():
-            # A callable grouper can have object metadata but produce integer
-            # and float keys in different partitions. Hash equal keys alike.
-            if _is_numeric_cast_type(dtype) or (
-                pd.api.types.is_object_dtype(dtype)
-                and _is_numeric_cast_type(index[col].dtype)
-            ):
+            if _is_numeric_cast_type(dtype):
                 dtypes[col] = np.float64
         if dtypes:
             index = index.astype(dtypes, errors="ignore")
