@@ -110,6 +110,18 @@ def ttest_1samp(a, popmean, axis=0, nan_policy="propagate"):
         raise NotImplementedError(
             "`nan_policy` other than 'propagate' have not been implemented."
         )
+    if not np.isscalar(popmean):
+        popmean = da.asarray(popmean)
+        if popmean.ndim:
+            # Match SciPy's broadcasting before removing the reduction axis.
+            if a.ndim < popmean.ndim:
+                a = a[(None,) * (popmean.ndim - a.ndim)]
+            elif popmean.ndim < a.ndim:
+                popmean = popmean[(None,) * (a.ndim - popmean.ndim)]
+            if popmean.shape[axis] != 1:
+                raise ValueError("`popmean.shape[axis]` must equal 1.")
+            popmean = da.squeeze(popmean, axis=axis)
+
     n = a.shape[axis]
     df = n - 1
 

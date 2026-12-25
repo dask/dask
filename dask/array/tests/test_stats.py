@@ -3,7 +3,6 @@ from __future__ import annotations
 import warnings
 
 import pytest
-from packaging.version import Version
 
 scipy = pytest.importorskip("scipy")
 import numpy as np
@@ -70,15 +69,7 @@ def test_one(kind):
     [
         ("ttest_ind", {}),
         ("ttest_ind", {"equal_var": False}),
-        pytest.param(
-            "ttest_1samp",
-            {},
-            marks=pytest.mark.xfail(
-                # NOTE: using nested `Version` calls here to handle night scipy releases
-                Version(Version(scipy.__version__).base_version) >= Version("1.10.0"),
-                reason="https://github.com/dask/dask/issues/9499",
-            ),
-        ),
+        ("ttest_1samp", {}),
         ("ttest_rel", {}),
         ("chisquare", {}),
         ("power_divergence", {}),
@@ -90,7 +81,7 @@ def test_one(kind):
 def test_two(kind, kwargs):
     # The sums of observed and expected frequencies must match
     a = np.random.random(size=30)
-    b = a[::-1]
+    b = np.array([0.25]) if kind == "ttest_1samp" else a[::-1]
 
     a_ = da.from_array(a, 3)
     b_ = da.from_array(b, 3)
@@ -107,6 +98,51 @@ def test_two(kind, kwargs):
     assert allclose(result.compute(), expected)
     # fails occasionally. shouldn't this be exact?
     # assert dask.compute(*result) == expected
+
+
+@pytest.mark.parametrize("as_dask", [False, True])
+@pytest.mark.parametrize(
+    "axis, popmean_shape",
+    [
+        (0, (1, 4, 5)),
+        (0, (4, 5)),
+        (1, (3, 1, 5)),
+        (1, (1, 5)),
+        (-1, (3, 4, 1)),
+        (-2, (3, 1, 5)),
+        (-3, (1, 1, 4, 5)),
+        (-1, (1, 3, 4, 1)),
+        (1, (1,)),
+        (1, ()),
+    ],
+)
+def test_ttest_1samp_popmean_broadcast(axis, popmean_shape, as_dask):
+    rng = np.random.default_rng(127)
+    a = rng.normal(size=(3, 4, 5))
+    popmean = rng.normal(size=popmean_shape)
+    expected = scipy.stats.ttest_1samp(a, popmean, axis=axis)
+    a_ = da.from_array(a, chunks=(2, 2, 3))
+    popmean_ = da.from_array(popmean, chunks="auto") if as_dask else popmean
+
+    result = dask.array.stats.ttest_1samp(a_, popmean_, axis=axis)
+    assert isinstance(result, Delayed)
+    actual = result.compute()
+    assert_eq(actual.statistic, expected.statistic)
+    assert_eq(actual.pvalue, expected.pvalue)
+
+
+@pytest.mark.parametrize("axis", [0, 1, -1])
+@pytest.mark.parametrize("as_dask", [False, True])
+def test_ttest_1samp_invalid_popmean_axis(axis, as_dask):
+    a = np.arange(12, dtype=float).reshape(3, 4)
+    shape = [1, 1]
+    shape[axis] = a.shape[axis]
+    popmean = np.zeros(shape)
+    popmean_ = da.from_array(popmean, chunks="auto") if as_dask else popmean
+    with pytest.raises(ValueError, match=r"popmean.shape\[axis\].*must equal 1"):
+        dask.array.stats.ttest_1samp(
+            da.from_array(a, chunks=(2, 2)), popmean_, axis=axis
+        )
 
 
 @pytest.mark.parametrize("k", range(5))
