@@ -929,19 +929,17 @@ class SetIndex(BaseSetIndexSortValues):
         from dask.dataframe.dask_expr._expr import Filter, Head, Tail
 
         # TODO, handle setting index with other frame
-        if (
-            isinstance(parent, Head)
-            and isinstance(self._other, (int, str))
+        # sort_values rejects a label that names both the index and a column
+        can_sort_by_other = (
+            isinstance(self._other, (int, str))
             and self._other in self.frame.columns
-        ):
+            and self._other != self.frame._meta.index.name
+        )
+        if isinstance(parent, Head) and can_sort_by_other:
             head = NFirst(self.frame, n=parent.n, _columns=self._other, ascending=True)
             return SetIndex(head, _other=self._other)
 
-        if (
-            isinstance(parent, Tail)
-            and isinstance(self._other, (int, str))
-            and self._other in self.frame.columns
-        ):
+        if isinstance(parent, Tail) and can_sort_by_other:
             tail = NLast(self.frame, n=parent.n, _columns=self._other, ascending=True)
             return SetIndex(tail, _other=self._other)
 

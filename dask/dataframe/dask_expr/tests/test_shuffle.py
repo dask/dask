@@ -392,6 +392,51 @@ def test_set_index_single_partition(pdf):
     assert_eq(df.set_index("x"), pdf.set_index("x"))
 
 
+@pytest.mark.parametrize("npartitions", [1, 3])
+@pytest.mark.parametrize("drop", [True, False])
+@pytest.mark.parametrize(
+    "kwargs", [{}, {"sort": False}, {"sorted": True}, {"divisions": [0, 3, 5]}]
+)
+def test_set_index_column_named_like_index(npartitions, drop, kwargs):
+    # https://github.com/dask/dask/issues/12936
+    x = range(6) if "sorted" in kwargs else [5, 1, 4, 0, 3, 2]
+    pdf = pd.DataFrame({"x": x, "y": range(6)}, index=pd.Index(range(10, 16), name="x"))
+    df = from_pandas(pdf, npartitions=npartitions)
+
+    expected = pdf.set_index("x", drop=drop)
+    if kwargs.get("sort", True):
+        expected = expected.sort_index()
+    result = df.set_index("x", drop=drop, **kwargs)
+    assert_eq(result, expected)
+    # assert_eq ignores row order
+    assert result.compute().index.tolist() == expected.index.tolist()
+
+
+@pytest.mark.parametrize("values", [list("dacb"), [True, False, True, False]])
+def test_set_index_column_named_like_index_non_numeric(values):
+    pdf = pd.DataFrame({"x": values, "y": range(4)}, index=pd.Index(range(4), name="x"))
+    df = from_pandas(pdf, npartitions=2)
+    assert_eq(df.set_index("x"), pdf.set_index("x").sort_index())
+
+
+@pytest.mark.parametrize("npartitions", [1, 3])
+def test_set_index_column_named_like_index_head_tail(npartitions):
+    pdf = pd.DataFrame(
+        {"x": [5, 1, 4, 0, 3, 2], "y": range(6)},
+        index=pd.Index(range(10, 16), name="x"),
+    )
+    result = from_pandas(pdf, npartitions=npartitions).set_index("x")
+    expected = pdf.set_index("x").sort_index()
+
+    assert_eq(result.head(1, compute=False), expected.head(1))
+    assert_eq(result.tail(1, compute=False), expected.tail(1))
+
+
+def test_set_index_existing_index_name_is_noop(pdf):
+    df = from_pandas(pdf.set_index("x"), npartitions=2)
+    assert df.set_index("x") is df
+
+
 def test_set_index_list(df, pdf):
     assert_eq(df.set_index(["x"]), pdf.set_index(["x"]))
 
