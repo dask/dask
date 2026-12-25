@@ -3931,7 +3931,12 @@ class DataFrame(FrameBase):
             algorithm (``"dask"``).  If set to ``"tdigest"`` will use tdigest
             for floats and ints and fallback to the ``"dask"`` otherwise.
         """
-        return self.quantile(
+        # pandas allows the median of booleans, but not their quantiles
+        bools = {
+            col: float for col, dtype in self.dtypes.items() if is_bool_dtype(dtype)
+        }
+        frame = self.astype(bools) if bools else self
+        return frame.quantile(
             axis=axis, method=method, numeric_only=numeric_only
         ).rename(None)
 
@@ -4589,7 +4594,9 @@ class Series(FrameBase):
             algorithm (``"dask"``).  If set to ``"tdigest"`` will use tdigest
             for floats and ints and fallback to the ``"dask"`` otherwise.
         """
-        return self.quantile(method=method)
+        # pandas allows the median of booleans, but not their quantiles
+        series = self.astype(float) if is_bool_dtype(self.dtype) else self
+        return series.quantile(method=method)
 
     @derived_from(pd.Series)
     def cov(self, other, min_periods=None, split_every=False):
