@@ -217,9 +217,13 @@ class ShuffleReduce(Expr):
         ):
             names = list(frame._meta.index.names)
             named_levels = [name for name in names if name is not None]
-            if len(set(named_levels)) < len(named_levels):
-                # Each repeated level needs a distinct temporary column,
+            if all(isinstance(name, str) for name in named_levels) and len(
+                set(named_levels)
+            ) < len(named_levels):
+                # Each repeated string level needs a distinct temporary column,
                 # including when a level name also names a result column.
+                # Non-string grouper names can be interpreted positionally by
+                # pandas aggregation; leave their existing behavior unchanged.
                 index_names = names
                 used = {str(c) for c in columns}
                 used.update(str(c[0]) for c in columns if isinstance(c, tuple) and c)
