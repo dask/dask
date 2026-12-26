@@ -209,12 +209,40 @@ class ShuffleReduce(Expr):
         split_by_index = bool(set(split_by) - set(columns))
 
         # Make sure we have dataframe-like data to shuffle
+        frame = self.frame
+        index_names = None
+        index_columns = None
+        if self.shuffle_by_index and isinstance(
+            getattr(frame._meta, "index", None), pd.MultiIndex
+        ):
+            names = list(frame._meta.index.names)
+            named_levels = [name for name in names if name is not None]
+            if len(set(named_levels)) < len(named_levels):
+                # Each repeated level needs a distinct temporary column,
+                # including when a level name also names a result column.
+                index_names = names
+                used = {str(c) for c in columns}
+                used.update(str(c[0]) for c in columns if isinstance(c, tuple) and c)
+                temporary = []
+                for i in range(len(names)):
+                    name = f"__groupby_index_{i}__"
+                    while name in used:
+                        name += "_"
+                    temporary.append(name)
+                    used.add(name)
+                frame = frame.rename_axis(index=temporary)
+                split_by_index = True
+
         if split_by_index:
-            if self.frame.ndim == 1:
-                chunked = ResetIndex(self.frame, drop=False, name=self.frame.name)
+            if frame.ndim == 1:
+                name = columns[0] if index_names is not None else frame.name
+                chunked = ResetIndex(frame, drop=False, name=name)
             else:
-                chunked = ResetIndex(self.frame, drop=False)
-            if split_by == [None]:
+                chunked = ResetIndex(frame, drop=False)
+            if index_names is not None:
+                index_columns = list(chunked.columns[: len(index_names)])
+                split_by = index_columns
+            elif split_by == [None]:
                 split_by = ["index"]
         elif is_index_like(self.frame._meta) or is_series_like(self.frame._meta):
             chunked = ToFrame(self.frame, name=columns[0])
@@ -260,8 +288,15 @@ class ShuffleReduce(Expr):
 
         # Reset the index if we we used it for shuffling
         if split_by_index:
-            idx = list(self._meta.index.names) if split_by != ["index"] else split_by
+            if index_columns is not None:
+                idx = index_columns
+            else:
+                idx = (
+                    list(self._meta.index.names) if split_by != ["index"] else split_by
+                )
             shuffled = SetIndexBlockwise(shuffled, idx, True, None)
+            if index_names is not None:
+                shuffled = shuffled.rename_axis(index=index_names)
 
         # Convert back to Series if necessary
         if self.shuffle_by_index is not False:

@@ -935,6 +935,38 @@ def test_aggregate_build_agg_args__reuse_of_intermediates():
     assert len(with_mean_finalizers) == len(with_mean_spec)
 
 
+@pytest.mark.parametrize("names", [("g", "g"), ("v", "v"), ("g", "h")])
+@pytest.mark.parametrize("split_out", [1, 2])
+@pytest.mark.parametrize("npartitions", [2, 3])
+@pytest.mark.parametrize("operation", ["count", "sum", "size", "agg"])
+def test_groupby_duplicate_grouper_names(names, split_out, npartitions, operation):
+    pdf = pd.DataFrame(
+        {
+            "a": [1, 1, 2, 2, 1, 2],
+            "b": [1, 2, 1, 2, 1, 2],
+            "v": [2, 3, 5, 7, 11, 13],
+            "__groupby_index_0__": [2, 4, 6, 8, 10, 12],
+        }
+    )
+    ddf = dd.from_pandas(pdf, npartitions=npartitions)
+    pg = pdf.groupby([pdf.a.rename(names[0]), pdf.b.rename(names[1])], sort=False)
+    dg = ddf.groupby([ddf.a.rename(names[0]), ddf.b.rename(names[1])], sort=False)
+
+    def aggregation(group, **kwargs):
+        if operation == "count":
+            return group.v.count(**kwargs)
+        if operation == "sum":
+            return group[["v", "__groupby_index_0__"]].sum(**kwargs)
+        if operation == "size":
+            return group.size(**kwargs)
+        return group.agg({"v": ["sum", "count"]}, **kwargs)
+
+    expected = aggregation(pg).sort_index()
+    actual = aggregation(dg, split_out=split_out)
+    result = actual.compute(scheduler="synchronous").sort_index()
+    assert_eq(result, expected)
+
+
 @pytest.mark.parametrize("split_every", [1, 8])
 @pytest.mark.parametrize("split_out", [2, 32])
 def test_shuffle_aggregate(shuffle_method, split_out, split_every):
