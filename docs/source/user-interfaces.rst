@@ -52,6 +52,8 @@ large subset of the API from the original project.
    s = df.groupby('name').balance.mean()  # Use normal syntax for high level algorithms
 
    # Bags / lists
+   import json
+
    import dask.bag as db
    b = db.read_text('*.json').map(json.loads)
    total = (b.filter(lambda d: d['name'] == 'Alice')

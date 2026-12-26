@@ -111,6 +111,8 @@ As an example, consider loading a stack of images using ``skimage.io.imread``:
 
 .. code-block:: python
 
+    import glob
+
     import skimage.io
     import dask.array as da
     import dask
