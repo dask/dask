@@ -1142,3 +1142,159 @@ def test_substitute_subclasses():
     t2 = t.substitute({"b": "c"})
     assert t2.custom_kwarg_only == "foo"
     assert t2({"a": "a", "c": "b"}) == t({"a": "a", "b": "b"})
+
+
+class IterCountingDict(dict):
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.iter_calls = 0
+        self.contains_calls = 0
+
+    def __iter__(self):
+        self.iter_calls += 1
+        return super().__iter__()
+
+    def __contains__(self, key: object) -> bool:
+        self.contains_calls += 1
+        return super().__contains__(key)
+
+
+class CustomTaskRef(TaskRef):
+    pass
+
+
+def test_task_and_execute_graph_verify_values_without_iterating_mapping() -> None:
+    cache = IterCountingDict({f"k_{i}": i for i in range(64)})
+    task = Task("out", lambda a, b: a + b, TaskRef("k_1"), TaskRef("k_2"))
+    alias = Alias("al", "k_3")
+    chain_dsk: dict[object, Task] = {
+        "c_0": Task("c_0", lambda a: a + 1, TaskRef("k_0")),
+    }
+    for i in range(1, 20):
+        chain_dsk[f"c_{i}"] = Task(f"c_{i}", lambda a: a + 1, TaskRef(f"c_{i - 1}"))
+
+    task_result = task(cache)
+    alias_result = alias(cache)
+    graph_cache = IterCountingDict({"k_0": 10})
+    graph_result = execute_graph(chain_dsk, cache=graph_cache)
+
+    assert task_result == 3, "task should evaluate using mapping values"
+    assert alias_result == 3, "alias should return target value from mapping"
+    assert cache.iter_calls == 0, "value verification must not iterate full mapping"
+    assert (
+        cache.contains_calls == 3
+    ), "only referenced dependency keys should be checked"
+    assert graph_result["c_19"] == 30, "execute_graph should compute chain result"
+    assert graph_cache.iter_calls == 0, "execute_graph must not iterate cache per task"
+    with pytest.raises(
+        RuntimeError, match="Not enough arguments provided: missing keys"
+    ):
+        Task("missing", lambda a: a, TaskRef("absent"))(cache)
+    assert cache.iter_calls == 0, "missing-key path must not iterate full mapping"
+
+
+def test_task_reuses_immutable_dependencies_on_single_graphnode_and_rename() -> None:
+    inner = Task("inner", func, TaskRef("a"), TaskRef("b"), _data_producer=True)
+    outer = Task("outer", lambda x: x, inner)
+    same_node_twice = Task("dup", lambda x, y: (x, y), inner, inner)
+    renamed = inner.substitute({}, key="renamed")
+
+    assert (
+        outer.dependencies is inner.dependencies
+    ), "single GraphNode dependency frozenset should be reused"
+    assert (
+        same_node_twice.dependencies is inner.dependencies
+    ), "duplicate identical GraphNode dependencies should be reused"
+    assert (
+        renamed.dependencies is inner.dependencies
+    ), "rename fast path should reuse immutable dependency frozenset"
+    assert renamed.key == "renamed", "rename should assign new key"
+    assert renamed.data_producer is True, "rename must preserve _data_producer flag"
+    assert renamed.kwargs is not inner.kwargs, "rename must not alias mutable kwargs"
+    assert renamed({"a": "x", "b": "y"}) == "x-y", "renamed task should execute"
+
+
+def test_task_substitute_and_call_preserve_parity_for_wide_deps_subclasses_and_containers() -> (
+    None
+):
+    def combine(*args, **kwargs):
+        return (args, kwargs)
+
+    zero_arg = Task("zero", lambda: 7)
+    sub_ref_task = Task("subref", lambda a: a + 1, CustomTaskRef("x"))
+    kw_task = Task(
+        "kw",
+        combine,
+        TaskRef("a"),
+        ref=TaskRef("b"),
+        node=DataNode("dn", 3),
+        lit=9,
+    )
+    wide = Task(
+        "wide",
+        combine,
+        TaskRef("k0"),
+        TaskRef("k1"),
+        TaskRef("k2"),
+        TaskRef("k3"),
+    )
+    inner = Task("inner", func, TaskRef("a"), TaskRef("b"))
+    node_then_ref = Task("nr", combine, inner, TaskRef("c"))
+    same_node_twice = Task("dup", combine, inner, inner)
+    subclass_task = MySubclass("sub", func, "a", TaskRef("b"), custom_kwarg_only="val")
+    alias = Alias("ak", "at")
+    lst = List(TaskRef("a"))
+    dct = Dict({"k": TaskRef("a")})
+
+    kw_sub = kw_task.substitute({"a": "a2", "b": "b2", "a2": "a2"})
+    wide_sub_two = wide.substitute({"k0": "n0", "k1": "n1"})
+    wide_sub_self_and_miss = wide.substitute({"k0": "k0", "missing": "z"})
+    wide_sub_empty = wide.substitute({})
+    subclass_renamed = subclass_task.substitute({}, key="sub2")
+    ref_miss = TaskRef("a").substitute({"other": "b"})
+
+    assert zero_arg() == 7, "zero-arg task should run without allocating arg list"
+    assert sub_ref_task({"x": 4}) == 5, "TaskRef subclass should resolve from values"
+    assert kw_sub({"a2": 1, "b2": 2}) == (
+        (1,),
+        {"ref": 2, "node": 3, "lit": 9},
+    ), "substituted kwargs task should preserve args, refs, nodes, and literals"
+    assert wide_sub_two.dependencies == {
+        "n0",
+        "n1",
+        "k2",
+        "k3",
+    }, "wide task with smaller subs dict should substitute matching keys"
+    assert (
+        wide_sub_self_and_miss is wide
+    ), "wide task with only self-mapping and misses should return self"
+    assert wide_sub_empty is wide, "empty subs should return self"
+    assert node_then_ref.dependencies == {
+        "a",
+        "b",
+        "c",
+    }, "GraphNode followed by TaskRef should merge dependencies"
+    assert same_node_twice.dependencies == {
+        "a",
+        "b",
+    }, "duplicate identical GraphNode dependencies should match"
+    assert (
+        subclass_renamed.key == "sub2" and subclass_renamed.custom_kwarg_only == "val"
+    ), "Task subclass rename should preserve extra slot fields"
+    assert (
+        ref_miss is not None and ref_miss.key == "a"
+    ), "unmatched TaskRef stays intact"
+    assert alias.substitute({}) is alias, "Alias with empty subs should return self"
+    assert (
+        alias.substitute({"other": "x"}) is alias
+    ), "Alias with unmatched subs should return self"
+    assert (
+        lst.substitute({"other": "x"}) is lst
+    ), "List with unmatched subs returns self"
+    assert (
+        dct.substitute({"other": "x"}) is dct
+    ), "Dict with unmatched subs returns self"
+    with pytest.raises(
+        RuntimeError, match="Not enough arguments provided: missing keys"
+    ):
+        Task("missing_dict", lambda a: a, TaskRef("absent"))({"other": 1})

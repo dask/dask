@@ -328,6 +328,34 @@ def resolve_aliases(dsk: dict, keys: set, dependents: dict) -> dict:
     return dsk
 
 
+_MISSING = object()
+
+
+def _filter_subs(
+    deps: frozenset[KeyType], subs: dict[KeyType, KeyType | GraphNode]
+) -> dict[KeyType, KeyType | GraphNode] | None:
+    if not deps or not subs:
+        return None
+    filtered: dict[KeyType, KeyType | GraphNode] | None = None
+    if len(deps) <= len(subs):
+        for k in deps:
+            if k in subs:
+                v = subs[k]
+                if v != k:
+                    if filtered is None:
+                        filtered = {k: v}
+                    else:
+                        filtered[k] = v
+    else:
+        for k, v in subs.items():
+            if k in deps and v != k:
+                if filtered is None:
+                    filtered = {k: v}
+                else:
+                    filtered[k] = v
+    return filtered
+
+
 class TaskRef:
     val: KeyType
     __slots__ = ("key",)
@@ -353,8 +381,8 @@ class TaskRef:
         return TaskRef, (self.key,)
 
     def substitute(self, subs: dict, key: KeyType | None = None) -> TaskRef | GraphNode:
-        if self.key in subs:
-            val = subs[self.key]
+        val = subs.get(self.key, _MISSING)
+        if val is not _MISSING:
             if isinstance(val, GraphNode):
                 return val.substitute({}, key=self.key)
             elif isinstance(val, TaskRef):
@@ -398,10 +426,16 @@ class GraphNode:
         return False
 
     def _verify_values(self, values: tuple | dict) -> None:
-        if not self.dependencies:
+        deps = self._dependencies
+        if not deps:
             return
-        if missing := set(self.dependencies) - set(values):
-            raise RuntimeError(f"Not enough arguments provided: missing keys {missing}")
+        if type(values) is dict:
+            if deps <= values.keys():
+                return
+        elif all(k in values for k in deps):
+            return
+        missing = {k for k in deps if k not in values}
+        raise RuntimeError(f"Not enough arguments provided: missing keys {missing}")
 
     def __call__(self, values) -> Any:
         raise NotImplementedError("Not implemented")
@@ -535,9 +569,13 @@ class Alias(GraphNode):
     def substitute(
         self, subs: dict[KeyType, KeyType | GraphNode], key: KeyType | None = None
     ) -> GraphNode:
-        if self.key in subs or self.target in subs:
-            sub_key = subs.get(self.key, self.key)
-            val = subs.get(self.target, self.target)
+        if not subs:
+            return self
+        in_key = self.key in subs
+        in_target = self.target in subs
+        if in_key or in_target:
+            sub_key = subs[self.key] if in_key else self.key
+            val = subs[self.target] if in_target else self.target
             if sub_key == self.key and val == self.target:
                 return self
             if isinstance(val, (GraphNode, TaskRef)):
@@ -659,19 +697,34 @@ class Task(GraphNode):
         self.args = args
         self.kwargs = kwargs
         _dependencies: set[KeyType] | None = None
-        for a in itertools.chain(args, kwargs.values()):
+        single_dep: frozenset[KeyType] | None = None
+        items: Iterable[Any] = (
+            itertools.chain(args, kwargs.values()) if kwargs else args
+        )
+        for a in items:
             if isinstance(a, TaskRef):
                 if _dependencies is None:
-                    _dependencies = {a.key}
+                    if single_dep is None:
+                        _dependencies = {a.key}
+                    else:
+                        _dependencies = set(single_dep)
+                        _dependencies.add(a.key)
                 else:
                     _dependencies.add(a.key)
-            elif isinstance(a, GraphNode) and a.dependencies:
-                if _dependencies is None:
-                    _dependencies = set(a.dependencies)
-                else:
-                    _dependencies.update(a.dependencies)
-        if _dependencies:
+            elif isinstance(a, GraphNode):
+                ad = a._dependencies
+                if ad:
+                    if _dependencies is not None:
+                        _dependencies.update(ad)
+                    elif single_dep is None:
+                        single_dep = ad
+                    elif single_dep is not ad:
+                        _dependencies = set(single_dep)
+                        _dependencies.update(ad)
+        if _dependencies is not None:
             self._dependencies = frozenset(_dependencies)
+        elif single_dep is not None:
+            self._dependencies = single_dep
         else:
             self._dependencies = _no_deps
         self._is_coro = None
@@ -750,20 +803,36 @@ class Task(GraphNode):
 
     def __call__(self, values=()):
         self._verify_values(values)
-
-        def _eval(a):
-            if isinstance(a, GraphNode):
-                return a({k: values[k] for k in a.dependencies})
-            elif isinstance(a, TaskRef):
-                return values[a.key]
-            else:
-                return a
-
-        new_argspec = tuple(map(_eval, self.args))
+        args = self.args
+        new_args: list[Any] | tuple[()]
+        if args:
+            new_args = []
+            for a in args:
+                if type(a) is TaskRef:
+                    new_args.append(values[a.key])
+                elif isinstance(a, GraphNode):
+                    new_args.append(a({k: values[k] for k in a._dependencies}))
+                elif isinstance(a, TaskRef):
+                    new_args.append(values[a.key])
+                else:
+                    new_args.append(a)
+        else:
+            new_args = ()
         if self.kwargs:
-            kwargs = {k: _eval(kw) for k, kw in self.kwargs.items()}
-            return self.func(*new_argspec, **kwargs)
-        return self.func(*new_argspec)
+            new_kwargs = {
+                k: (
+                    values[kw.key]
+                    if isinstance(kw, TaskRef)
+                    else (
+                        kw({dk: values[dk] for dk in kw._dependencies})
+                        if isinstance(kw, GraphNode)
+                        else kw
+                    )
+                )
+                for k, kw in self.kwargs.items()
+            }
+            return self.func(*new_args, **new_kwargs)
+        return self.func(*new_args)
 
     def __setstate__(self, state):
         slots = self.__class__.get_all_slots()
@@ -789,44 +858,76 @@ class Task(GraphNode):
     def substitute(
         self, subs: dict[KeyType, KeyType | GraphNode], key: KeyType | None = None
     ) -> Task:
-        subs_filtered = {
-            # subs can be as large as the whole graph; do not iterate over it!
-            k: v
-            for k in (self.dependencies & subs.keys())
-            if (v := subs[k]) != k
-        }
-        extras = _extra_args(type(self))  # type: ignore[arg-type]
-        extra_kwargs = {
-            name: getattr(self, name) for name in extras if name not in {"key", "func"}
-        }
-        if subs_filtered:
-            new_args = tuple(
+        subs_filtered = _filter_subs(self._dependencies, subs)
+        if subs_filtered is not None:
+            new_args = [
                 (
                     a.substitute(subs_filtered)
                     if isinstance(a, (GraphNode, TaskRef))
                     else a
                 )
                 for a in self.args
-            )
-            new_kwargs = {
-                k: (
-                    v.substitute(subs_filtered)
-                    if isinstance(v, (GraphNode, TaskRef))
-                    else v
+            ]
+            if self.kwargs:
+                new_kwargs = {
+                    k: (
+                        v.substitute(subs_filtered)
+                        if isinstance(v, (GraphNode, TaskRef))
+                        else v
+                    )
+                    for k, v in self.kwargs.items()
+                }
+            else:
+                new_kwargs = None
+            if type(self) is Task:
+                if new_kwargs is not None:
+                    return Task(
+                        key or self.key,
+                        self.func,
+                        *new_args,
+                        _data_producer=self._data_producer,
+                        **new_kwargs,
+                    )
+                return Task(
+                    key or self.key,
+                    self.func,
+                    *new_args,
+                    _data_producer=self._data_producer,
                 )
-                for k, v in self.kwargs.items()
+            extras = _extra_args(type(self))  # type: ignore[arg-type]
+            extra_kwargs = {
+                name: getattr(self, name)
+                for name in extras
+                if name not in {"key", "func"}
             }
             return type(self)(
                 key or self.key,
                 self.func,
                 *new_args,
-                **new_kwargs,  # type: ignore[arg-type]
+                **(new_kwargs or {}),  # type: ignore[arg-type]
                 **extra_kwargs,
             )
         elif key is None or key == self.key:
             return self
+        elif type(self) is Task:
+            new = Task.__new__(Task)
+            new.key = key
+            new.func = self.func
+            new.args = self.args
+            new.kwargs = self.kwargs.copy()
+            new._dependencies = self._dependencies
+            new._is_coro = self._is_coro
+            new._token = self._token
+            new._repr = None
+            new._data_producer = self._data_producer
+            return new
         else:
-            # Rename
+            extras = _extra_args(type(self))  # type: ignore[arg-type]
+            extra_kwargs = {
+                name: getattr(self, name)
+                for name in extras
+                if name not in {"key", "func"}
+            }
             return type(self)(
                 key,
                 self.func,
@@ -880,23 +981,18 @@ class NestedContainer(Task, Iterable):
     def substitute(
         self, subs: dict[KeyType, KeyType | GraphNode], key: KeyType | None = None
     ) -> NestedContainer:
-        subs_filtered = {
-            # subs can be as large as the whole graph; do not iterate over it!
-            k: v
-            for k in (self.dependencies & subs.keys())
-            if (v := subs[k]) != k
-        }
-        if not subs_filtered:
+        subs_filtered = _filter_subs(self._dependencies, subs)
+        if subs_filtered is None:
             return self
         return type(self)(
-            *(
+            *[
                 (
                     a.substitute(subs_filtered)
                     if isinstance(a, (GraphNode, TaskRef))
                     else a
                 )
                 for a in self.args
-            )
+            ]
         )
 
     def __dask_tokenize__(self):
@@ -965,23 +1061,18 @@ class Dict(NestedContainer, Mapping):
     def substitute(
         self, subs: dict[KeyType, KeyType | GraphNode], key: KeyType | None = None
     ) -> Dict:
-        subs_filtered = {
-            # subs can be as large as the whole graph; do not iterate over it!
-            k: v
-            for k in (self.dependencies & subs.keys())
-            if (v := subs[k]) != k
-        }
-        if not subs_filtered:
+        subs_filtered = _filter_subs(self._dependencies, subs)
+        if subs_filtered is None:
             return self
 
-        new_args = []
-        for arg in self.args:
-            new_arg = (
+        new_args = [
+            (
                 arg.substitute(subs_filtered)
                 if isinstance(arg, (GraphNode, TaskRef))
                 else arg
             )
-            new_args.append(new_arg)
+            for arg in self.args
+        ]
         return type(self)(new_args)
 
     def __iter__(self):
