@@ -12,6 +12,8 @@ functions like ``dd.read_csv``:
    df = dd.read_csv('s3://bucket/path/to/data-*.csv')
    df = dd.read_parquet('gcs://bucket/path/to/data-*.parq')
 
+   import json
+
    import dask.bag as db
    b = db.read_text('hdfs://path/to/*.json').map(json.loads)
 
