@@ -4711,16 +4711,23 @@ def concatenate(seq, axis=0, allow_unknown_chunksizes=False):
         i == axis or all(x.shape[i] == seq2[0].shape[i] for x in seq2)
         for i in range(ndim)
     ):
-        if any(map(np.isnan, seq2[0].shape)):
+        # The size along `axis` does not have to match, so it does not matter
+        # whether it is known
+        unknown = [
+            x.shape
+            for x in seq2
+            if any(np.isnan(s) for i, s in enumerate(x.shape) if i != axis)
+        ]
+        if unknown:
             raise ValueError(
                 "Tried to concatenate arrays with unknown"
-                f" shape {seq2[0].shape}.\n\nTwo solutions:\n"
+                f" shape {unknown[0]}.\n\nTwo solutions:\n"
                 "  1. Force concatenation pass"
                 " allow_unknown_chunksizes=True.\n"
                 "  2. Compute shapes with "
                 "[x.compute_chunk_sizes() for x in seq]"
             )
-        raise ValueError("Shapes do not align: %s", [x.shape for x in seq2])
+        raise ValueError(f"Shapes do not align: {[x.shape for x in seq2]}")
 
     inds = [list(range(ndim)) for i in range(n)]
     for i, ind in enumerate(inds):
