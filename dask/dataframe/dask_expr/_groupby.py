@@ -1365,7 +1365,7 @@ class GroupByCumulative(Expr, GroupByBase):
         cols = None if self._slice is None else self._slice
         return _apply_chunk(
             self.frame._meta,
-            *self._by_meta,
+            *_extract_meta(self.by),
             chunk=self.chunk,
             columns=cols,
             **self.numeric_only,
@@ -1415,10 +1415,13 @@ class GroupByCumulative(Expr, GroupByBase):
                 by[i] = f"_by_{b}"
 
         columns = 0 if columns is None else columns
+        # Nonempty samples of a filtered grouper and its frame can have
+        # different indexes even when the actual partitions are aligned.
+        last_kwargs = {"chunk": M.last, "columns": columns, **dropna}
         cum_last = MapPartitions(
             frame,
             _apply_chunk,
-            no_default,
+            _apply_chunk(frame._meta, *_extract_meta(by), **last_kwargs),
             True,
             True,
             False,
@@ -1426,7 +1429,7 @@ class GroupByCumulative(Expr, GroupByBase):
             None,
             None,
             None,
-            {"chunk": M.last, "columns": columns, **dropna},
+            last_kwargs,
             len(by),
             *by,
         )
@@ -1481,7 +1484,7 @@ class GroupByCumulativeFinalizer(Expr, GroupByBase):
                 _cum_agg_aligned,
                 (self.frame._name, i),
                 (name_cum, i),
-                self.by,
+                [(b._name, i) if isinstance(b, Expr) else b for b in self.by],
                 self.operand("columns"),
                 self.aggregate,
                 self.initial,
