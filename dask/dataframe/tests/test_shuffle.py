@@ -838,6 +838,34 @@ def test_set_index_timestamp():
     assert_eq(df2, ddf.set_index("A"), check_freq=False)
 
 
+@pytest.mark.parametrize("tz", [None, "UTC", "US/Eastern", "Asia/Kolkata"])
+@pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
+@pytest.mark.parametrize("chunksize,npartitions", [(1, 2), (2, 4), (3, 3)])
+def test_set_index_timezone_inferred_divisions(tz, unit, chunksize, npartitions):
+    # Include the daylight-saving fall-back transition in US/Eastern.
+    timestamps = pd.date_range(
+        "2024-11-03 04:30", periods=6, freq="h", tz="UTC"
+    ).as_unit(unit)
+    if tz is None:
+        timestamps = timestamps.tz_localize(None)
+    else:
+        timestamps = timestamps.tz_convert(tz)
+    pdf = pd.DataFrame({"time": timestamps, "value": range(len(timestamps))})
+    pdf = pdf.iloc[[1, 5, 0, 3, 2, 4]].reset_index(drop=True)
+    ddf = dd.from_pandas(pdf, chunksize=chunksize)
+    assert ddf.npartitions > 1
+
+    result = ddf.set_index("time", npartitions=npartitions, shuffle_method="tasks")
+    expected = pdf.set_index("time").sort_index()
+
+    assert result.known_divisions
+    assert result.divisions[0] == expected.index[0]
+    assert result.divisions[-1] == expected.index[-1]
+    assert all(ts.unit == unit for ts in result.divisions)
+    assert all(str(ts.tz) == str(expected.index.tz) for ts in result.divisions)
+    assert_eq(result, expected, sort_results=False)
+
+
 def test_set_index_ea_dtype():
     pdf = pd.DataFrame({"a": 1, "b": pd.Series([1, 2], dtype="Int64")})
     ddf = dd.from_pandas(pdf, npartitions=2)
