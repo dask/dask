@@ -786,6 +786,18 @@ def test_histogram_bins_range_with_nan_array():
     assert_eq(b1, b2)
 
 
+@pytest.mark.parametrize("lazy_range", [False, True])
+def test_histogram_equal_range(lazy_range):
+    x = np.full(4, 3)
+    a = da.from_array(x, chunks=2)
+    hist_range = (a.min(), a.max()) if lazy_range else (3, 3)
+
+    hist, edges = da.histogram(a, bins=4, range=hist_range, density=True)
+    expected_hist, expected_edges = np.histogram(x, bins=4, range=(3, 3), density=True)
+    assert_eq(edges, expected_edges)
+    assert_eq(hist, expected_hist)
+
+
 def test_histogram_return_type():
     v = da.random.default_rng().random(100, chunks=10)
     bins = np.arange(0, 1.01, 0.01)

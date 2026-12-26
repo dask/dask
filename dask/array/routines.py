@@ -849,8 +849,11 @@ def searchsorted(a, v, side="left", sorter=None):
     return out
 
 
-def _linspace(bins_range):
+def _histogram_bin_edges(bins_range):
     bins, (start, stop) = bins_range
+    if start == stop:
+        # Match the range expansion used by np.histogram in each block.
+        start, stop = start - 0.5, stop + 0.5
     return np.linspace(start, stop, num=bins + 1)
 
 
@@ -1002,12 +1005,14 @@ def histogram(a, bins=None, range=None, normed=False, weights=None, density=None
         assert range is not None
         assert bins is not None
         if len(deps) == 0:
-            bins = np.linspace(range[0], range[1], num=bins + 1)
+            bins = _histogram_bin_edges(bins_range)
         else:
             linspace_name = "linspace-" + tokenize(bins_range)
 
             linspace_dsk = {
-                (linspace_name, 0): Task((linspace_name, 0), _linspace, bins_range)
+                (linspace_name, 0): Task(
+                    (linspace_name, 0), _histogram_bin_edges, bins_range
+                )
             }
             linspace_graph = HighLevelGraph.from_collections(
                 linspace_name, linspace_dsk, dependencies=deps
