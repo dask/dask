@@ -833,6 +833,29 @@ def test_concatenate_unknown_axes():
     assert_eq(c_x, np.concatenate([a_df.values, b_df.values], axis=1))
 
 
+@pytest.mark.parametrize("unknown_first", [True, False])
+def test_concatenate_unknown_axes_mixed_with_known(unknown_first):
+    known = da.ones((6, 3), chunks=3)
+    unknown = da.ones((6, 3), chunks=3)
+    unknown._chunks = ((np.nan, np.nan), (3,))
+    arrays = [unknown, known] if unknown_first else [known, unknown]
+
+    with pytest.raises(ValueError, match="allow_unknown_chunksizes=True"):
+        da.concatenate(arrays, axis=1)
+
+
+def test_concatenate_shapes_do_not_align():
+    msg = r"Shapes do not align: \[\(4, 3\), \(5, 2\)\]"
+    with pytest.raises(ValueError, match=msg):
+        da.concatenate([da.ones((4, 3)), da.ones((5, 2))], axis=1)
+
+    # The unknown size along the concatenated axis is not the problem here
+    x = da.ones((6, 3), chunks=3)
+    x._chunks = ((np.nan, np.nan), (3,))
+    with pytest.raises(ValueError, match="Shapes do not align"):
+        da.concatenate([x, da.ones((4, 2))], axis=0)
+
+
 def test_concatenate_flatten():
     x = np.array([1, 2])
     y = np.array([[3, 4], [5, 6]])
