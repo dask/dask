@@ -1069,6 +1069,36 @@ def test_late_dtype_overflow() -> None:
         assert "OverflowError" in str(exc.value)
 
 
+@pytest.mark.parametrize("blocksize", [None, 200])
+@pytest.mark.parametrize(
+    "tail, suggested",
+    [
+        ("b,\nc,true\n", "boolean"),  # missing value next to a boolean
+        ("b,\nc,\n", "boolean"),  # nothing but missing values
+        ("b,0\nc,1\n", "object"),
+        ("b,false\nc,maybe\n", "object"),
+    ],
+)
+def test_late_non_boolean(tail, suggested, blocksize):
+    """Don't cast a column inferred as bool from the sample with ``astype(bool)``,
+    which turns missing values and any non-empty string into True.
+    """
+    # The first 200 bytes hold the header and the "false" rows
+    text = "id,flag\n" + "a,false\n" * 24 + tail
+    with filetext(text) as fn:
+        ddf = dd.read_csv(fn, blocksize=blocksize)
+        assert ddf.flag.dtype == bool
+        with pytest.raises(ValueError, match="Mismatched dtypes found") as exc:
+            ddf.compute(scheduler="sync")
+        assert f"dtype={{'flag': '{suggested}'}}" in str(exc.value)
+        assert "assume_missing" not in str(exc.value)
+
+        # The suggested dtype works
+        dtype = {"flag": suggested}
+        res = dd.read_csv(fn, blocksize=blocksize, dtype=dtype)
+        assert_eq(res, pd.read_csv(fn, dtype=dtype), check_index=False)
+
+
 def test_assume_missing():
     text = "numbers,names,more_numbers,integers\n"
     for _ in range(1000):
