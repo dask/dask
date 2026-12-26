@@ -144,7 +144,9 @@ def test_loc_merged_index_comparison(npartitions):
 
     merged_pd = pdf0.merge(pdf1, on="c0")
     merged_dd = ddf0.merge(ddf1, on="c0")
-    assert_eq(merged_dd.loc[merged_dd.index == -1], merged_pd.loc[merged_pd.index == -1])
+    assert_eq(
+        merged_dd.loc[merged_dd.index == -1], merged_pd.loc[merged_pd.index == -1]
+    )
     if npartitions == 1:
         assert_eq(
             merged_dd.loc[merged_dd.index == 0], merged_pd.loc[merged_pd.index == 0]
