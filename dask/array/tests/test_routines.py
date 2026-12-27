@@ -1388,6 +1388,30 @@ def test_unique_kwargs(return_index, return_inverse, return_counts):
         assert_eq(e_r_d, e_r_a)
 
 
+@pytest.mark.parametrize("threshold", [0, 5])
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"return_counts": True},
+        {"return_index": True},
+        {"return_inverse": True},
+        {"return_counts": True, "return_index": True, "return_inverse": True},
+    ],
+)
+def test_unique_unknown_chunks(threshold, kwargs):
+    # gh-5377: filtering can leave empty chunks before and between nonempty
+    # ones, or filter out the entire array.
+    values = np.array([0, 0, 0, 4, 1, 4, 0, 0, 0, 1, 3, 2])
+    array = da.from_array(values, chunks=3)
+    filtered = array[array > threshold]
+
+    expected = np.unique(values[values > threshold], **kwargs)
+    actual = da.unique(filtered, **kwargs)
+
+    for result, reference in zip(actual, expected):
+        assert_eq(result, reference)
+
+
 @pytest.mark.parametrize("seed", [23, 796])
 @pytest.mark.parametrize(
     "shape, chunks",
