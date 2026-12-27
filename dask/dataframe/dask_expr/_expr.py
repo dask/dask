@@ -1570,7 +1570,7 @@ class ToTimestamp(Elemwise):
         try:
             sample = pd.period_range("2000-01-01", periods=4, freq=freq)
             return sample.to_timestamp(freq=self.freq, how=self.how).freq
-        except Exception:
+        except (TypeError, ValueError, OverflowError):
             return None
 
     @functools.cached_property
