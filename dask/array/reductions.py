@@ -1077,7 +1077,13 @@ def prefixscan_blelloch(func, preop, binop, x, axis=None, dtype=None, out=None):
     base_key = (name,)
 
     # Right now, the metadata for batches is incorrect, but this should be okay
-    batches = x.map_blocks(preop, axis=axis, keepdims=True, dtype=dtype)
+    # The dtype argument only sets the metadata of map_blocks.  Pass it to preop as
+    # well so that the block totals use the same dtype as the scan itself.
+    # Otherwise, e.g., float input with an integer dtype sums the untruncated
+    # values in each block, and later blocks start from the wrong prefix.
+    batches = x.map_blocks(
+        partial(preop, dtype=dtype), axis=axis, keepdims=True, dtype=dtype
+    )
     # We don't need the last index until the end
     *indices, _last_index = full_indices = [
         list(
