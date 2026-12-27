@@ -290,6 +290,7 @@ Array
    Array.mean
    Array.min
    Array.moment
+   Array.mT
    Array.name
    Array.nbytes
    Array.ndim
