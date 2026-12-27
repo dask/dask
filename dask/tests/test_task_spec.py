@@ -13,6 +13,7 @@ from dask._task_spec import (
     DataNode,
     DependenciesMapping,
     Dict,
+    GraphNode,
     List,
     Set,
     Task,
@@ -28,6 +29,7 @@ from dask._task_spec import (
 from dask.core import keys_in_tasks, reverse_dict
 from dask.sizeof import sizeof
 from dask.tokenize import tokenize
+from dask.typing import Key
 from dask.utils import funcname
 
 
@@ -1167,7 +1169,7 @@ def test_task_and_execute_graph_verify_values_without_iterating_mapping() -> Non
     cache = IterCountingDict({f"k_{i}": i for i in range(64)})
     task = Task("out", lambda a, b: a + b, TaskRef("k_1"), TaskRef("k_2"))
     alias = Alias("al", "k_3")
-    chain_dsk: dict[object, Task] = {
+    chain_dsk: dict[Key, GraphNode] = {
         "c_0": Task("c_0", lambda a: a + 1, TaskRef("k_0")),
     }
     for i in range(1, 20):
@@ -1278,6 +1280,7 @@ def test_task_substitute_and_call_preserve_parity_for_wide_deps_subclasses_and_c
         "a",
         "b",
     }, "duplicate identical GraphNode dependencies should match"
+    assert isinstance(subclass_renamed, MySubclass)
     assert (
         subclass_renamed.key == "sub2" and subclass_renamed.custom_kwarg_only == "val"
     ), "Task subclass rename should preserve extra slot fields"
