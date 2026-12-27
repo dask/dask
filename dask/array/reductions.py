@@ -516,6 +516,8 @@ def moment_agg(
     sum=np.sum,
     axis=None,
     computing_meta=False,
+    *,
+    nan_on_zero_dof: bool = False,
     **kwargs,
 ):
     if not isinstance(pairs, list):
@@ -550,12 +552,13 @@ def moment_agg(
 
     denominator = n.sum(axis=axis, **kwargs) - ddof
 
-    # taking care of the edge case with empty or all-nans array with ddof > 0
+    # Unlike NumPy, pandas returns NaN rather than infinity when N == ddof.
+    invalid = denominator <= 0 if nan_on_zero_dof else denominator < 0
     if isinstance(denominator, Number):
-        if denominator < 0:
+        if invalid:
             denominator = np.nan
     elif denominator is not np.ma.masked:
-        denominator[denominator < 0] = np.nan
+        denominator[invalid] = np.nan
 
     return divide(M, denominator, dtype=dtype)
 
@@ -807,7 +810,7 @@ def arg_chunk(func, argfunc, x, axis, offset_info):
         )
     except TypeError:
         # Array type doesn't support structured arrays (e.g., CuPy)
-        result = dict()
+        result = {}
 
     result["vals"] = vals
     result["arg"] = arg
@@ -823,7 +826,7 @@ def arg_combine(argfunc, data, axis=None, **kwargs):
         )
     except TypeError:
         # Array type doesn't support structured arrays (e.g., CuPy).
-        result = dict()
+        result = {}
 
     result["vals"] = vals
     result["arg"] = arg
@@ -1076,7 +1079,7 @@ def prefixscan_blelloch(func, preop, binop, x, axis=None, dtype=None, out=None):
     # Right now, the metadata for batches is incorrect, but this should be okay
     batches = x.map_blocks(preop, axis=axis, keepdims=True, dtype=dtype)
     # We don't need the last index until the end
-    *indices, last_index = full_indices = [
+    *indices, _last_index = full_indices = [
         list(
             product(
                 *[range(nb) if j != axis else [i] for j, nb in enumerate(x.numblocks)]
@@ -1246,7 +1249,7 @@ def cumreduction(
     indices = list(
         product(*[range(nb) if i != axis else [0] for i, nb in enumerate(x.numblocks)])
     )
-    dsk = dict()
+    dsk = {}
     for ind in indices:
         shape = tuple(x.chunks[i][ii] if i != axis else 1 for i, ii in enumerate(ind))
         dsk[(name, "extra") + ind] = (
