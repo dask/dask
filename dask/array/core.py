@@ -249,12 +249,19 @@ def slices_from_chunks(chunks):
       (slice(2, 4, None), slice(3, 6, None)),
       (slice(2, 4, None), slice(6, 9, None))]
     """
+    return list(_iter_slices_from_chunks(chunks))
+
+
+def _iter_slices_from_chunks(
+    chunks: tuple[tuple[int, ...], ...],
+) -> Iterator[tuple[slice, ...]]:
+    """Keep only the per-axis slices in memory while iterating over blocks."""
     cumdims = [cached_cumsum(bds, initial_zero=True) for bds in chunks]
     slices = [
         [slice(s, s + dim) for s, dim in zip(starts, shapes)]
         for starts, shapes in zip(cumdims, chunks)
     ]
-    return list(product(*slices))
+    return product(*slices)
 
 
 def graph_from_arraylike(
@@ -3685,10 +3692,9 @@ def from_array(
     if is_ndarray and not is_single_block and not lock:
         # eagerly slice numpy arrays to prevent memory blowup
         # GH5367, GH5601
-        slices = slices_from_chunks(chunks)
+        slices = _iter_slices_from_chunks(chunks)
         keys = product([name], *(range(len(bds)) for bds in chunks))
-        values = [x[slc] for slc in slices]
-        dsk = dict(zip(keys, values))
+        dsk = {key: x[slc] for key, slc in zip(keys, slices)}
 
     elif is_ndarray and is_single_block:
         # No slicing needed
@@ -5684,7 +5690,7 @@ def concatenate3(arrays):
     result = np.empty(shape=shape, dtype=dtype(deepfirst(arrays)))
 
     for idx, arr in zip(
-        slices_from_chunks(chunks), core.flatten(arrays, container=(list, tuple))
+        _iter_slices_from_chunks(chunks), core.flatten(arrays, container=(list, tuple))
     ):
         if hasattr(arr, "ndim"):
             while arr.ndim < ndim:

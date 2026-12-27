@@ -9,11 +9,11 @@ import numpy as np
 from dask import istask
 from dask.array._array_expr._expr import ArrayExpr
 from dask.array.core import (
+    _iter_slices_from_chunks,
     getter,
     getter_nofancy,
     graph_from_arraylike,
     normalize_chunks,
-    slices_from_chunks,
 )
 from dask.array.utils import meta_from_array
 from dask.utils import SerializableLock
@@ -111,10 +111,9 @@ class FromArray(IO):
         if is_ndarray and not is_single_block and not lock:
             # eagerly slice numpy arrays to prevent memory blowup
             # GH5367, GH5601
-            slices = slices_from_chunks(self.chunks)
+            slices = _iter_slices_from_chunks(self.chunks)
             keys = product([self._name], *(range(len(bds)) for bds in self.chunks))
-            values = [self.array[slc] for slc in slices]
-            dsk = dict(zip(keys, values))
+            dsk = {key: self.array[slc] for key, slc in zip(keys, slices)}
         elif is_ndarray and is_single_block:
             # No slicing needed
             dsk = {(self._name,) + (0,) * self.array.ndim: self.array}
