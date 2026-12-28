@@ -156,6 +156,29 @@ def test_map_overlap_divisions(df, pdf):
     assert not result.optimize().known_divisions
 
 
+def test_map_overlap_projection_new_column():
+    pdf = pd.DataFrame(
+        {"a": np.arange(20, dtype=float)},
+        index=pd.date_range("2023-01-01", periods=20, freq="s"),
+    )
+    df = from_pandas(pdf, npartitions=2)
+    df["test"] = 0
+
+    def add_col(data):
+        data = data.copy()
+        data["test"] = data["a"] + 1
+        return data
+
+    result = df.map_overlap(
+        add_col,
+        before=pd.Timedelta("2s"),
+        after=pd.Timedelta("2s"),
+        meta=add_col(pdf.assign(test=0)),
+    ).test
+    expected = pd.Series(pdf["a"] + 1, name="test")
+    assert_eq(result, expected)
+
+
 def test_map_partitions_partition_info(df):
     partitions = {i: df.get_partition(i).compute() for i in range(df.npartitions)}
 

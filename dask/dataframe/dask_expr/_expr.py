@@ -966,6 +966,7 @@ class MapOverlap(MapPartitions):
         "align_dataframes": False,
         "token": None,
     }
+    required_columns: ClassVar[None] = None
 
     @functools.cached_property
     def _kwargs(self) -> dict:
