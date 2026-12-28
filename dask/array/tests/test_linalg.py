@@ -1138,3 +1138,32 @@ def test_norm_implemented_errors(shape, chunks, axis, norm, keepdims):
     if len(shape) > 2 and len(axis) == 2:
         with pytest.raises(NotImplementedError):
             da.linalg.norm(d, ord=norm, axis=axis, keepdims=keepdims)
+
+
+@pytest.mark.parametrize("axis", [None, 1, (2, 0), (-1, -2)])
+@pytest.mark.parametrize("ord", [0, 1, 2, 3, -1, np.inf, -np.inf])
+@pytest.mark.parametrize("keepdims", [True, False])
+def test_vector_norm(axis, ord, keepdims):
+    x = np.arange(1, 61).reshape(3, 4, 5).astype("complex64") + 2j
+    a = da.from_array(x, chunks=(2, 2, 3))
+    result = da.linalg.vector_norm(a, axis=axis, ord=ord, keepdims=keepdims)
+    axes = tuple(range(x.ndim)) if axis is None else np.atleast_1d(axis)
+    flat = np.moveaxis(x, axes, range(len(axes)))
+    flat = flat.reshape((-1, *flat.shape[len(axes) :]))
+    expected = np.linalg.norm(flat, axis=0, ord=ord)
+    if keepdims:
+        expected = np.expand_dims(expected, tuple(axes))
+    assert_eq(result, expected)
+
+
+def test_vector_norm_integer():
+    x = da.from_array(np.array([30000, 40000], dtype=np.uint16), chunks=1)
+    assert_eq(da.linalg.vector_norm(x), np.float64(50000))
+
+
+def test_vector_norm_invalid_arguments():
+    x = da.ones((3, 4), chunks=2)
+    with pytest.raises(ValueError, match="repeated axis"):
+        da.linalg.vector_norm(x, axis=(0, -2))
+    with pytest.raises(ValueError, match="Invalid norm order"):
+        da.linalg.vector_norm(x, ord="fro")

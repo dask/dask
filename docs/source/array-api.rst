@@ -366,6 +366,7 @@ Linear Algebra
    linalg.lstsq
    linalg.lu
    linalg.norm
+   linalg.vector_norm
    linalg.qr
    linalg.solve
    linalg.solve_triangular

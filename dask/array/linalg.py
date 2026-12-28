@@ -16,6 +16,7 @@ from dask.array.utils import (
     meta_from_array,
     solve_triangular_safe,
     svd_flip,
+    validate_axis,
 )
 from dask.base import tokenize, wait
 from dask.blockwise import blockwise
@@ -1545,3 +1546,31 @@ def norm(x, ord=None, axis=None, keepdims=False):
         r = (r**ord).sum(axis=axis, keepdims=keepdims) ** (1.0 / ord)
 
     return r
+
+
+def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
+    """Compute vector norms over one or more axes without flattening chunks.
+
+    Unlike :func:`norm`, a tuple of axes describes a single vector per
+    remaining index, even when exactly two axes are reduced. With no axis
+    specified, all elements form one vector.
+    """
+    if isinstance(axis, tuple):
+        axis = validate_axis(axis, x.ndim)
+        if len(set(axis)) != len(axis):
+            raise ValueError("repeated axis")
+    if ord in ("fro", "nuc"):
+        raise ValueError("Invalid norm order for vectors.")
+    if x.dtype.kind in "biu":
+        x = x.astype(np.float64)
+    magnitude = abs(x)
+    if ord == np.inf:
+        return magnitude.max(axis=axis, keepdims=keepdims)
+    if ord == -np.inf:
+        return magnitude.min(axis=axis, keepdims=keepdims)
+    if ord == 0:
+        magnitude = (magnitude != 0).astype(magnitude.dtype)
+    elif ord != 1:
+        magnitude = magnitude**ord
+    total = magnitude.sum(axis=axis, keepdims=keepdims)
+    return total if ord in (0, 1) else total ** (1.0 / ord)
