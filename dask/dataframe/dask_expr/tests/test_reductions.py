@@ -117,6 +117,28 @@ def test_drop_duplicates_duplicate_columns(npartitions):
     assert_eq(ddf_diff.drop_duplicates(), pdf_diff.drop_duplicates())
 
 
+def test_sort_values_duplicate_columns():
+    pdf0 = pd.DataFrame({"c0": [1, 2, 1, 3], "c1": [1, 2, 1, 3]})
+    pdf1 = pd.DataFrame({"c0": [1, 4, 1, 5]})
+    ddf0 = from_pandas(pdf0, npartitions=2)
+    ddf1 = from_pandas(pdf1, npartitions=2)
+
+    pdf = pd.concat([pdf0, pdf1], axis=1)
+    ddf = concat([ddf0, ddf1], axis=1)
+    assert_eq(ddf.sort_values("c1"), pdf.sort_values("c1"))
+
+
+def test_set_index_duplicate_columns():
+    pdf0 = pd.DataFrame({"c0": [1, 2, 1, 3], "c1": [1, 2, 1, 3]})
+    pdf1 = pd.DataFrame({"c0": [1, 4, 1, 5]})
+    ddf0 = from_pandas(pdf0, npartitions=2)
+    ddf1 = from_pandas(pdf1, npartitions=2)
+
+    pdf = pd.concat([pdf0, pdf1], axis=1)
+    ddf = concat([ddf0, ddf1], axis=1)
+    assert_eq(ddf.set_index("c1"), pdf.set_index("c1"))
+
+
 @pytest.mark.parametrize("split_every", [False, None, 5])
 @pytest.mark.parametrize("split_out", [1, True])
 def test_value_counts(pdf, df, split_every, split_out):
