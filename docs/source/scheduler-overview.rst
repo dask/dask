@@ -158,8 +158,13 @@ context is "spawn", but you can set a different one:
 
 .. _different contexts: https://docs.python.org/3/library/multiprocessing.html#contexts-and-start-methods
 
-For more information on the individual options for each scheduler, see the
-docstrings for each scheduler ``get`` function.
+For scheduler-specific keyword arguments, see the ``get`` docstrings for the
+`threaded scheduler <https://github.com/dask/dask/blob/main/dask/threaded.py>`_
+and the `multiprocessing scheduler
+<https://github.com/dask/dask/blob/main/dask/multiprocessing.py>`_.
+For example, both accept ``num_workers`` and ``pool``, and the multiprocessing
+scheduler also accepts ``chunksize`` to control how many tasks are batched
+together when submitting work to the process pool.
 
 
 Debugging the schedulers
