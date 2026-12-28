@@ -11,7 +11,7 @@ from fsspec.core import open_files
 from packaging.version import Version
 
 import dask.bag as db
-from dask.utils import tmpdir
+from dask.utils import tmpdir, tmpfile
 from dask.utils_test import xdist_worker_port
 
 aiohttp = pytest.importorskip("aiohttp")
@@ -211,12 +211,11 @@ def test_bag():
     b.compute()
 
 
-@pytest.mark.network
-def test_read_csv():
+def test_read_csv(dir_server):
     dd = pytest.importorskip("dask.dataframe")
-    url = (
-        "https://raw.githubusercontent.com/weierophinney/pastebin/"
-        "master/public/js-src/dojox/data/tests/stores/patterns.csv"
-    )
-    b = dd.read_csv(url)
-    b.compute()
+    with tmpfile("csv", dir=dir_server) as path:
+        with open(path, "wb") as f:
+            f.write(b"id,value\n1,10\n2,20\n")
+        df = dd.read_csv(root + os.path.basename(path)).compute()
+
+    assert df.to_dict("list") == {"id": [1, 2], "value": [10, 20]}
