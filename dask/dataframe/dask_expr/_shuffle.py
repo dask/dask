@@ -18,6 +18,7 @@ from dask.dataframe.core import _concat
 from dask.dataframe.dask_expr._expr import (
     Assign,
     Blockwise,
+    Drop,
     Expr,
     Filter,
     PartitionsFiltered,
@@ -290,6 +291,11 @@ class RearrangeByColumn(ShuffleBase):
             return shuffled[index_added.columns[0]]
 
         # Drop "_partitions" column and return
+        if not shuffled._meta.columns.is_unique:
+            drop_cols = [
+                c for c in ("_partitions", "_partitions_0") if c in shuffled.columns
+            ]
+            return Drop(shuffled, columns=drop_cols)
         return shuffled[
             [c for c in shuffled.columns if c not in ["_partitions", "_partitions_0"]]
         ]
@@ -1088,7 +1094,10 @@ class SortValues(BaseSetIndexSortValues):
             method=self.shuffle_method,
             options=self.options,
         )
-        shuffled = Projection(shuffled, self.frame.columns)
+        if not shuffled._meta.columns.is_unique:
+            shuffled = Drop(shuffled, columns=["_partitions"])
+        else:
+            shuffled = Projection(shuffled, self.frame.columns)
         return SortValuesBlockwise(
             shuffled, self.sort_function, self.sort_function_kwargs
         )
@@ -1175,9 +1184,12 @@ class SetPartition(SetIndex):
             method=self.shuffle_method,
             options=self.options,
         )
-        shuffled = Projection(
-            shuffled, [c for c in assigned.columns if c != "_partitions"]
-        )
+        if not shuffled._meta.columns.is_unique:
+            shuffled = Drop(shuffled, columns=["_partitions"])
+        else:
+            shuffled = Projection(
+                shuffled, [c for c in assigned.columns if c != "_partitions"]
+            )
 
         if isinstance(self._other, Expr):
             drop, set_name = True, "_index"

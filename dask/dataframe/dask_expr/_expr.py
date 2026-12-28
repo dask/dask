@@ -1983,6 +1983,8 @@ class Drop(Elemwise):
     _preserves_partitioning_information = True
 
     def _simplify_down(self):
+        if not self.frame._meta.columns.is_unique:
+            return
         col_op = self.operand("columns")
         if is_scalar(col_op):
             col_op = [col_op]
