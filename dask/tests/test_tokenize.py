@@ -1058,10 +1058,15 @@ def test_tokenize_numpy_matrix():
 @pytest.mark.skipif("not sp")
 @pytest.mark.parametrize("cls_name", ("dok",))
 def test_tokenize_dense_sparse_array(cls_name):
-    rng = np.random.RandomState(1234)
+    from dask.array.scipy_compat import SCIPY_GE_115
+
+    rng = np.random.default_rng(1234) if SCIPY_GE_115 else np.random.RandomState(1234)
 
     with assert_scipy_sparse_matrix_deprecated():
-        a = sp.rand(10, 100, random_state=rng).asformat(cls_name)
+        if SCIPY_GE_115:
+            a = sp.rand(10, 100, rng=rng).asformat(cls_name)
+        else:
+            a = sp.rand(10, 100, random_state=rng).asformat(cls_name)
         b = a.copy()
 
         assert check_tokenize(a) == check_tokenize(b)
