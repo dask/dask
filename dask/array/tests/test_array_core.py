@@ -2157,6 +2157,27 @@ def test_store():
     pytest.raises(ValueError, lambda: store([at, bt], [at, bt]))
 
 
+@pytest.mark.parametrize("compute", [True, False])
+def test_store_same_source_equal_targets(compute):
+    source = da.ones(4, chunks=2)
+    a, b = np.zeros(4), np.zeros(4)
+    result = store([source, source], [a, b], compute=compute)
+    if not compute:
+        dask.compute(*result)
+    np.testing.assert_array_equal(a, np.ones(4))
+    np.testing.assert_array_equal(b, np.ones(4))
+
+
+def test_store_separate_calls_equal_targets():
+    source = da.ones(4, chunks=2)
+    a, b = np.zeros(4), np.zeros(4)
+    first = store(source, a, compute=False, lock=False)
+    second = store(source, b, compute=False, lock=False)
+    dask.compute(first, second)
+    np.testing.assert_array_equal(a, np.ones(4))
+    np.testing.assert_array_equal(b, np.ones(4))
+
+
 def test_store_regions():
     d = da.ones((4, 4, 4), dtype=int, chunks=(2, 2, 2))
     a, b = d + 1, d + 2
