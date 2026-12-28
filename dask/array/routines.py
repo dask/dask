@@ -45,7 +45,7 @@ from dask.base import is_dask_collection, tokenize
 from dask.core import flatten
 from dask.delayed import Delayed, unpack_collections
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import apply, derived_from, funcname, is_arraylike, is_cupy_type
+from dask.utils import M, apply, derived_from, funcname, is_arraylike, is_cupy_type
 
 # save built-in for histogram functions which use range as a kwarg.
 _range = range
@@ -1970,7 +1970,24 @@ def union1d(ar1, ar2):
 
 @derived_from(np)
 def ravel(array_like):
-    return asanyarray(array_like).reshape((-1,))
+    a = asanyarray(array_like)
+    if (
+        a.ndim == 2
+        and np.isnan(a.shape[0])
+        and not np.isnan(a.shape[1])
+        and len(a.chunks[1]) == 1
+    ):
+        # Each block contains whole rows, so flattening blocks keeps C order.
+        width = a.shape[1]
+        chunks = (tuple(size * width if width else 0 for size in a.chunks[0]),)
+        name = "ravel-" + tokenize(a)
+        dsk = {
+            (name, i): Task((name, i), M.reshape, TaskRef((a.name, i, 0)), (-1,))
+            for i in range(a.numblocks[0])
+        }
+        graph = HighLevelGraph.from_collections(name, dsk, dependencies=[a])
+        return Array(graph, name, chunks, meta=meta_from_array(a, ndim=1))
+    return a.reshape((-1,))
 
 
 @derived_from(np)
