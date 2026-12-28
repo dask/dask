@@ -2634,6 +2634,18 @@ def test_drop_set(df, pdf):
     assert_eq(df.drop(columns={"x"}), pdf.drop(columns={"x"}))
 
 
+def test_drop_duplicate_columns():
+    pdf = pd.concat(
+        [pd.DataFrame({"c0": [1, 2, 3, 4]}), pd.DataFrame({"c0": [1, 2, 3, 4]})],
+        axis=1,
+    )
+    pdf["x"] = 1
+    ddf = from_pandas(pdf, npartitions=2)
+    result = ddf.drop(columns="x")
+    assert list(result.columns) == ["c0", "c0"]
+    assert_eq(result, pdf.drop(columns="x"))
+
+
 def test_drop_tuple_column():
     pdf = pd.DataFrame(
         [[1, 2, 3], [4, 5, 6]], columns=[("c0", "c1"), ("c2", "c3"), "c0"]
