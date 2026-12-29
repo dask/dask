@@ -3003,16 +3003,23 @@ def test_array_api_concat_and_cumulative_defaults():
 
 
 @pytest.mark.parametrize(
-    "name,np_name,identity",
-    [
-        ("cumulative_sum", "cumulative_sum", 0),
-        ("cumulative_prod", "cumulative_prod", 1),
-    ],
+    "name,identity",
+    [("cumulative_sum", 0), ("cumulative_prod", 1)],
 )
-def test_array_api_cumulative_include_initial(name, np_name, identity):
+def test_array_api_cumulative_include_initial(name, identity):
+    # np.cumulative_sum/cumulative_prod only exist on NumPy >= 2.0, so
+    # expected values are built from np.cumsum/np.cumprod plus a manually
+    # prepended identity, which matches NumPy >= 2.0 semantics.
     assert name in da.__all__
-    np_func = getattr(np, np_name)
+    np_func = getattr(np, name.replace("cumulative_", "cum"))
     func = getattr(da, name)
+
+    def with_initial(arr, axis, **kwargs):
+        result = np_func(arr, axis=axis, **kwargs)
+        shape = list(arr.shape)
+        shape[axis] = 1
+        initial = np.full(shape, identity, dtype=result.dtype)
+        return np.concatenate([initial, result], axis=axis)
 
     np_x = np.arange(1, 7).reshape(2, 3)
     x = da.from_array(np_x, chunks=(1, 2))
@@ -3020,7 +3027,7 @@ def test_array_api_cumulative_include_initial(name, np_name, identity):
         assert_eq(func(x, axis=axis), np_func(np_x, axis=axis))
         assert_eq(
             func(x, axis=axis, include_initial=True),
-            np_func(np_x, axis=axis, include_initial=True),
+            with_initial(np_x, axis),
         )
         assert_eq(
             func(x, axis=axis, dtype="float32"),
@@ -3028,12 +3035,11 @@ def test_array_api_cumulative_include_initial(name, np_name, identity):
         )
         assert_eq(
             func(x, axis=axis, dtype="float32", include_initial=True),
-            np_func(np_x, axis=axis, dtype="float32", include_initial=True),
+            with_initial(np_x, axis, dtype="float32"),
         )
 
-    # axis=None flattens first, matching cumsum/cumprod (NumPy's
-    # cumulative_sum/cumulative_prod raise for multi-dimensional input)
-    flat_np = getattr(np, name.replace("cumulative_", "cum"))(np_x)
+    # axis=None flattens first, matching cumsum/cumprod
+    flat_np = np_func(np_x)
     assert_eq(func(x), flat_np)
     assert_eq(func(x, include_initial=True), np.concatenate([[identity], flat_np]))
 
@@ -3042,17 +3048,14 @@ def test_array_api_cumulative_include_initial(name, np_name, identity):
     x_empty = da.from_array(np_empty, chunks=(1, 2))
     assert_eq(
         func(x_empty, axis=0, include_initial=True),
-        np_func(np_empty, axis=0, include_initial=True),
+        with_initial(np_empty, 0),
     )
 
     # Small integer dtypes are promoted as for cumsum/cumprod
     np_small = np.array([1, 2, 3], dtype="int16")
     x_small = da.from_array(np_small, chunks=2)
     assert_eq(func(x_small), np_func(np_small))
-    assert_eq(
-        func(x_small, include_initial=True),
-        np_func(np_small, include_initial=True),
-    )
+    assert_eq(func(x_small, include_initial=True), with_initial(np_small, 0))
 
     with pytest.raises(AxisError):
         func(x, axis=2)
