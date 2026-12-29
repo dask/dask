@@ -1945,7 +1945,33 @@ class Array(DaskMethodsMixin):
             if value.ndim:
                 value = broadcast_to(value, self[key].shape)
 
-            y = where(key, value, self)
+            if (
+                key.dtype == bool
+                and key.ndim == self.ndim
+                and value.ndim == 0
+                and all(isinstance(a._meta, np.ndarray) for a in (self, key, value))
+                and (np.ma.isMA(self._meta) or np.ma.isMA(value._meta))
+            ):
+                # np.where discards masks. Reuse the chunk assignment routine,
+                # which also respects hard masks and copies before modifying.
+                inds = tuple(range(self.ndim))
+                meta = self._meta
+                if not np.ma.isMA(meta):
+                    meta = meta.view(np.ma.MaskedArray)
+                y = blockwise(
+                    _setitem_masked_bool,
+                    inds,
+                    self,
+                    inds,
+                    key,
+                    inds,
+                    value,
+                    (),
+                    dtype=self.dtype,
+                    meta=meta,
+                )
+            else:
+                y = where(key, value, self)
             # FIXME does any backend allow mixed ops vs. numpy?
             # If yes, is it wise to let them change the meta?
             self._meta = y._meta
@@ -5083,6 +5109,12 @@ def broadcast_shapes(*shapes):
             )
         out.append(dim)
     return tuple(reversed(out))
+
+
+def _setitem_masked_bool(x, key, value):
+    from dask.array.slicing import setitem
+
+    return setitem(x, value, [key])
 
 
 def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
