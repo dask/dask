@@ -53,13 +53,23 @@ def test_map_partitions_keyword_collection_broadcast(df, as_series, method):
 
     with pytest.warns(UserWarning, match="keyword argument 'other'.*whole collection"):
         result = apply(other=other)
-    assert_eq(result.compute(), pd.Series([100] * 10, name="length"), check_divisions=False, check_index=False)
+    assert_eq(
+        result.compute(),
+        pd.Series([100] * 10, name="length"),
+        check_divisions=False,
+        check_index=False,
+    )
 
     with warnings.catch_warnings():
         warnings.simplefilter("error", UserWarning)
         local = apply(other)
         single = apply(other.repartition(npartitions=1))
-    assert_eq(local, pd.Series([10] * 10, name="length"), check_divisions=False, check_index=False)
+    assert_eq(
+        local,
+        pd.Series([10] * 10, name="length"),
+        check_divisions=False,
+        check_index=False,
+    )
     assert_eq(single, result.compute(), check_divisions=False, check_index=False)
 
 
