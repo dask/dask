@@ -578,6 +578,32 @@ def test_categorical(tmpdir, write_engine, read_engine):
     assert (df.x == ddf2.x.compute()).all()
 
 
+@PYARROW_MARK
+@pytest.mark.parametrize("append", [False, True])
+def test_unknown_categories_with_different_code_widths(tmp_path, append):
+    pdf = pd.DataFrame({"x": ["a"] * 129 + [f"b{i}" for i in range(129)]})
+    ddf = dd.from_pandas(pdf, npartitions=2).astype("category")
+    if append:
+        ddf.partitions[0].to_parquet(tmp_path)
+        ddf.partitions[1].to_parquet(tmp_path, append=True)
+    else:
+        ddf.to_parquet(tmp_path)
+
+    result = dd.read_parquet(tmp_path).compute()
+    assert isinstance(result.x.dtype, pd.CategoricalDtype)
+    pd.testing.assert_frame_equal(result.astype(pdf.dtypes), pdf)
+
+
+@PYARROW_MARK
+def test_unknown_categories_respect_explicit_schema(tmp_path):
+    pdf = pd.DataFrame({"x": ["a", "b"]})
+    ddf = dd.from_pandas(pdf, npartitions=1).astype("category")
+    ddf.to_parquet(tmp_path, schema={"x": pa.string()})
+    schema = pq.read_schema(tmp_path / "part.0.parquet")
+    assert pa.types.is_string(schema.field("x").type)
+    assert pd.read_parquet(tmp_path).x.tolist() == ["a", "b"]
+
+
 @pytest.mark.parametrize("metadata_file", [False, True])
 def test_append(tmpdir, engine, metadata_file):
     """Test that appended parquet equal to the original one."""
