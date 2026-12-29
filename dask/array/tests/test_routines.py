@@ -2949,24 +2949,24 @@ def test_array_api_namespace_aliases(array_api_name, numpy_name):
 
 
 @pytest.mark.parametrize(
-    "name,shape,dtype",
+    "name,np_name,shape,dtype",
     [
-        ("acos", (4,), "float64"),
-        ("acosh", (4,), "float64"),
-        ("asin", (4,), "float64"),
-        ("asinh", (4,), "float64"),
-        ("atan", (4,), "float64"),
-        ("atan2", (4,), "float64"),
-        ("atanh", (4,), "float64"),
-        ("bitwise_invert", (4,), "int64"),
-        ("bitwise_left_shift", (4,), "int64"),
-        ("bitwise_right_shift", (4,), "int64"),
-        ("pow", (4,), "int64"),
-        ("cumulative_prod", (6,), "int64"),
-        ("cumulative_sum", (6,), "int64"),
+        ("acos", "arccos", (4,), "float64"),
+        ("acosh", "arccosh", (4,), "float64"),
+        ("asin", "arcsin", (4,), "float64"),
+        ("asinh", "arcsinh", (4,), "float64"),
+        ("atan", "arctan", (4,), "float64"),
+        ("atan2", "arctan2", (4,), "float64"),
+        ("atanh", "arctanh", (4,), "float64"),
+        ("bitwise_invert", "invert", (4,), "int64"),
+        ("bitwise_left_shift", "left_shift", (4,), "int64"),
+        ("bitwise_right_shift", "right_shift", (4,), "int64"),
+        ("pow", "power", (4,), "int64"),
+        ("cumulative_prod", "cumprod", (6,), "int64"),
+        ("cumulative_sum", "cumsum", (6,), "int64"),
     ],
 )
-def test_array_api_aliases_compute(name, shape, dtype):
+def test_array_api_aliases_compute(name, np_name, shape, dtype):
     rng = np.random.default_rng(42)
     if name in {"asin", "atanh"}:
         np_x = rng.uniform(-0.5, 0.5, size=shape)
@@ -2979,7 +2979,7 @@ def test_array_api_aliases_compute(name, shape, dtype):
 
     x = da.from_array(np_x.astype(dtype), chunks=2)
     func = getattr(da, name)
-    np_func = getattr(np, name)
+    np_func = getattr(np, np_name)
     if name in {"bitwise_left_shift", "bitwise_right_shift"}:
         assert_eq(func(x, 1), np_func(np_x.astype(dtype), 1))
     elif name == "pow":
@@ -3009,7 +3009,7 @@ def test_matrix_transpose(shape, chunks):
     assert "matrix_transpose" in da.__all__
     np_x = np.arange(np.prod(shape)).reshape(shape)
     x = da.from_array(np_x, chunks=chunks)
-    assert_eq(da.matrix_transpose(x), np.matrix_transpose(np_x))
+    assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
     assert da.linalg.matrix_transpose is da.matrix_transpose
 
 

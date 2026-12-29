@@ -1149,7 +1149,7 @@ def test_linalg_array_api_aliases():
     np_b = np.arange(24, dtype="float64").reshape(4, 6)
     a = da.from_array(np_a, chunks=(2, 2))
     b = da.from_array(np_b, chunks=(2, 3))
-    assert_eq(da.linalg.matmul(a, b), np.linalg.matmul(np_a, np_b))
+    assert_eq(da.linalg.matmul(a, b), np.matmul(np_a, np_b))
     assert_eq(
         da.linalg.tensordot(a, b, axes=1),
         np.tensordot(np_a, np_b, axes=1),
@@ -1157,7 +1157,7 @@ def test_linalg_array_api_aliases():
 
     np_x = np.arange(24, dtype="float64").reshape(2, 3, 4)
     x = da.from_array(np_x, chunks=(1, 2, 2))
-    assert_eq(da.linalg.matrix_transpose(x), np.linalg.matrix_transpose(np_x))
+    assert_eq(da.linalg.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
 
 
 @pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 2)), ((2, 3, 4), (1, 2, 2))])
