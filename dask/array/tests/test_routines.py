@@ -2939,8 +2939,6 @@ def test_pickle_vectorized_routines():
         ("bitwise_right_shift", "right_shift"),
         ("pow", "power"),
         ("concat", "concatenate"),
-        ("cumulative_prod", "cumprod"),
-        ("cumulative_sum", "cumsum"),
     ],
 )
 def test_array_api_namespace_aliases(array_api_name, numpy_name):
@@ -3002,6 +3000,64 @@ def test_array_api_concat_and_cumulative_defaults():
     x = da.from_array(np_x, chunks=(1, 2))
     assert_eq(da.cumulative_sum(x), np.cumsum(np_x))
     assert_eq(da.cumulative_prod(x, axis=0), np.cumprod(np_x, axis=0))
+
+
+@pytest.mark.parametrize(
+    "name,np_name,identity",
+    [
+        ("cumulative_sum", "cumulative_sum", 0),
+        ("cumulative_prod", "cumulative_prod", 1),
+    ],
+)
+def test_array_api_cumulative_include_initial(name, np_name, identity):
+    assert name in da.__all__
+    np_func = getattr(np, np_name)
+    func = getattr(da, name)
+
+    np_x = np.arange(1, 7).reshape(2, 3)
+    x = da.from_array(np_x, chunks=(1, 2))
+    for axis in [0, 1, -1]:
+        assert_eq(func(x, axis=axis), np_func(np_x, axis=axis))
+        assert_eq(
+            func(x, axis=axis, include_initial=True),
+            np_func(np_x, axis=axis, include_initial=True),
+        )
+        assert_eq(
+            func(x, axis=axis, dtype="float32"),
+            np_func(np_x, axis=axis, dtype="float32"),
+        )
+        assert_eq(
+            func(x, axis=axis, dtype="float32", include_initial=True),
+            np_func(np_x, axis=axis, dtype="float32", include_initial=True),
+        )
+
+    # axis=None flattens first, matching cumsum/cumprod (NumPy's
+    # cumulative_sum/cumulative_prod raise for multi-dimensional input)
+    flat_np = getattr(np, name.replace("cumulative_", "cum"))(np_x)
+    assert_eq(func(x), flat_np)
+    assert_eq(func(x, include_initial=True), np.concatenate([[identity], flat_np]))
+
+    # Empty input along the reduction axis
+    np_empty = np.empty((0, 3))
+    x_empty = da.from_array(np_empty, chunks=(1, 2))
+    assert_eq(
+        func(x_empty, axis=0, include_initial=True),
+        np_func(np_empty, axis=0, include_initial=True),
+    )
+
+    # Small integer dtypes are promoted as for cumsum/cumprod
+    np_small = np.array([1, 2, 3], dtype="int16")
+    x_small = da.from_array(np_small, chunks=2)
+    assert_eq(func(x_small), np_func(np_small))
+    assert_eq(
+        func(x_small, include_initial=True),
+        np_func(np_small, include_initial=True),
+    )
+
+    with pytest.raises(AxisError):
+        func(x, axis=2)
+    with pytest.raises(AxisError):
+        func(x, axis=2, include_initial=True)
 
 
 @pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])

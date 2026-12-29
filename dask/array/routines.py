@@ -32,7 +32,7 @@ from dask.array.core import (
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
 from dask.array.numpy_compat import NUMPY_GE_200, moveaxis
-from dask.array.reductions import reduction
+from dask.array.reductions import cumprod, cumsum, reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
     array_safe,
@@ -133,6 +133,108 @@ def can_cast(from_, to, /):
     if not isinstance(from_, type) and hasattr(from_, "dtype"):
         from_ = from_.dtype
     return bool(np.can_cast(from_, to))
+
+
+def _cumulative(
+    func, x, /, *, axis, dtype, include_initial, identity
+):
+    x = asarray(x)
+    if axis is None:
+        # Match cumsum/cumprod, which operate on the flattened array
+        # when axis is None.
+        x = x.reshape(-1)
+        axis = 0
+    else:
+        axis = validate_axis(axis, x.ndim)
+    result = func(x, axis=axis, dtype=dtype)
+    if not include_initial:
+        return result
+    shape = list(x.shape)
+    shape[axis] = 1
+    initial = ones(shape, dtype=result.dtype, chunks=shape) * identity
+    return concatenate([initial, result], axis=axis)
+
+
+def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
+    """Compute the cumulative sum of an array along a given axis.
+
+    This is the Array API standard equivalent of ``cumsum`` with support
+    for the ``include_initial`` parameter.
+
+    Parameters
+    ----------
+    x : Array
+        Input array of one or more dimensions.
+    axis : int, optional
+        Axis along which to compute the cumulative sum. If ``None``, the
+        input is flattened first. Default is None.
+    dtype : dtype, optional
+        Data type of the output. If ``None``, the output data type is
+        resolved as for ``cumsum``.
+    include_initial : bool, optional
+        Whether to prepend the additive identity (zero) as the first
+        element along ``axis``. Default is False.
+
+    Returns
+    -------
+    out : Array
+        The cumulative sum, with shape ``x.shape`` (or the flattened shape
+        when ``axis`` is None), except that the size of ``axis`` is
+        increased by one when ``include_initial`` is True.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([1, 2, 3], chunks=2)
+    >>> da.cumulative_sum(x).compute()
+    array([1, 3, 6])
+    >>> da.cumulative_sum(x, include_initial=True).compute()
+    array([0, 1, 3, 6])
+    """
+    return _cumulative(
+        cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
+    )
+
+
+def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
+    """Compute the cumulative product of an array along a given axis.
+
+    This is the Array API standard equivalent of ``cumprod`` with support
+    for the ``include_initial`` parameter.
+
+    Parameters
+    ----------
+    x : Array
+        Input array of one or more dimensions.
+    axis : int, optional
+        Axis along which to compute the cumulative product. If ``None``,
+        the input is flattened first. Default is None.
+    dtype : dtype, optional
+        Data type of the output. If ``None``, the output data type is
+        resolved as for ``cumprod``.
+    include_initial : bool, optional
+        Whether to prepend the multiplicative identity (one) as the first
+        element along ``axis``. Default is False.
+
+    Returns
+    -------
+    out : Array
+        The cumulative product, with shape ``x.shape`` (or the flattened
+        shape when ``axis`` is None), except that the size of ``axis`` is
+        increased by one when ``include_initial`` is True.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([1, 2, 3], chunks=2)
+    >>> da.cumulative_prod(x).compute()
+    array([1, 2, 6])
+    >>> da.cumulative_prod(x, include_initial=True).compute()
+    array([1, 1, 2, 6])
+    """
+    return _cumulative(
+        cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
+    )
 
 
 @derived_from(np)

@@ -495,6 +495,8 @@ try:
         corrcoef,
         count_nonzero,
         cov,
+        cumulative_prod,
+        cumulative_sum,
         delete,
         diff,
         digitize,
@@ -875,6 +877,8 @@ if _array_expr_enabled():
         argmin = raise_not_implemented_error("argmin")
         argtopk = raise_not_implemented_error("argtopk")
         cumprod = raise_not_implemented_error("cumprod")
+        cumulative_prod = raise_not_implemented_error("cumulative_prod")
+        cumulative_sum = raise_not_implemented_error("cumulative_sum")
         cumsum = raise_not_implemented_error("cumsum")
         median = raise_not_implemented_error("median")
         nanargmax = raise_not_implemented_error("nanargmax")
@@ -990,6 +994,4 @@ bitwise_invert = invert
 bitwise_left_shift = left_shift
 bitwise_right_shift = right_shift
 concat = concatenate
-cumulative_prod = cumprod
-cumulative_sum = cumsum
 pow = power
