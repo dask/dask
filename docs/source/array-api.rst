@@ -47,6 +47,7 @@ Top level functions
    block
    blockwise
    broadcast_arrays
+   broadcast_shapes
    broadcast_to
    cbrt
    coarsen
