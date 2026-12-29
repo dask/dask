@@ -169,7 +169,7 @@ psutil = "*"
 pytables = "*"
 python-graphviz = "*"
 requests = "*"  # Optional dependency of fsspec
-# scikit-image = "*"  # Temporarily in feature.optional-problematic below
+scikit-image = "*"
 scikit-learn = "*"
 scipy = "*"
 sparse = "*"
@@ -186,7 +186,6 @@ zarr = "*"  # Dependency google-crc32c does not release the GIL
 
 # Optional dependencies with even patchier compatibility
 [feature.optional-problematic.dependencies]
-scikit-image = "*"  # Not availiable for 3.15
 tiledb-py = "*"  # Not available for 3.14t and 3.15
 
 [feature.optional-problematic.target.linux-64.dependencies]
@@ -196,6 +195,7 @@ crick = "*"  # Not available for >=3.14 and linux-aarch64
 [feature.optional-problematic.target.win-64.dependencies]
 python-cityhash = "*"  # Not available for 3.14t, 3.15, and linux-aarch64
 crick = "*"  # Not available for 3.14, 3.14t, and linux-aarch64
+
 [feature.optional-problematic.target.osx-arm64.dependencies]
 python-cityhash = "*"  # Not available for 3.14t, 3.15, and linux-aarch64
 crick = "*"  # Not available for 3.14, 3.14t, and linux-aarch64
