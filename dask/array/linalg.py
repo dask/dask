@@ -12,6 +12,7 @@ from dask.array import routines as _routines
 from dask.array.core import Array, concatenate, dotmany, from_delayed
 from dask.array.creation import diagonal as _diagonal
 from dask.array.creation import eye
+from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.random import RandomState, default_rng
 from dask.array.reductions import trace as _trace
 from dask.array.routines import outer as _outer
@@ -1557,92 +1558,21 @@ matrix_transpose = _routines.matrix_transpose
 tensordot = _routines.tensordot
 
 
+# The Array API np.linalg functions (diagonal, trace, outer) only exist
+# on NumPy >= 2.0; skip deriving their docstrings on older NumPy, where
+# @derived_from would stub the functions out.
+@derived_from(np.linalg, skipif=not NUMPY_GE_200)
 def diagonal(x, /, *, offset=0):
-    """Return the diagonal of a matrix (or a stack of matrices).
-
-    Array API standard variant of ``dask.array.diagonal`` that takes the
-    diagonal along the last two axes by default.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of at least two dimensions.
-    offset : int, optional
-        Offset of the diagonal from the main diagonal. Default is 0.
-
-    Returns
-    -------
-    out : Array
-        The diagonal with shape ``x.shape[:-2] + (diag_size,)``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.ones((2, 3, 4), chunks=(1, 2, 2))
-    >>> da.linalg.diagonal(x).shape
-    (2, 3)
-    """
     return _diagonal(x, offset=offset, axis1=-2, axis2=-1)
 
 
+@derived_from(np.linalg, skipif=not NUMPY_GE_200)
 def trace(x, /, *, offset=0, dtype=None):
-    """Return the sum along the diagonal of a matrix (or stack of matrices).
-
-    Array API standard variant of ``dask.array.trace`` that sums along the last
-    two axes by default.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of at least two dimensions.
-    offset : int, optional
-        Offset of the diagonal from the main diagonal. Default is 0.
-    dtype : dtype, optional
-        Data type of the output.
-
-    Returns
-    -------
-    out : Array
-        The trace with shape ``x.shape[:-2]``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.arange(24).reshape((2, 3, 4)).rechunk((1, 2, 2))
-    >>> da.linalg.trace(x).compute()
-    array([15, 51])
-    """
     return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)
 
 
+@derived_from(np.linalg, skipif=not NUMPY_GE_200)
 def outer(x1, x2, /):
-    """Compute the outer product of two vectors.
-
-    Array API standard ``linalg.outer``; unlike ``dask.array.outer``, inputs
-    must be one-dimensional.
-
-    Parameters
-    ----------
-    x1 : Array
-        One-dimensional input array.
-    x2 : Array
-        One-dimensional input array.
-
-    Returns
-    -------
-    out : Array
-        Two-dimensional outer product.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x1 = da.from_array([1, 2, 3], chunks=2)
-    >>> x2 = da.from_array([4, 5], chunks=1)
-    >>> da.linalg.outer(x1, x2).compute()
-    array([[ 4,  5],
-           [ 8, 10],
-           [12, 15]])
-    """
     if x1.ndim != 1 or x2.ndim != 1:
         raise ValueError(
             "Input arrays must be one-dimensional, but they are "

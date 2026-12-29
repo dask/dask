@@ -107,29 +107,8 @@ def astype(x, dtype, /, *, copy=True):
     return x.astype(dtype, copy=copy)
 
 
+@derived_from(np, ua_args=["casting"])
 def can_cast(from_, to, /):
-    """Determine whether one data type can be cast to another safely.
-
-    Parameters
-    ----------
-    from_ : dtype or Array
-        Input data type or array whose data type to inspect.
-    to : dtype
-        Desired data type.
-
-    Returns
-    -------
-    out : bool
-        ``True`` if the cast is safe, ``False`` otherwise.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> da.can_cast("int32", "float64")
-    True
-    >>> da.can_cast("float64", "int32")
-    False
-    """
     if not isinstance(from_, type) and hasattr(from_, "dtype"):
         from_ = from_.dtype
     return bool(np.can_cast(from_, to))
