@@ -23,7 +23,7 @@ from dask._compatibility import PY_VERSION
 from dask.core import flatten, literal
 from dask.tokenize import TokenizationError, normalize_token, tokenize
 from dask.utils import tmpfile
-from dask.utils_test import assert_scipy_sparse_matrix_deprecated, import_or_none
+from dask.utils_test import import_or_none
 
 da = import_or_none("dask.array")
 dd = import_or_none("dask.dataframe")
@@ -1056,31 +1056,32 @@ def test_tokenize_numpy_matrix():
 
 
 @pytest.mark.skipif("not sp")
-@pytest.mark.parametrize("cls_name", ("dok",))
-def test_tokenize_dense_sparse_array(cls_name):
-    rng = np.random.RandomState(1234)
+def test_tokenize_dense_sparse_array():
+    import scipy
 
-    with assert_scipy_sparse_matrix_deprecated():
-        a = sp.rand(10, 100, random_state=rng).asformat(cls_name)
-        b = a.copy()
+    rng = np.random.default_rng(1234)
+    if Version(scipy.__version__) >= Version("1.15"):
+        base = sp.random_array((10, 100), rng=rng)
+    else:
+        base = sp.rand(10, 100, random_state=rng)
 
-        assert check_tokenize(a) == check_tokenize(b)
+    a = base.asformat("dok")
+    b = a.copy()
+    assert check_tokenize(a) == check_tokenize(b)
 
-        # modifying the data values
-        if hasattr(b, "data"):
-            b.data[:10] = 1
-        elif cls_name == "dok":
-            b[3, 3] = 1
-        else:
-            raise ValueError
-        check_tokenize(b)
-        assert check_tokenize(a) != check_tokenize(b)
+    # modifying the data values
+    if hasattr(b, "data"):
+        b.data[:10] = 1
+    else:
+        b[3, 3] = 1
+    check_tokenize(b)
+    assert check_tokenize(a) != check_tokenize(b)
 
-        # modifying the data indices
-        b = a.copy().asformat("coo")
-        b.row[:10] = np.arange(10)
-        b = b.asformat(cls_name)
-        assert check_tokenize(a) != check_tokenize(b)
+    # modifying the data indices
+    b = a.copy().asformat("coo")
+    b.row[:10] = np.arange(10)
+    b = b.asformat("dok")
+    assert check_tokenize(a) != check_tokenize(b)
 
 
 def test_tokenize_circular_recursion():
