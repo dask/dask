@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import itertools
 import pickle
-import sys
 import warnings
 from numbers import Number
 
@@ -15,6 +14,7 @@ from dask.delayed import delayed
 np = pytest.importorskip("numpy")
 
 import dask.array as da
+from dask._compatibility import WINDOWS
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_220, AxisError
 from dask.array.utils import allclose, assert_eq, same_keys
 
@@ -2868,25 +2868,11 @@ def test_tril_triu_non_square_arrays():
 def test_tril_triu_indices(n, k, m, chunks):
     actual = da.tril_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.tril_indices(n=n, k=k, m=m)[0]
-
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
     actual = da.triu_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.triu_indices(n=n, k=k, m=m)[0]
-
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
 
 @pytest.mark.parametrize("func", ["tril_indices", "triu_indices"])
@@ -2910,7 +2896,7 @@ def test_tril_triu_indices_known_chunks(func, n, m, chunks, k):
     for a, e in zip(actual, expected):
         assert a.shape == e.shape
         # Also checks that the size of each computed block matches a.chunks
-        assert_eq(a, e, check_dtype=sys.platform != "win32")
+        assert_eq(a, e, check_dtype=not WINDOWS)
 
 
 @pytest.mark.parametrize("func", ["tril_indices_from", "triu_indices_from"])
@@ -2920,7 +2906,7 @@ def test_tril_triu_indices_from_known_chunks(func):
     expected = getattr(np, func)(x, k=1)
     for a, e in zip(actual, expected):
         assert a.shape == e.shape
-        assert_eq(a, e, check_dtype=sys.platform != "win32")
+        assert_eq(a, e, check_dtype=not WINDOWS)
 
 
 def test_pickle_vectorized_routines():
