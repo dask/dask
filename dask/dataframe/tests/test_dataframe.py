@@ -400,10 +400,10 @@ def test_describe_numeric(method, test_values):
         (None, None, None, ["c", "d", "f", "g"]),  # numeric + bool + timedelta
         (None, None, None, ["f", "g"]),  # bool + timedelta
         ("all", None, None, None),
-        (["number"], None, [0.25, 0.5], None),
+        (["number", "timedelta"], None, [0.25, 0.5], None),
         ([np.timedelta64], None, None, None),
-        (["number", get_string_dtype()], None, [0.25, 0.75], None),
-        (None, ["number", get_string_dtype()], None, None),
+        (["number", "timedelta", get_string_dtype()], None, [0.25, 0.75], None),
+        (None, ["number", "timedelta", get_string_dtype()], None, None),
         ([get_string_dtype(), "datetime", "bool"], None, None, None),
     ],
 )

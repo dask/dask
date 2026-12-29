@@ -2889,6 +2889,40 @@ def test_tril_triu_indices(n, k, m, chunks):
         assert_eq(actual, expected)
 
 
+@pytest.mark.parametrize("func", ["tril_indices", "triu_indices"])
+@pytest.mark.parametrize(
+    "n, m, chunks",
+    [
+        (4, None, "auto"),
+        (5, 5, 2),
+        (5, 7, (2, 3)),
+        (7, 5, ((3, 3, 1), (5,))),
+        (6, 1, 4),
+        (0, 3, "auto"),
+        (3, 0, "auto"),
+    ],
+)
+@pytest.mark.parametrize("k", [-8, -2, -1, 0, 1, 3, 8])
+def test_tril_triu_indices_known_chunks(func, n, m, chunks, k):
+    actual = getattr(da, func)(n, k=k, m=m, chunks=chunks)
+    expected = getattr(np, func)(n, k=k, m=m)
+    assert len(actual) == len(expected) == 2
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        # Also checks that the size of each computed block matches a.chunks
+        assert_eq(a, e, check_dtype=sys.platform != "win32")
+
+
+@pytest.mark.parametrize("func", ["tril_indices_from", "triu_indices_from"])
+def test_tril_triu_indices_from_known_chunks(func):
+    x = np.ones((5, 7))
+    actual = getattr(da, func)(da.from_array(x, chunks=(2, 3)), k=1)
+    expected = getattr(np, func)(x, k=1)
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        assert_eq(a, e, check_dtype=sys.platform != "win32")
+
+
 def test_pickle_vectorized_routines():
     """Test that graphs that internally use np.vectorize can be pickled"""
     a = da.from_array(["foo", "bar", ""])
