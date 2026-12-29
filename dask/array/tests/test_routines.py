@@ -2922,3 +2922,188 @@ def test_pickle_vectorized_routines():
     assert_eq(c, [[0], [1]], check_dtype=False)
     c2 = pickle.loads(pickle.dumps(c))
     assert_eq(c2, [[0], [1]], check_dtype=False)
+
+
+@pytest.mark.parametrize(
+    "array_api_name,numpy_name",
+    [
+        ("acos", "arccos"),
+        ("acosh", "arccosh"),
+        ("asin", "arcsin"),
+        ("asinh", "arcsinh"),
+        ("atan", "arctan"),
+        ("atan2", "arctan2"),
+        ("atanh", "arctanh"),
+        ("bitwise_invert", "invert"),
+        ("bitwise_left_shift", "left_shift"),
+        ("bitwise_right_shift", "right_shift"),
+        ("pow", "power"),
+        ("concat", "concatenate"),
+        ("cumulative_prod", "cumprod"),
+        ("cumulative_sum", "cumsum"),
+    ],
+)
+def test_array_api_namespace_aliases(array_api_name, numpy_name):
+    assert array_api_name in da.__all__
+    assert getattr(da, array_api_name) is getattr(da, numpy_name)
+
+
+@pytest.mark.parametrize(
+    "name,shape,dtype",
+    [
+        ("acos", (4,), "float64"),
+        ("acosh", (4,), "float64"),
+        ("asin", (4,), "float64"),
+        ("asinh", (4,), "float64"),
+        ("atan", (4,), "float64"),
+        ("atan2", (4,), "float64"),
+        ("atanh", (4,), "float64"),
+        ("bitwise_invert", (4,), "int64"),
+        ("bitwise_left_shift", (4,), "int64"),
+        ("bitwise_right_shift", (4,), "int64"),
+        ("pow", (4,), "int64"),
+        ("cumulative_prod", (6,), "int64"),
+        ("cumulative_sum", (6,), "int64"),
+    ],
+)
+def test_array_api_aliases_compute(name, shape, dtype):
+    rng = np.random.default_rng(42)
+    if name in {"asin", "atanh"}:
+        np_x = rng.uniform(-0.5, 0.5, size=shape)
+    elif name == "acos":
+        np_x = rng.uniform(-1.0, 1.0, size=shape)
+    elif name == "acosh":
+        np_x = rng.uniform(1.5, 5.0, size=shape)
+    else:
+        np_x = rng.integers(1, 4, size=shape)
+
+    x = da.from_array(np_x.astype(dtype), chunks=2)
+    func = getattr(da, name)
+    np_func = getattr(np, name)
+    if name in {"bitwise_left_shift", "bitwise_right_shift"}:
+        assert_eq(func(x, 1), np_func(np_x.astype(dtype), 1))
+    elif name == "pow":
+        assert_eq(func(x, 2), np_func(np_x.astype(dtype), 2))
+    elif name == "atan2":
+        assert_eq(func(x, x), np_func(np_x.astype(dtype), np_x.astype(dtype)))
+    else:
+        assert_eq(func(x), np_func(np_x.astype(dtype)))
+
+
+def test_array_api_concat_and_cumulative_defaults():
+    np_a = np.array([[1, 2], [3, 4]])
+    np_b = np.array([[5, 6]])
+    a = da.from_array(np_a, chunks=(1, 2))
+    b = da.from_array(np_b, chunks=(1, 2))
+    assert_eq(da.concat([a, b], axis=0), np.concatenate([np_a, np_b], axis=0))
+    assert_eq(da.concat([a, b], axis=None), np.concatenate([np_a, np_b], axis=None))
+
+    np_x = np.array([[1, 2, 3], [4, 5, 6]])
+    x = da.from_array(np_x, chunks=(1, 2))
+    assert_eq(da.cumulative_sum(x), np.cumsum(np_x))
+    assert_eq(da.cumulative_prod(x, axis=0), np.cumprod(np_x, axis=0))
+
+
+@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])
+def test_matrix_transpose(shape, chunks):
+    assert "matrix_transpose" in da.__all__
+    np_x = np.arange(np.prod(shape)).reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    assert_eq(da.matrix_transpose(x), np.matrix_transpose(np_x))
+    assert da.linalg.matrix_transpose is da.matrix_transpose
+
+
+@pytest.mark.parametrize("shape", [(), (4,)])
+def test_matrix_transpose_invalid_ndim(shape):
+    x = da.ones(shape, chunks=2)
+    with pytest.raises(ValueError, match="at least 2-dimensional"):
+        da.matrix_transpose(x)
+
+
+@pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
+def test_permute_dims(axes):
+    assert "permute_dims" in da.__all__
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    assert_eq(da.permute_dims(x, axes), np.transpose(np_x, axes))
+    assert_eq(da.permute_dims(x, axes=axes), np.transpose(np_x, axes))
+
+
+@pytest.mark.parametrize("axis", [0, 1, -1])
+def test_unstack(axis):
+    assert "unstack" in da.__all__
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    result = da.unstack(x, axis=axis)
+    assert isinstance(result, tuple)
+    expected = tuple(np.moveaxis(np_x, axis, 0))
+    assert len(result) == len(expected)
+    for r, e in zip(result, expected):
+        assert_eq(r, e)
+
+
+def test_unstack_invalid_inputs():
+    with pytest.raises(ValueError, match="at least 1-dimensional"):
+        da.unstack(da.ones(()))
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(AxisError):
+        da.unstack(x, axis=2)
+
+
+def test_astype_and_can_cast_top_level():
+    assert "astype" in da.__all__
+    assert "can_cast" in da.__all__
+    np_x = np.array([1, 2, 3], dtype=np.int32)
+    x = da.from_array(np_x, chunks=2)
+    y = da.astype(x, np.float64)
+    assert_eq(y, np_x.astype(np.float64))
+    assert y.dtype == np.dtype("float64")
+    assert da.astype(x, np.int32, copy=False).dtype == np.dtype("int32")
+
+    # Passing a Dask array must inspect its dtype without computing or warning
+    assert da.can_cast(x, np.float64) is True
+    assert da.can_cast(x, np.int8) is False
+    assert da.can_cast("int32", np.float64) is True
+    assert da.can_cast(np.float64, np.int32) is False
+    assert da.can_cast(np.dtype("int32"), np.int64) is True
+
+
+def test_finfo_iinfo_exposed():
+    assert "finfo" in da.__all__ and "iinfo" in da.__all__
+    assert da.finfo(np.float32).eps == np.finfo(np.float32).eps
+    assert da.iinfo(np.int64).min == np.iinfo(np.int64).min
+    assert da.iinfo(np.int64).max == np.iinfo(np.int64).max
+    x = da.ones(3, dtype=np.int16)
+    assert da.iinfo(x.dtype).max == np.iinfo(np.int16).max
+
+
+@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
+def test_unique_array_api_functions(shape, chunks):
+    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    expected_values, expected_indices = np.unique(np_x.ravel(), return_index=True)
+    _, expected_inverse, expected_counts = np.unique(
+        np_x.ravel(), return_index=False, return_inverse=True, return_counts=True
+    )
+
+    for name in ["unique_values", "unique_counts", "unique_inverse", "unique_all"]:
+        assert name in da.__all__
+
+    assert_eq(da.unique_values(x), expected_values)
+
+    counts_res = da.unique_counts(x)
+    assert counts_res._fields == ("values", "counts")
+    assert_eq(counts_res.values, expected_values)
+    assert_eq(counts_res.counts, expected_counts)
+
+    inverse_res = da.unique_inverse(x)
+    assert inverse_res._fields == ("values", "inverse_indices")
+    assert_eq(inverse_res.values, expected_values)
+    assert_eq(inverse_res.inverse_indices, expected_inverse.reshape(shape))
+
+    all_res = da.unique_all(x)
+    assert all_res._fields == ("values", "indices", "inverse_indices", "counts")
+    assert_eq(all_res.values, expected_values)
+    assert_eq(all_res.indices, expected_indices)
+    assert_eq(all_res.inverse_indices, expected_inverse.reshape(shape))
+    assert_eq(all_res.counts, expected_counts)

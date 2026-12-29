@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterable
 from functools import partial, reduce, wraps
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 from tlz import concat, interleave, sliding_window
@@ -30,7 +31,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
@@ -72,6 +73,66 @@ def array(x, dtype=None, ndmin=None, *, like=None):
 def result_type(*args):
     args = [a if is_scalar_for_elemwise(a) else a.dtype for a in args]
     return np.result_type(*args)
+
+
+def astype(x, dtype, /, *, copy=True):
+    """Cast an array to a specified data type.
+
+    This is the top-level function required by the Array API standard and is a
+    thin wrapper around ``x.astype(dtype)``.
+
+    Parameters
+    ----------
+    x : Array
+        Input array.
+    dtype : dtype
+        Desired data type.
+    copy : bool, optional
+        Whether to allow returning the input when its data type already matches.
+        Default is True.
+
+    Returns
+    -------
+    out : Array
+        The array cast to ``dtype``.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.ones(3, dtype="float32")
+    >>> y = da.astype(x, "float64")
+    >>> y.dtype
+    dtype('float64')
+    """
+    return x.astype(dtype, copy=copy)
+
+
+def can_cast(from_, to, /):
+    """Determine whether one data type can be cast to another safely.
+
+    Parameters
+    ----------
+    from_ : dtype or Array
+        Input data type or array whose data type to inspect.
+    to : dtype
+        Desired data type.
+
+    Returns
+    -------
+    out : bool
+        ``True`` if the cast is safe, ``False`` otherwise.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> da.can_cast("int32", "float64")
+    True
+    >>> da.can_cast("float64", "int32")
+    False
+    """
+    if not isinstance(from_, type) and hasattr(from_, "dtype"):
+        from_ = from_.dtype
+    return bool(np.can_cast(from_, to))
 
 
 @derived_from(np)
@@ -199,6 +260,94 @@ def transpose(a, axes=None):
     return blockwise(
         np.transpose, axes, a, tuple(range(a.ndim)), dtype=a.dtype, axes=axes
     )
+
+
+def permute_dims(x, /, axes):
+    """Permute the axes of an array.
+
+    This is the Array API standard equivalent of ``transpose(x, axes)``.
+
+    Parameters
+    ----------
+    x : Array
+        Input array.
+    axes : tuple of int
+        A permutation of ``range(x.ndim)`` specifying the new axis order.
+
+    Returns
+    -------
+    out : Array
+        The array with permuted axes.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.ones((2, 3, 4))
+    >>> da.permute_dims(x, (2, 0, 1)).shape
+    (4, 2, 3)
+    """
+    return transpose(x, axes)
+
+
+def matrix_transpose(x, /):
+    """Transpose a matrix (or a stack of matrices).
+
+    Swaps the last two axes of ``x`` while leaving any leading batch axes
+    unchanged. This is the Array API standard equivalent of ``swapaxes(x, -1, -2)``.
+
+    Parameters
+    ----------
+    x : Array
+        Input array of at least two dimensions.
+
+    Returns
+    -------
+    out : Array
+        The matrix-transposed array.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.ones((2, 3, 4))
+    >>> da.matrix_transpose(x).shape
+    (2, 4, 3)
+    """
+    if x.ndim < 2:
+        raise ValueError(
+            f"Input array must be at least 2-dimensional, but it is {x.ndim}"
+        )
+    return swapaxes(x, -1, -2)
+
+
+def unstack(x, /, *, axis=0):
+    """Split an array into a tuple of arrays along a given axis.
+
+    This is the inverse operation of ``stack`` along the same axis and is
+    provided for Array API standard compliance.
+
+    Parameters
+    ----------
+    x : Array
+        Input array of at least one dimension.
+    axis : int, optional
+        Axis along which to split. Default is 0.
+
+    Returns
+    -------
+    out : tuple of Array
+        A tuple of arrays with the specified axis removed.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.ones((2, 3, 4), chunks=(1, 2, 2))
+    >>> parts = da.unstack(x, axis=1)
+    >>> len(parts), parts[0].shape
+    (3, (2, 4))
+    """
+    if x.ndim == 0:
+        raise ValueError("Input array must be at least 1-dimensional")
+    return tuple(moveaxis(x, axis, 0))
 
 
 def flip(m, axis=None):
@@ -1885,6 +2034,140 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
         result = tuple(result)
 
     return result
+
+
+class UniqueAllResult(NamedTuple):
+    values: Array
+    indices: Array
+    inverse_indices: Array
+    counts: Array
+
+
+class UniqueCountsResult(NamedTuple):
+    values: Array
+    counts: Array
+
+
+class UniqueInverseResult(NamedTuple):
+    values: Array
+    inverse_indices: Array
+
+
+def unique_values(x, /):
+    """Return the unique elements of an input array.
+
+    This is the Array API standard equivalent of ``unique(x)``. Like
+    ``unique``, it flattens the input array.
+
+    Parameters
+    ----------
+    x : Array
+        Input array.
+
+    Returns
+    -------
+    out : Array
+        The unique values of ``x``.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> import numpy as np
+    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
+    >>> da.unique_values(x).compute()
+    array([1, 2, 3])
+    """
+    return unique(x)
+
+
+def unique_counts(x, /):
+    """Return the unique elements and their counts.
+
+    Wraps ``unique(x, return_counts=True)`` in a named tuple as required by the
+    Array API standard.
+
+    Parameters
+    ----------
+    x : Array
+        Input array (flattened before finding unique elements).
+
+    Returns
+    -------
+    out : UniqueCountsResult
+        Named tuple ``(values, counts)``.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> import numpy as np
+    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
+    >>> values, counts = da.unique_counts(x)
+    >>> values.compute(), counts.compute()
+    (array([1, 2, 3]), array([1, 1, 2]))
+    """
+    values, counts = unique(x, return_counts=True)
+    return UniqueCountsResult(values, counts)
+
+
+def unique_inverse(x, /):
+    """Return the unique elements and the indices to reconstruct the input.
+
+    Wraps ``unique(x, return_inverse=True)`` in a named tuple as required by the
+    Array API standard.
+
+    Parameters
+    ----------
+    x : Array
+        Input array (flattened before finding unique elements).
+
+    Returns
+    -------
+    out : UniqueInverseResult
+        Named tuple ``(values, inverse_indices)``.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> import numpy as np
+    >>> x = da.from_array(np.array([[3, 1], [3, 2]]), chunks=(1, 2))
+    >>> values, inverse = da.unique_inverse(x)
+    >>> inverse.compute()
+    array([[2, 0],
+           [2, 1]])
+    """
+    values, inverse_indices = unique(x, return_inverse=True)
+    return UniqueInverseResult(values, inverse_indices)
+
+
+def unique_all(x, /):
+    """Return unique elements, first-occurrence indices, inverse indices, and counts.
+
+    Wraps ``unique`` with all return options enabled in a named tuple as required
+    by the Array API standard.
+
+    Parameters
+    ----------
+    x : Array
+        Input array (flattened before finding unique elements).
+
+    Returns
+    -------
+    out : UniqueAllResult
+        Named tuple ``(values, indices, inverse_indices, counts)``.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> import numpy as np
+    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
+    >>> result = da.unique_all(x)
+    >>> result.values.compute(), result.indices.compute()
+    (array([1, 2, 3]), array([1, 3, 0]))
+    """
+    values, indices, inverse_indices, counts = unique(
+        x, return_index=True, return_inverse=True, return_counts=True
+    )
+    return UniqueAllResult(values, indices, inverse_indices, counts)
 
 
 def _isin_kernel(element, test_elements, assume_unique=False):
