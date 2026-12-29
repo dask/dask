@@ -1938,7 +1938,9 @@ class Array(DaskMethodsMixin):
                 and not np.ma.isMaskedArray(value._meta)
             )
             left_shape = np.array(key.shape)
-            right_shape = np.array(self.shape[: key.ndim] if prefix_mask else self.shape)
+            right_shape = np.array(
+                self.shape[: key.ndim] if prefix_mask else self.shape
+            )
 
             # We want to treat unknown shape on *either* sides as a match
             match = left_shape == right_shape
