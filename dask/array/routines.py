@@ -2136,7 +2136,9 @@ def unique_inverse(x, /):
            [2, 1]])
     """
     values, inverse_indices = unique(x, return_inverse=True)
-    return UniqueInverseResult(values, inverse_indices)
+    # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
+    # The Array API standard always requires the shape of x.
+    return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
 
 
 def unique_all(x, /):
@@ -2167,6 +2169,7 @@ def unique_all(x, /):
     values, indices, inverse_indices, counts = unique(
         x, return_index=True, return_inverse=True, return_counts=True
     )
+    inverse_indices = inverse_indices.reshape(x.shape)
     return UniqueAllResult(values, indices, inverse_indices, counts)
 
 
