@@ -135,9 +135,7 @@ def can_cast(from_, to, /):
     return bool(np.can_cast(from_, to))
 
 
-def _cumulative(
-    func, x, /, *, axis, dtype, include_initial, identity
-):
+def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
     x = asarray(x)
     if axis is None:
         # Match cumsum/cumprod, which operate on the flattened array
