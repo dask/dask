@@ -3098,6 +3098,14 @@ def test_unstack(axis):
         assert_eq(r, e)
 
 
+def test_unstack_numpy_input():
+    # NumPy input must return Dask arrays, like the other wrappers
+    result = da.unstack(np.arange(6).reshape(2, 3))
+    assert all(isinstance(part, da.Array) for part in result)
+    assert_eq(result[0], np.array([0, 1, 2]))
+    assert_eq(result[1], np.array([3, 4, 5]))
+
+
 def test_unstack_invalid_inputs():
     with pytest.raises(ValueError, match="at least 1-dimensional"):
         da.unstack(da.ones(()))

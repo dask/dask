@@ -447,6 +447,7 @@ def unstack(x, /, *, axis=0):
     >>> len(parts), parts[0].shape
     (3, (2, 4))
     """
+    x = asarray(x)
     if x.ndim == 0:
         raise ValueError("Input array must be at least 1-dimensional")
     return tuple(moveaxis(x, axis, 0))
