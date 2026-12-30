@@ -76,6 +76,8 @@ Top level functions
    cov
    cumprod
    cumsum
+   cumulative_prod
+   cumulative_sum
    deg2rad
    degrees
    delete
