@@ -1455,6 +1455,66 @@ def test_unique_rand(seed, shape, chunks):
     assert_eq(r_d[3], r_a[3])
 
 
+@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
+def test_array_api_unique_functions(shape, chunks):
+    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    expected_values, expected_indices = np.unique(np_x.ravel(), return_index=True)
+    _, expected_inverse, expected_counts = np.unique(
+        np_x.ravel(), return_index=False, return_inverse=True, return_counts=True
+    )
+
+    assert_eq(da.unique_values(x), expected_values)
+
+    counts_res = da.unique_counts(x)
+    assert counts_res._fields == ("values", "counts")
+    assert_eq(counts_res.values, expected_values)
+    assert_eq(counts_res.counts, expected_counts)
+
+    inverse_res = da.unique_inverse(x)
+    assert inverse_res._fields == ("values", "inverse_indices")
+    assert_eq(inverse_res.values, expected_values)
+    assert_eq(inverse_res.inverse_indices, expected_inverse.reshape(shape))
+
+    all_res = da.unique_all(x)
+    assert all_res._fields == ("values", "indices", "inverse_indices", "counts")
+    assert_eq(all_res.values, expected_values)
+    assert_eq(all_res.indices, expected_indices)
+    assert_eq(all_res.inverse_indices, expected_inverse.reshape(shape))
+    assert_eq(all_res.counts, expected_counts)
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="Added in NumPy 2.0")
+@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
+def test_array_api_unique_functions_numpy2(shape, chunks):
+    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+
+    # Ordering is unspecified by the Array API standard and NumPy >= 2.3
+    # no longer sorts the result.
+    assert_eq(da.unique_values(x), np.sort(np.unique_values(np_x)))
+
+    da_counts = da.unique_counts(x)
+    np_counts = np.unique_counts(np_x)
+    assert da_counts._fields == np_counts._fields
+    assert_eq(da_counts.values, np_counts.values)
+    assert_eq(da_counts.counts, np_counts.counts)
+
+    da_inverse = da.unique_inverse(x)
+    np_inverse = np.unique_inverse(np_x)
+    assert da_inverse._fields == np_inverse._fields
+    assert_eq(da_inverse.values, np_inverse.values)
+    assert_eq(da_inverse.inverse_indices, np_inverse.inverse_indices)
+
+    da_all = da.unique_all(x)
+    np_all = np.unique_all(np_x)
+    assert da_all._fields == np_all._fields
+    assert_eq(da_all.values, np_all.values)
+    assert_eq(da_all.indices, np_all.indices)
+    assert_eq(da_all.inverse_indices, np_all.inverse_indices)
+    assert_eq(da_all.counts, np_all.counts)
+
+
 @pytest.mark.parametrize("seed", [23, 796])
 @pytest.mark.parametrize("low, high", [[0, 10]])
 @pytest.mark.parametrize(

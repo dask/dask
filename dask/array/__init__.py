@@ -345,6 +345,10 @@ __all__ = [
     "unify_chunks",
     "union1d",
     "unique",
+    "unique_all",
+    "unique_counts",
+    "unique_inverse",
+    "unique_values",
     "unravel_index",
     "unstack",
     "var",
@@ -538,6 +542,10 @@ try:
         triu_indices_from,
         union1d,
         unique,
+        unique_all,
+        unique_counts,
+        unique_inverse,
+        unique_values,
         unravel_index,
         unstack,
         vdot,
@@ -941,6 +949,10 @@ if _array_expr_enabled():
         triu_indices_from = raise_not_implemented_error("triu_indices_from")
         union1d = raise_not_implemented_error("union1d")
         unique = raise_not_implemented_error("unique")
+        unique_all = raise_not_implemented_error("unique_all")
+        unique_counts = raise_not_implemented_error("unique_counts")
+        unique_inverse = raise_not_implemented_error("unique_inverse")
+        unique_values = raise_not_implemented_error("unique_values")
         unravel_index = raise_not_implemented_error("unravel_index")
         unstack = raise_not_implemented_error("unstack")
         vdot = raise_not_implemented_error("vdot")
