@@ -3925,6 +3925,26 @@ def test_read_parquet_preserve_categorical_column_dtype(tmp_path):
 
 
 @PYARROW_MARK
+@pytest.mark.parametrize("ordered", [False, True])
+def test_read_parquet_null_categorical(tmp_path, ordered):
+    df = pd.DataFrame(
+        {
+            "a": pd.Series([None] * 3, dtype=object).astype(
+                pd.CategoricalDtype(ordered=ordered)
+            ),
+            "b": pd.Categorical(["x", "y", "x"]),
+            "n": [1, 2, 3],
+        }
+    )
+    path = tmp_path / "null-category.parquet"
+    df.to_parquet(path)
+    result = dd.read_parquet(path)
+    assert_eq(result, df)
+    assert result.a.dtype.ordered == ordered
+    assert_eq(result[["b", "n"]], df[["b", "n"]])
+
+
+@PYARROW_MARK
 def test_dtype_backend_categoricals(tmp_path):
     df = pd.DataFrame({"a": pd.Series(["x", "y"], dtype="category"), "b": [1, 2]})
     outdir = tmp_path / "out.parquet"
