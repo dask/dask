@@ -2998,8 +2998,15 @@ def test_array_api_concat_and_cumulative_defaults():
 
     np_x = np.array([[1, 2, 3], [4, 5, 6]])
     x = da.from_array(np_x, chunks=(1, 2))
-    assert_eq(da.cumulative_sum(x), np.cumsum(np_x))
+    assert_eq(da.cumulative_sum(x, axis=0), np.cumsum(np_x, axis=0))
+    assert_eq(da.cumulative_sum(x, axis=1), np.cumsum(np_x, axis=1))
     assert_eq(da.cumulative_prod(x, axis=0), np.cumprod(np_x, axis=0))
+
+    # axis=None is only valid for one-dimensional inputs
+    np_1d = np.array([1, 2, 3, 4])
+    x_1d = da.from_array(np_1d, chunks=2)
+    assert_eq(da.cumulative_sum(x_1d), np.cumsum(np_1d))
+    assert_eq(da.cumulative_prod(x_1d), np.cumprod(np_1d))
 
 
 @pytest.mark.parametrize(
@@ -3038,10 +3045,16 @@ def test_array_api_cumulative_include_initial(name, identity):
             with_initial(np_x, axis, dtype="float32"),
         )
 
-    # axis=None flattens first, matching cumsum/cumprod
-    flat_np = np_func(np_x)
-    assert_eq(func(x), flat_np)
-    assert_eq(func(x, include_initial=True), np.concatenate([[identity], flat_np]))
+    # axis=None is only valid for one-dimensional input
+    with pytest.raises(ValueError, match="axis"):
+        func(x)
+    with pytest.raises(ValueError, match="axis"):
+        func(x, include_initial=True)
+
+    np_1d = np.array([1, 2, 3, 4])
+    x_1d = da.from_array(np_1d, chunks=2)
+    assert_eq(func(x_1d), np_func(np_1d))
+    assert_eq(func(x_1d, include_initial=True), with_initial(np_1d, 0))
 
     # Empty input along the reduction axis
     np_empty = np.empty((0, 3))

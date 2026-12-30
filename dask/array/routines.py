@@ -117,8 +117,12 @@ def can_cast(from_, to, /):
 def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
     x = asarray(x)
     if axis is None:
+        if x.ndim > 1:
+            raise ValueError(
+                "For arrays with more than one dimension, the `axis` argument is required"
+            )
         # Match cumsum/cumprod, which operate on the flattened array
-        # when axis is None.
+        # when axis is None for one-dimensional inputs.
         x = x.reshape(-1)
         axis = 0
     else:
@@ -144,7 +148,8 @@ def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
         Input array of one or more dimensions.
     axis : int, optional
         Axis along which to compute the cumulative sum. If ``None``, the
-        input is flattened first. Default is None.
+        input must have at most one dimension; multi-dimensional inputs
+        require an explicit axis. Default is None.
     dtype : dtype, optional
         Data type of the output. If ``None``, the output data type is
         resolved as for ``cumsum``.
@@ -155,9 +160,9 @@ def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
     Returns
     -------
     out : Array
-        The cumulative sum, with shape ``x.shape`` (or the flattened shape
-        when ``axis`` is None), except that the size of ``axis`` is
-        increased by one when ``include_initial`` is True.
+        The cumulative sum, with the same shape as ``x`` except that the size
+        of ``axis`` is increased by one when ``include_initial`` is True. If
+        ``axis`` is None, the result is one-dimensional.
 
     Examples
     --------
@@ -184,8 +189,9 @@ def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
     x : Array
         Input array of one or more dimensions.
     axis : int, optional
-        Axis along which to compute the cumulative product. If ``None``,
-        the input is flattened first. Default is None.
+        Axis along which to compute the cumulative product. If ``None``, the
+        input must have at most one dimension; multi-dimensional inputs
+        require an explicit axis. Default is None.
     dtype : dtype, optional
         Data type of the output. If ``None``, the output data type is
         resolved as for ``cumprod``.
@@ -196,9 +202,9 @@ def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
     Returns
     -------
     out : Array
-        The cumulative product, with shape ``x.shape`` (or the flattened
-        shape when ``axis`` is None), except that the size of ``axis`` is
-        increased by one when ``include_initial`` is True.
+        The cumulative product, with the same shape as ``x`` except that the
+        size of ``axis`` is increased by one when ``include_initial`` is True.
+        If ``axis`` is None, the result is one-dimensional.
 
     Examples
     --------
