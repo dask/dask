@@ -246,19 +246,6 @@ def _apply_and_validate_gufunc(
             expected = expected_loop_shape + core_shape
             if actual is not None and actual != expected:
                 _raise_output_shape_error(actual, expected, func, signature, i)
-    else:
-        actual = _block_shape(result)
-        if actual is not None:
-            if not actual or actual[0] != nout:
-                raise ValueError(
-                    f"Unexpected number of outputs from {funcname(func)!r} in `apply_gufunc` "
-                    f"with signature {signature!r}: expected {nout} outputs, "
-                    f"got {type(result).__name__} with shape {actual}."
-                )
-            for i, core_shape in enumerate(output_core_shapes):
-                expected = expected_loop_shape + core_shape
-                if actual[1:] != expected:
-                    _raise_output_shape_error(actual[1:], expected, func, signature, i)
 
     return result
 

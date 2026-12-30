@@ -887,3 +887,18 @@ def test_apply_gufunc_output_shape_validation_multiple_outputs():
         ValueError, match=r"Unexpected number of outputs.*got 1, expected 2"
     ):
         m_missing.compute()
+
+    # Non-tuple/list indexable container with mixed output shapes
+    def object_container(x):
+        out = np.empty(2, dtype=object)
+        out[0] = x * 3
+        out[1] = x.sum()
+        return out
+
+    raw_vec = np.arange(5)
+    vec = da.from_array(raw_vec, chunks=5)
+    v_out, s_out = apply_gufunc(
+        object_container, "(i)->(i),()", vec, output_dtypes=(int, int)
+    )
+    assert_eq(v_out, raw_vec * 3)
+    assert_eq(s_out, raw_vec.sum())
