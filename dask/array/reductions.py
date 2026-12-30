@@ -28,7 +28,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diagonal
 from dask.array.dispatch import divide_lookup, nannumel_lookup, numel_lookup
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210
 from dask.array.utils import (
     array_safe,
     asarray_safe,
@@ -1371,14 +1371,14 @@ def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
     return concatenate([initial, result], axis=axis)
 
 
-@derived_from(np, skip=not NUMPY_GE_200)
+@derived_from(np, skip=not NUMPY_GE_210)
 def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
     return _cumulative(
         cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
     )
 
 
-@derived_from(np, skip=not NUMPY_GE_200)
+@derived_from(np, skip=not NUMPY_GE_210)
 def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
     return _cumulative(
         cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
