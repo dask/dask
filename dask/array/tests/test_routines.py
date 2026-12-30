@@ -160,6 +160,51 @@ def test_swapaxes():
     assert d.swapaxes(0, 1).name != d.swapaxes(1, 0).name
 
 
+@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])
+def test_matrix_transpose(shape, chunks):
+    assert "matrix_transpose" in da.__all__
+    np_x = np.arange(np.prod(shape)).reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
+    assert da.linalg.matrix_transpose is da.matrix_transpose
+
+
+@pytest.mark.parametrize("shape", [(), (4,)])
+def test_matrix_transpose_invalid_ndim(shape):
+    x = da.ones(shape, chunks=2)
+    with pytest.raises(ValueError, match="at least 2-dimensional"):
+        da.matrix_transpose(x)
+
+
+@pytest.mark.parametrize("axis", [0, 1, -1])
+def test_unstack(axis):
+    assert "unstack" in da.__all__
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    result = da.unstack(x, axis=axis)
+    assert isinstance(result, tuple)
+    expected = tuple(np.moveaxis(np_x, axis, 0))
+    assert len(result) == len(expected)
+    for r, e in zip(result, expected):
+        assert_eq(r, e)
+
+
+def test_unstack_numpy_input():
+    # NumPy input must return Dask arrays, like the other wrappers
+    result = da.unstack(np.arange(6).reshape(2, 3))
+    assert all(isinstance(part, da.Array) for part in result)
+    assert_eq(result[0], np.array([0, 1, 2]))
+    assert_eq(result[1], np.array([3, 4, 5]))
+
+
+def test_unstack_invalid_inputs():
+    with pytest.raises(ValueError, match="at least 1-dimensional"):
+        da.unstack(da.ones(()))
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(AxisError):
+        da.unstack(x, axis=2)
+
+
 @pytest.mark.parametrize("funcname", ["moveaxis", "rollaxis"])
 @pytest.mark.parametrize("shape", [(), (5,), (3, 5, 7, 3)])
 def test_moveaxis_rollaxis(funcname, shape):

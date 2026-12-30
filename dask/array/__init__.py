@@ -224,6 +224,7 @@ __all__ = [
     "map_blocks",
     "map_overlap",
     "matmul",
+    "matrix_transpose",
     "max",
     "maximum",
     "mean",
@@ -345,6 +346,7 @@ __all__ = [
     "union1d",
     "unique",
     "unravel_index",
+    "unstack",
     "var",
     "vdot",
     "vstack",
@@ -506,6 +508,7 @@ try:
         isin,
         isnull,
         matmul,
+        matrix_transpose,
         ndim,
         nonzero,
         notnull,
@@ -536,6 +539,7 @@ try:
         union1d,
         unique,
         unravel_index,
+        unstack,
         vdot,
         vstack,
         where,
@@ -907,6 +911,7 @@ if _array_expr_enabled():
         isin = raise_not_implemented_error("isin")
         isnull = raise_not_implemented_error("isnull")
         matmul = raise_not_implemented_error("matmul")
+        matrix_transpose = raise_not_implemented_error("matrix_transpose")
         ndim = raise_not_implemented_error("ndim")
         nonzero = raise_not_implemented_error("nonzero")
         notnull = raise_not_implemented_error("notnull")
@@ -937,6 +942,7 @@ if _array_expr_enabled():
         union1d = raise_not_implemented_error("union1d")
         unique = raise_not_implemented_error("unique")
         unravel_index = raise_not_implemented_error("unravel_index")
+        unstack = raise_not_implemented_error("unstack")
         vdot = raise_not_implemented_error("vdot")
         vstack = raise_not_implemented_error("vstack")
         where = raise_not_implemented_error("where")

@@ -30,7 +30,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
@@ -171,6 +171,23 @@ def dstack(tup, allow_unknown_chunksizes=False):
 
     tup = tuple(atleast_3d(x) for x in tup)
     return concatenate(tup, axis=2, allow_unknown_chunksizes=allow_unknown_chunksizes)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unstack(x, /, *, axis=0):
+    x = asarray(x)
+    if x.ndim == 0:
+        raise ValueError("Input array must be at least 1-dimensional")
+    return tuple(moveaxis(x, axis, 0))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def matrix_transpose(x, /):
+    if x.ndim < 2:
+        raise ValueError(
+            f"Input array must be at least 2-dimensional, but it is {x.ndim}"
+        )
+    return swapaxes(x, -1, -2)
 
 
 @derived_from(np)

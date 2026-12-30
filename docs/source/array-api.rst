@@ -158,6 +158,7 @@ Top level functions
    map_overlap
    map_blocks
    matmul
+   matrix_transpose
    max
    maximum
    mean
@@ -263,6 +264,7 @@ Top level functions
    union1d
    unique
    unravel_index
+   unstack
    var
    vdot
    vstack
@@ -383,6 +385,7 @@ Linear Algebra
    linalg.lstsq
    linalg.lu
    linalg.matmul
+   linalg.matrix_transpose
    linalg.norm
    linalg.qr
    linalg.solve
