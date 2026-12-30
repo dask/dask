@@ -3318,7 +3318,10 @@ class DataFrame(FrameBase):
             raise ValueError("Cannot rename index.")
         return new_collection(expr.RenameFrame(self, columns=columns))
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies="Row-axis squeezing is not supported; only columns are squeezed.",
+    )
     def squeeze(self, axis=None):
         if axis in [None, 1]:
             if len(self.columns) == 1:
@@ -3339,7 +3342,10 @@ class DataFrame(FrameBase):
         column = _convert_to_list(column)
         return new_collection(expr.ExplodeFrame(self, column=column))
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies="Only dropping columns is supported (``axis=1`` or ``columns=``).",
+    )
     def drop(self, labels=None, axis=0, columns=None, errors="raise"):
         if columns is None and labels is None:
             raise TypeError("must either specify 'columns' or 'labels'")
@@ -3366,7 +3372,10 @@ class DataFrame(FrameBase):
         )
         return new_collection(self.expr[columns])
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies="The ``inplace`` keyword is not supported, even when False.",
+    )
     def eval(self, expr, **kwargs):
         if "inplace" in kwargs:
             raise NotImplementedError("inplace is not supported for eval")
