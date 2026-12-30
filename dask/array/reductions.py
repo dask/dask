@@ -20,13 +20,15 @@ from dask.array import chunk
 from dask.array.core import (
     Array,
     _concatenate2,
+    asarray,
+    concatenate,
     handle_out,
     implements,
     unknown_chunk_message,
 )
 from dask.array.creation import arange, diagonal
 from dask.array.dispatch import divide_lookup, nannumel_lookup, numel_lookup
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210
 from dask.array.utils import (
     array_safe,
     asarray_safe,
@@ -1344,6 +1346,42 @@ def cumprod(x, axis=None, dtype=None, out=None, method="sequential"):
         out=out,
         method=method,
         preop=np.prod,
+    )
+
+
+def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
+    x = asarray(x)
+    if axis is None:
+        if x.ndim > 1:
+            raise ValueError(
+                "For arrays with more than one dimension, the `axis` argument is required"
+            )
+        # Match cumsum/cumprod, which operate on the flattened array
+        # when axis is None for one-dimensional inputs.
+        x = x.reshape(-1)
+        axis = 0
+    else:
+        axis = validate_axis(axis, x.ndim)
+    result = func(x, axis=axis, dtype=dtype)
+    if not include_initial:
+        return result
+    shape = list(x.shape)
+    shape[axis] = 1
+    initial = ones(shape, dtype=result.dtype, chunks=shape) * identity
+    return concatenate([initial, result], axis=axis)
+
+
+@derived_from(np, skip=not NUMPY_GE_210)
+def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
+    return _cumulative(
+        cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
+    )
+
+
+@derived_from(np, skip=not NUMPY_GE_210)
+def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
+    return _cumulative(
+        cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
     )
 
 

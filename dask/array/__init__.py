@@ -123,6 +123,8 @@ __all__ = [
     "cov",
     "cumprod",
     "cumsum",
+    "cumulative_prod",
+    "cumulative_sum",
     "deg2rad",
     "degrees",
     "delete",
@@ -442,6 +444,8 @@ try:
         argtopk,
         cumprod,
         cumsum,
+        cumulative_prod,
+        cumulative_sum,
         max,
         mean,
         median,
@@ -869,6 +873,8 @@ if _array_expr_enabled():
         argmin = raise_not_implemented_error("argmin")
         argtopk = raise_not_implemented_error("argtopk")
         cumprod = raise_not_implemented_error("cumprod")
+        cumulative_prod = raise_not_implemented_error("cumulative_prod")
+        cumulative_sum = raise_not_implemented_error("cumulative_sum")
         cumsum = raise_not_implemented_error("cumsum")
         median = raise_not_implemented_error("median")
         nanargmax = raise_not_implemented_error("nanargmax")
