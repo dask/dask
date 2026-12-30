@@ -3101,6 +3101,12 @@ def test_permute_dims(axes):
     assert_eq(da.permute_dims(x, axes=axes), np.transpose(np_x, axes))
 
 
+def test_permute_dims_empty_axes():
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(ValueError, match="axes don't match array"):
+        da.permute_dims(x, ())
+
+
 @pytest.mark.parametrize("axis", [0, 1, -1])
 def test_unstack(axis):
     assert "unstack" in da.__all__
