@@ -229,3 +229,40 @@ To access NumPy functions use ``apply`` with a lambda function such as ``.apply(
 .. code-block:: python
 
     >>> dd.Aggregation(name="sum_of_squares", chunk=lambda s: s.apply(lambda r: np.sum(np.power(r, 2))), agg=lambda s: s.sum())
+
+Find the most frequent values in each group
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To find the mode of a column for each group, count all values in each
+partition and add those counts across partitions. Keeping only each
+partition's mode can lose values that are the most frequent overall.
+
+In this example, ``chunk`` and ``agg`` wrap each count Series in a list so
+pandas keeps it as a single intermediate value per group. ``finalize``
+returns every value tied for the highest count. Missing values are excluded
+by ``value_counts``.
+
+.. doctest:: groupby-mode
+
+   >>> import pandas as pd
+   >>> import dask.dataframe as dd
+   >>> def count_values(groups):
+   ...     return groups.agg(lambda values: [values.value_counts()])
+   >>> def merge_counts(groups):
+   ...     def merge(partial_counts):
+   ...         joined = pd.concat([counts for (counts,) in partial_counts])
+   ...         return [joined.groupby(level=0).sum()]
+   ...     return groups.agg(merge)
+   >>> def get_modes(groups):
+   ...     def modes(result):
+   ...         (counts,) = result
+   ...         return counts.index[counts == counts.max()].sort_values().tolist()
+   ...     return groups.map(modes)
+   >>> mode = dd.Aggregation("wind_mode", count_values, merge_counts, get_modes)
+   >>> data = pd.DataFrame({
+   ...     "station": ["north", "south", "north", "south", "north", "south", "east", "east"],
+   ...     "wind": ["west", "east", "south", "east", "west", "north", "north", "south"],
+   ... })
+   >>> readings = dd.from_pandas(data, npartitions=3)
+   >>> readings.groupby("station")["wind"].agg(mode).compute().sort_index().to_dict()
+   {'east': ['north', 'south'], 'north': ['west'], 'south': ['east']}
