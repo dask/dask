@@ -27,6 +27,9 @@ from dask.delayed import delayed
 from dask.highlevelgraph import HighLevelGraph
 from dask.utils import apply, derived_from
 
+# Array API linalg extension alias for top-level function
+matrix_transpose = _routines.matrix_transpose
+
 
 def _cumsum_blocks(it):
     total = 0
