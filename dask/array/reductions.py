@@ -552,7 +552,7 @@ def moment_agg(
 
     denominator = n.sum(axis=axis, **kwargs) - ddof
 
-    # Unlike NumPy, pandas returns NaN rather than infinity when N == ddof.
+    # pandas and NumPy nanvar on inexact inputs return NaN when N == ddof.
     invalid = denominator <= 0 if nan_on_zero_dof else denominator < 0
     if isinstance(denominator, Number):
         if invalid:
@@ -682,7 +682,13 @@ def nanvar(
             numel=nannumel,
             implicit_complex_dtype=implicit_complex_dtype,
         ),
-        partial(moment_agg, sum=np.sum, ddof=ddof),
+        partial(
+            moment_agg,
+            sum=np.sum,
+            ddof=ddof,
+            # NumPy delegates integer and boolean inputs to ordinary var.
+            nan_on_zero_dof=np.issubdtype(a.dtype, np.inexact),
+        ),
         axis=axis,
         keepdims=keepdims,
         dtype=dt,
