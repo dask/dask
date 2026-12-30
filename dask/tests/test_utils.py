@@ -633,8 +633,15 @@ def test_derived_from():
 
     assert Skipped.f.__doc__ == "hand-written docstring"
 
+    class Skipped2:
+        @derived_from(Foo, skip=True)
+        def f(a, c):
+            pass
+
+    assert Skipped2.f.__doc__ is None
+
     class NotSkipped:
-        @derived_from(Foo, skip=lambda: False)
+        @derived_from(Foo, skip=False)
         def f(a, c):
             pass
 

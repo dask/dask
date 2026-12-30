@@ -1568,5 +1568,5 @@ def diagonal(x, /, *, offset=0):
 def trace(x, /, *, offset=0, dtype=None):
     """Part of the Array API standard.
     axis1 and axis2 differ from the defaults of np.diagonal.
-    """    
+    """
     return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)
