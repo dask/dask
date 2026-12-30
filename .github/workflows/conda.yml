@@ -39,11 +39,35 @@ jobs:
           path: dist/conda
           if-no-files-found: error
 
+      # Uploading to anaconda.org is best-effort and depends on a manually managed
+      # API token. Skip it with a warning if the token is missing or no longer valid
+      # instead of failing the build on every push to main.
+      - name: Check Anaconda token
+        id: anaconda_token
+        if: |
+          github.event_name == 'push'
+          && github.ref == 'refs/heads/main'
+          && github.repository == 'dask/dask'
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.DASK_CONDA_TOKEN }}
+        run: |
+          if pixi run -e build python -c "from binstar_client.utils import get_server_api; get_server_api().user()" > /dev/null 2>&1; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Skipping conda upload::Anaconda token is missing, invalid or expired. Regenerate a token at https://anaconda.org/dask/settings/access and update the DASK_CONDA_TOKEN secret."
+            {
+              echo "### Conda upload skipped"
+              echo "The \`DASK_CONDA_TOKEN\` secret is missing, invalid, or expired. Regenerate a token at https://anaconda.org/dask/settings/access and update the repository secret."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload conda package
         if: |
           github.event_name == 'push'
           && github.ref == 'refs/heads/main'
           && github.repository == 'dask/dask'
+          && steps.anaconda_token.outputs.valid == 'true'
         env:
           ANACONDA_API_TOKEN: ${{ secrets.DASK_CONDA_TOKEN }}
         run: pixi r conda-upload
