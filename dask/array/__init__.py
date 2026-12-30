@@ -7,6 +7,8 @@ import warnings
 # The "array.query-planning" config can only be processed once
 ARRAY_EXPR_ENABLED: builtins.bool | None = None
 
+__array_api_version__ = "2025.12"
+
 
 def _array_expr_enabled() -> builtins.bool:
     import dask
@@ -389,6 +391,7 @@ try:
     )
 
     from dask.array import backends, fft, lib, linalg, ma, overlap, random
+    from dask.array._array_api_info import __array_namespace_info__
     from dask.array._shuffle import shuffle
     from dask.array.blockwise import atop, blockwise
     from dask.array.chunk_types import register_chunk_type
