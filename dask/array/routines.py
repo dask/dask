@@ -201,7 +201,7 @@ def transpose(a, axes=None):
     )
 
 
-@derived_from(np, skipif=not NUMPY_GE_200)
+@derived_from(np, skip=not NUMPY_GE_200)
 def permute_dims(x, /, axes):
     return transpose(x, axes)
 
@@ -1777,7 +1777,7 @@ def unique_no_structured_arr(
     return result
 
 
-@derived_from(np, skipif=not NUMPY_GE_200)
+@derived_from(np, skip=not NUMPY_GE_200)
 def unique_values(x, /):
     return unique(x)
 

@@ -1556,14 +1556,11 @@ matmul = _routines.matmul
 tensordot = _routines.tensordot
 
 
-# The Array API np.linalg functions (diagonal, trace) only exist on
-# NumPy >= 2.0; skip deriving their docstrings on older NumPy, where
-# @derived_from would stub the functions out.
-@derived_from(np.linalg, skipif=not NUMPY_GE_200)
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
 def diagonal(x, /, *, offset=0):
     return _diagonal(x, offset=offset, axis1=-2, axis2=-1)
 
 
-@derived_from(np.linalg, skipif=not NUMPY_GE_200)
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
 def trace(x, /, *, offset=0, dtype=None):
     return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)

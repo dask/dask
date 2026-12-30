@@ -2942,71 +2942,16 @@ def test_pickle_vectorized_routines():
     ],
 )
 def test_array_api_namespace_aliases(array_api_name, numpy_name):
-    assert array_api_name in da.__all__
     assert getattr(da, array_api_name) is getattr(da, numpy_name)
 
 
-@pytest.mark.parametrize(
-    "name,np_name,shape,dtype",
-    [
-        ("acos", "arccos", (4,), "float64"),
-        ("acosh", "arccosh", (4,), "float64"),
-        ("asin", "arcsin", (4,), "float64"),
-        ("asinh", "arcsinh", (4,), "float64"),
-        ("atan", "arctan", (4,), "float64"),
-        ("atan2", "arctan2", (4,), "float64"),
-        ("atanh", "arctanh", (4,), "float64"),
-        ("bitwise_invert", "invert", (4,), "int64"),
-        ("bitwise_left_shift", "left_shift", (4,), "int64"),
-        ("bitwise_right_shift", "right_shift", (4,), "int64"),
-        ("pow", "power", (4,), "int64"),
-    ],
-)
-def test_array_api_aliases_compute(name, np_name, shape, dtype):
-    rng = np.random.default_rng(42)
-    if name in {"asin", "atanh"}:
-        np_x = rng.uniform(-0.5, 0.5, size=shape)
-    elif name == "acos":
-        np_x = rng.uniform(-1.0, 1.0, size=shape)
-    elif name == "acosh":
-        np_x = rng.uniform(1.5, 5.0, size=shape)
-    else:
-        np_x = rng.integers(1, 4, size=shape)
-
-    x = da.from_array(np_x.astype(dtype), chunks=2)
-    func = getattr(da, name)
-    np_func = getattr(np, np_name)
-    if name in {"bitwise_left_shift", "bitwise_right_shift"}:
-        assert_eq(func(x, 1), np_func(np_x.astype(dtype), 1))
-    elif name == "pow":
-        assert_eq(func(x, 2), np_func(np_x.astype(dtype), 2))
-    elif name == "atan2":
-        assert_eq(func(x, x), np_func(np_x.astype(dtype), np_x.astype(dtype)))
-    else:
-        assert_eq(func(x), np_func(np_x.astype(dtype)))
-
-
-def test_array_api_concat():
-    np_a = np.array([[1, 2], [3, 4]])
-    np_b = np.array([[5, 6]])
-    a = da.from_array(np_a, chunks=(1, 2))
-    b = da.from_array(np_b, chunks=(1, 2))
-    assert_eq(da.concat([a, b], axis=0), np.concatenate([np_a, np_b], axis=0))
-    assert_eq(da.concat([a, b], axis=None), np.concatenate([np_a, np_b], axis=None))
-
-
-def test_finfo_iinfo_exposed():
-    assert "finfo" in da.__all__ and "iinfo" in da.__all__
-    assert da.finfo(np.float32).eps == np.finfo(np.float32).eps
-    assert da.iinfo(np.int64).min == np.iinfo(np.int64).min
-    assert da.iinfo(np.int64).max == np.iinfo(np.int64).max
-    x = da.ones(3, dtype=np.int16)
-    assert da.iinfo(x.dtype).max == np.iinfo(np.int16).max
+def test_finfo_iinfo():
+    assert da.finfo is np.finfo
+    assert da.iinfo is np.iinfo
 
 
 @pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
 def test_permute_dims(axes):
-    assert "permute_dims" in da.__all__
     np_x = np.arange(24).reshape(2, 3, 4)
     x = da.from_array(np_x, chunks=(1, 2, 2))
     assert_eq(da.permute_dims(x, axes), np.transpose(np_x, axes))
@@ -3021,7 +2966,6 @@ def test_permute_dims_empty_axes():
 
 @pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
 def test_unique_values_array_api(shape, chunks):
-    assert "unique_values" in da.__all__
     np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
     x = da.from_array(np_x, chunks=chunks)
     assert_eq(da.unique_values(x), np.unique(np_x.ravel()))

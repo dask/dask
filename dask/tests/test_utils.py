@@ -627,14 +627,14 @@ def test_derived_from():
     assert b_arg.count("Not supported in Dask") == 1
 
     class Skipped:
-        @derived_from(Foo, skipif=True)
+        @derived_from(Foo, skip=True)
         def f(a, c):
             "hand-written docstring"
 
     assert Skipped.f.__doc__ == "hand-written docstring"
 
     class NotSkipped:
-        @derived_from(Foo, skipif=lambda: False)
+        @derived_from(Foo, skip=lambda: False)
         def f(a, c):
             pass
 

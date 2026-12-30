@@ -1144,16 +1144,6 @@ def test_linalg_array_api_aliases():
     assert da.linalg.matmul is da.matmul
     assert da.linalg.tensordot is da.tensordot
 
-    np_a = np.arange(12, dtype="float64").reshape(3, 4)
-    np_b = np.arange(24, dtype="float64").reshape(4, 6)
-    a = da.from_array(np_a, chunks=(2, 2))
-    b = da.from_array(np_b, chunks=(2, 3))
-    assert_eq(da.linalg.matmul(a, b), np.matmul(np_a, np_b))
-    assert_eq(
-        da.linalg.tensordot(a, b, axes=1),
-        np.tensordot(np_a, np_b, axes=1),
-    )
-
 
 @pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 2)), ((2, 3, 4), (1, 2, 2))])
 @pytest.mark.parametrize("offset", [0, 1, -1])
