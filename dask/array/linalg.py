@@ -1479,6 +1479,13 @@ def lstsq(a, b):
     return x, residuals, rank, s
 
 
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
+def outer(x1, x2, /):
+    if x1.ndim != 1 or x2.ndim != 1:
+        raise ValueError("Input arrays must be one-dimensional")
+    return _routines.outer(x1, x2)
+
+
 @derived_from(np.linalg)
 def norm(x, ord=None, axis=None, keepdims=False):
     if axis is None:

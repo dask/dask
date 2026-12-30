@@ -391,6 +391,7 @@ Linear Algebra
    linalg.matmul
    linalg.matrix_transpose
    linalg.norm
+   linalg.outer
    linalg.qr
    linalg.solve
    linalg.solve_triangular
