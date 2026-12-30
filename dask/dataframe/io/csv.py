@@ -335,14 +335,15 @@ def _read_csv(
     _columns = full_columns
     project_after_read = False
     if columns is not None and columns != full_columns:
-        if kwargs:
+        if colname is not None or (kwargs and kwargs != {"header": "infer"}):
             # To be safe, if any kwargs are defined, avoid
             # changing `usecols` here. Instead, we can just
             # select columns after the read
             project_after_read = True
         else:
-            _columns = columns
+            _columns = [c for c in full_columns if c in columns]
             rest_kwargs["usecols"] = _columns
+            project_after_read = _columns != columns
 
     # Call `pandas_read_text`
     df = pandas_read_text(

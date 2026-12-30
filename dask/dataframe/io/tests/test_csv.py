@@ -1909,3 +1909,22 @@ def test_names_with_header_0(tmpdir, use_names):
 
     # Result should only leave out 0th row
     assert_eq(df, ddf, check_index=False)
+
+
+def test_read_csv_projection_skips_unselected_columns(tmpdir):
+    path = os.path.join(str(tmpdir), "data.csv")
+    with open(path, "w") as f:
+        f.write("a,b,c\n")
+        f.writelines(f"{i},1,{i * 2}\n" for i in range(200))
+        f.write("200,1.5,400\n")
+
+    ddf = dd.read_csv(path, sample=200)
+    expected = pd.read_csv(path)
+    assert_eq(ddf[["c", "a"]], expected[["c", "a"]], check_index=False)
+    assert_eq(ddf[["a", "a"]], expected[["a", "a"]], check_index=False)
+
+
+def test_read_csv_include_path_column_projection():
+    with filetexts(csv_files, mode="b"):
+        ddf = dd.read_csv("2014-01-*.csv", include_path_column=True)
+        assert list(ddf[["name"]].compute().columns) == ["name"]
