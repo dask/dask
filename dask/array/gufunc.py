@@ -179,21 +179,13 @@ def _block_shape(block: object) -> tuple[int, ...] | None:
     return None
 
 
-def _validate_output_block_shape(
-    block: object,
-    expected_shape: tuple[int | float, ...],
+def _raise_output_shape_error(
+    actual_shape: tuple[int, ...],
+    expected_shape: tuple[int, ...],
     func: object,
     signature: str,
     output_index: int | None = None,
 ) -> None:
-    actual_shape = _block_shape(block)
-    if actual_shape is None or actual_shape == expected_shape:
-        return
-    if len(actual_shape) == len(expected_shape) and all(
-        a == e or math.isnan(e) for a, e in zip(actual_shape, expected_shape)
-    ):
-        return
-
     target = (
         "output block shape"
         if output_index is None
@@ -210,69 +202,85 @@ def _validate_output_block_shape(
 def _apply_and_validate_gufunc(
     func,
     input_ncoredims: tuple[int, ...],
-    output_core_shapes: tuple[tuple[int | float, ...], ...],
+    output_core_shapes: tuple[tuple[int, ...], ...],
     nout: int | None,
     signature: str,
     /,
     *args,
     **kwargs,
 ):
-    input_shapes: list[tuple[int, ...]] | None = []
+    loop_shapes: list[tuple[int, ...]] | None = []
     for arg, nc in zip(args, input_ncoredims):
         shape = _block_shape(arg)
         if shape is None or len(shape) < nc:
-            input_shapes = None
+            loop_shapes = None
             break
-        input_shapes.append(shape)
+        loop_shapes.append(shape[:-nc] if nc else shape)
 
     result = func(*args, **kwargs)
-    if input_shapes is None:
+    if loop_shapes is None:
         return result
 
-    if not input_shapes:
+    if not loop_shapes:
         expected_loop_shape: tuple[int, ...] = ()
-    elif len(input_shapes) == 1:
-        nc0 = input_ncoredims[0]
-        expected_loop_shape = input_shapes[0][:-nc0] if nc0 else input_shapes[0]
     else:
-        expected_loop_shape = np.broadcast_shapes(
-            *(
-                shape[:-nc] if nc else shape
-                for shape, nc in zip(input_shapes, input_ncoredims)
-            )
-        )
+        first = loop_shapes[0]
+        if len(loop_shapes) == 1 or all(s == first for s in loop_shapes[1:]):
+            expected_loop_shape = first
+        else:
+            expected_loop_shape = np.broadcast_shapes(*loop_shapes)
 
     if nout is None:
-        _validate_output_block_shape(
-            result,
-            expected_loop_shape + output_core_shapes[0],
-            func,
-            signature,
-        )
-    else:
-        if isinstance(result, (tuple, list)) and len(result) != nout:
+        actual = _block_shape(result)
+        expected = expected_loop_shape + output_core_shapes[0]
+        if actual is not None and actual != expected:
+            _raise_output_shape_error(actual, expected, func, signature)
+    elif isinstance(result, (tuple, list)):
+        if len(result) != nout:
             raise ValueError(
                 f"Unexpected number of outputs from {funcname(func)!r} in `apply_gufunc` "
                 f"with signature {signature!r}: got {len(result)}, expected {nout}."
             )
-        for i, core_shape in enumerate(output_core_shapes):
-            try:
-                out = result[i]
-            except (TypeError, IndexError) as exc:
+        for i, (out, core_shape) in enumerate(zip(result, output_core_shapes)):
+            actual = _block_shape(out)
+            expected = expected_loop_shape + core_shape
+            if actual is not None and actual != expected:
+                _raise_output_shape_error(actual, expected, func, signature, i)
+    else:
+        actual = _block_shape(result)
+        if actual is not None:
+            if not actual or actual[0] != nout:
                 raise ValueError(
-                    f"Expected {nout} outputs from {funcname(func)!r} in `apply_gufunc` "
-                    f"with signature {signature!r}, but output {i} could not be extracted "
-                    f"from {type(result).__name__}."
-                ) from exc
-            _validate_output_block_shape(
-                out,
-                expected_loop_shape + core_shape,
-                func,
-                signature,
-                output_index=i,
-            )
+                    f"Unexpected number of outputs from {funcname(func)!r} in `apply_gufunc` "
+                    f"with signature {signature!r}: expected {nout} outputs, "
+                    f"got {type(result).__name__} with shape {actual}."
+                )
+            for i, core_shape in enumerate(output_core_shapes):
+                expected = expected_loop_shape + core_shape
+                if actual[1:] != expected:
+                    _raise_output_shape_error(actual[1:], expected, func, signature, i)
 
     return result
+
+
+def _wrap_gufunc_func(
+    func,
+    input_coredimss,
+    output_core_shapes: tuple[tuple[int, ...], ...],
+    nout: int | None,
+    signature: str,
+    kwargs: dict,
+):
+    token = kwargs.pop("token", None) or funcname(func).strip("_")
+    wrapped = partial(
+        _apply_and_validate_gufunc,
+        func,
+        tuple(len(icd) for icd in input_coredimss),
+        output_core_shapes,
+        nout,
+        signature,
+    )
+    return wrapped, token
 
 
 def apply_gufunc(
@@ -576,7 +584,6 @@ def apply_gufunc(
     if nout is None:
         output_coredimss = [output_coredimss]
 
-    input_ncoredims = tuple(len(icd) for icd in input_coredimss)
     output_core_shapes = tuple(
         tuple(core_shapes[d] for d in ocd) for ocd in output_coredimss
     )
@@ -587,14 +594,8 @@ def apply_gufunc(
     ### Use existing `blockwise` but only with loopdims to enforce
     ### concatenation for coredims that appear also at the output
     ### Modifying `blockwise` could improve things here.
-    blockwise_token = kwargs.pop("token", None) or funcname(func).strip("_")
-    wrapped_func = partial(
-        _apply_and_validate_gufunc,
-        func,
-        input_ncoredims,
-        output_core_shapes,
-        nout,
-        signature,
+    wrapped_func, blockwise_token = _wrap_gufunc_func(
+        func, input_coredimss, output_core_shapes, nout, signature, kwargs
     )
     tmp = blockwise(
         wrapped_func,

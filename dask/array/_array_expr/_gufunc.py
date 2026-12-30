@@ -12,6 +12,7 @@ from dask.array._array_expr._collection import asarray, blockwise
 from dask.array._array_expr._expr import ArrayExpr
 from dask.array.chunk import getitem
 from dask.array.core import apply_infer_dtype, normalize_chunks
+from dask.array.gufunc import _wrap_gufunc_func
 from dask.array.utils import meta_from_array
 from dask.core import flatten
 
@@ -445,14 +446,31 @@ def apply_gufunc(
                     f"Dimension `'{dim}'` with different chunksize present"
                 )
 
+    ### *) Treat direct output
+    if nout is None:
+        output_coredimss = [output_coredimss]
+
+    output_core_shapes = tuple(
+        tuple(core_shapes[d] for d in ocd) for ocd in output_coredimss
+    )
+
     ## Apply function - use blockwise here
     arginds = list(concat(zip(args, input_dimss)))
 
     ### Use existing `blockwise` but only with loopdims to enforce
     ### concatenation for coredims that appear also at the output
     ### Modifying `blockwise` could improve things here.
+    wrapped_func, blockwise_token = _wrap_gufunc_func(
+        func, input_coredimss, output_core_shapes, nout, signature, kwargs
+    )
     tmp = blockwise(
-        func, loop_output_dims, *arginds, concatenate=True, meta=meta, **kwargs
+        wrapped_func,
+        loop_output_dims,
+        *arginds,
+        concatenate=True,
+        meta=meta,
+        token=blockwise_token,
+        **kwargs,
     )
 
     # NOTE: we likely could just use `meta` instead of `tmp._meta`,
@@ -476,10 +494,6 @@ def apply_gufunc(
     loop_output_chunks = tmp.chunks
     keys = list(flatten(tmp.__dask_keys__()))
     name, _token = keys[0][0].split("-")
-
-    ### *) Treat direct output
-    if nout is None:
-        output_coredimss = [output_coredimss]
 
     ## Split output
     leaf_arrs = []
