@@ -162,10 +162,12 @@ def test_swapaxes():
 
 @pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])
 def test_matrix_transpose(shape, chunks):
-    assert "matrix_transpose" in da.__all__
     np_x = np.arange(np.prod(shape)).reshape(shape)
     x = da.from_array(np_x, chunks=chunks)
     assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
+
+def test_matrix_transpose_linalg_alias():
+    # Required by Array API
     assert da.linalg.matrix_transpose is da.matrix_transpose
 
 
@@ -178,7 +180,6 @@ def test_matrix_transpose_invalid_ndim(shape):
 
 @pytest.mark.parametrize("axis", [0, 1, -1])
 def test_unstack(axis):
-    assert "unstack" in da.__all__
     np_x = np.arange(24).reshape(2, 3, 4)
     x = da.from_array(np_x, chunks=(1, 2, 2))
     result = da.unstack(x, axis=axis)

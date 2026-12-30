@@ -184,9 +184,7 @@ def unstack(x, /, *, axis=0):
 @derived_from(np, skip=not NUMPY_GE_200)
 def matrix_transpose(x, /):
     if x.ndim < 2:
-        raise ValueError(
-            f"Input array must be at least 2-dimensional, but it is {x.ndim}"
-        )
+        raise ValueError("Input array must be at least 2-dimensional")
     return swapaxes(x, -1, -2)
 
 
