@@ -20,13 +20,15 @@ from dask.array import chunk
 from dask.array.core import (
     Array,
     _concatenate2,
+    asarray,
+    concatenate,
     handle_out,
     implements,
     unknown_chunk_message,
 )
 from dask.array.creation import arange, diagonal
 from dask.array.dispatch import divide_lookup, nannumel_lookup, numel_lookup
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210
 from dask.array.utils import (
     array_safe,
     asarray_safe,
@@ -516,6 +518,8 @@ def moment_agg(
     sum=np.sum,
     axis=None,
     computing_meta=False,
+    *,
+    nan_on_zero_dof: bool = False,
     **kwargs,
 ):
     if not isinstance(pairs, list):
@@ -550,12 +554,13 @@ def moment_agg(
 
     denominator = n.sum(axis=axis, **kwargs) - ddof
 
-    # taking care of the edge case with empty or all-nans array with ddof > 0
+    # Unlike NumPy, pandas returns NaN rather than infinity when N == ddof.
+    invalid = denominator <= 0 if nan_on_zero_dof else denominator < 0
     if isinstance(denominator, Number):
-        if denominator < 0:
+        if invalid:
             denominator = np.nan
     elif denominator is not np.ma.masked:
-        denominator[denominator < 0] = np.nan
+        denominator[invalid] = np.nan
 
     return divide(M, denominator, dtype=dtype)
 
@@ -807,7 +812,7 @@ def arg_chunk(func, argfunc, x, axis, offset_info):
         )
     except TypeError:
         # Array type doesn't support structured arrays (e.g., CuPy)
-        result = dict()
+        result = {}
 
     result["vals"] = vals
     result["arg"] = arg
@@ -823,7 +828,7 @@ def arg_combine(argfunc, data, axis=None, **kwargs):
         )
     except TypeError:
         # Array type doesn't support structured arrays (e.g., CuPy).
-        result = dict()
+        result = {}
 
     result["vals"] = vals
     result["arg"] = arg
@@ -1076,7 +1081,7 @@ def prefixscan_blelloch(func, preop, binop, x, axis=None, dtype=None, out=None):
     # Right now, the metadata for batches is incorrect, but this should be okay
     batches = x.map_blocks(preop, axis=axis, keepdims=True, dtype=dtype)
     # We don't need the last index until the end
-    *indices, last_index = full_indices = [
+    *indices, _last_index = full_indices = [
         list(
             product(
                 *[range(nb) if j != axis else [i] for j, nb in enumerate(x.numblocks)]
@@ -1246,7 +1251,7 @@ def cumreduction(
     indices = list(
         product(*[range(nb) if i != axis else [0] for i, nb in enumerate(x.numblocks)])
     )
-    dsk = dict()
+    dsk = {}
     for ind in indices:
         shape = tuple(x.chunks[i][ii] if i != axis else 1 for i, ii in enumerate(ind))
         dsk[(name, "extra") + ind] = (
@@ -1341,6 +1346,42 @@ def cumprod(x, axis=None, dtype=None, out=None, method="sequential"):
         out=out,
         method=method,
         preop=np.prod,
+    )
+
+
+def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
+    x = asarray(x)
+    if axis is None:
+        if x.ndim > 1:
+            raise ValueError(
+                "For arrays with more than one dimension, the `axis` argument is required"
+            )
+        # Match cumsum/cumprod, which operate on the flattened array
+        # when axis is None for one-dimensional inputs.
+        x = x.reshape(-1)
+        axis = 0
+    else:
+        axis = validate_axis(axis, x.ndim)
+    result = func(x, axis=axis, dtype=dtype)
+    if not include_initial:
+        return result
+    shape = list(x.shape)
+    shape[axis] = 1
+    initial = ones(shape, dtype=result.dtype, chunks=shape) * identity
+    return concatenate([initial, result], axis=axis)
+
+
+@derived_from(np, skip=not NUMPY_GE_210)
+def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
+    return _cumulative(
+        cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
+    )
+
+
+@derived_from(np, skip=not NUMPY_GE_210)
+def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
+    return _cumulative(
+        cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
     )
 
 

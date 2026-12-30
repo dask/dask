@@ -13,7 +13,7 @@ import itertools
 
 import dask.array as da
 from dask import config
-from dask.array.numpy_compat import NUMPY_GE_200, ComplexWarning
+from dask.array.numpy_compat import NUMPY_GE_200, AxisError, ComplexWarning
 from dask.array.utils import assert_eq, same_keys
 from dask.core import get_deps
 
@@ -566,7 +566,7 @@ def test_reductions_with_empty_array():
 
 
 def assert_max_deps(x, n, eq=True):
-    dependencies, dependents = get_deps(x.dask)
+    dependencies, _dependents = get_deps(x.dask)
     if eq:
         assert max(map(len, dependencies.values())) == n
     else:
@@ -662,7 +662,7 @@ def test_array_cumreduction_axis(func, use_nan, axis, method):
     if func in ["cumprod", "nancumprod"] and method == "blelloch" and axis is None:
         with pytest.warns(RuntimeWarning):
             da_func(d, axis=axis, method=method).compute()
-            return
+        return
 
     a_r = np_func(a, axis=axis)
     d_r = da_func(d, axis=axis, method=method)
@@ -709,6 +709,92 @@ def test_array_cumreduction_out(func):
     x = da.ones((10, 10), chunks=(4, 4))
     func(x, axis=0, out=x)
     assert_eq(x, func(np.ones((10, 10)), axis=0))
+
+
+def test_array_api_cumulative_defaults():
+    np_x = np.array([[1, 2, 3], [4, 5, 6]])
+    x = da.from_array(np_x, chunks=(1, 2))
+    assert_eq(da.cumulative_sum(x, axis=0), np.cumsum(np_x, axis=0))
+    assert_eq(da.cumulative_sum(x, axis=1), np.cumsum(np_x, axis=1))
+    assert_eq(da.cumulative_prod(x, axis=0), np.cumprod(np_x, axis=0))
+
+    # axis=None is only valid for one-dimensional inputs
+    np_1d = np.array([1, 2, 3, 4])
+    x_1d = da.from_array(np_1d, chunks=2)
+    assert_eq(da.cumulative_sum(x_1d), np.cumsum(np_1d))
+    assert_eq(da.cumulative_prod(x_1d), np.cumprod(np_1d))
+
+    with pytest.raises(ValueError, match="axis"):
+        da.cumulative_sum(x)
+    with pytest.raises(ValueError, match="axis"):
+        da.cumulative_prod(x)
+
+
+@pytest.mark.parametrize(
+    "name,identity",
+    [("cumulative_sum", 0), ("cumulative_prod", 1)],
+)
+def test_array_api_cumulative_include_initial(name, identity):
+    # np.cumulative_sum/cumulative_prod only exist on NumPy >= 2.0, so
+    # expected values are built from np.cumsum/np.cumprod plus a manually
+    # prepended identity, which matches NumPy >= 2.0 semantics.
+    assert name in da.__all__
+    np_func = getattr(np, name.replace("cumulative_", "cum"))
+    func = getattr(da, name)
+
+    def with_initial(arr, axis, **kwargs):
+        result = np_func(arr, axis=axis, **kwargs)
+        shape = list(arr.shape)
+        shape[axis] = 1
+        initial = np.full(shape, identity, dtype=result.dtype)
+        return np.concatenate([initial, result], axis=axis)
+
+    np_x = np.arange(1, 7).reshape(2, 3)
+    x = da.from_array(np_x, chunks=(1, 2))
+    for axis in [0, 1, -1]:
+        assert_eq(func(x, axis=axis), np_func(np_x, axis=axis))
+        assert_eq(
+            func(x, axis=axis, include_initial=True),
+            with_initial(np_x, axis),
+        )
+        assert_eq(
+            func(x, axis=axis, dtype="float32"),
+            np_func(np_x, axis=axis, dtype="float32"),
+        )
+        assert_eq(
+            func(x, axis=axis, dtype="float32", include_initial=True),
+            with_initial(np_x, axis, dtype="float32"),
+        )
+
+    # axis=None is only valid for one-dimensional input
+    with pytest.raises(ValueError, match="axis"):
+        func(x)
+    with pytest.raises(ValueError, match="axis"):
+        func(x, include_initial=True)
+
+    np_1d = np.array([1, 2, 3, 4])
+    x_1d = da.from_array(np_1d, chunks=2)
+    assert_eq(func(x_1d), np_func(np_1d))
+    assert_eq(func(x_1d, include_initial=True), with_initial(np_1d, 0))
+
+    # Empty input along the reduction axis
+    np_empty = np.empty((0, 3))
+    x_empty = da.from_array(np_empty, chunks=(1, 2))
+    assert_eq(
+        func(x_empty, axis=0, include_initial=True),
+        with_initial(np_empty, 0),
+    )
+
+    # Small integer dtypes are promoted as for cumsum/cumprod
+    np_small = np.array([1, 2, 3], dtype="int16")
+    x_small = da.from_array(np_small, chunks=2)
+    assert_eq(func(x_small), np_func(np_small))
+    assert_eq(func(x_small, include_initial=True), with_initial(np_small, 0))
+
+    with pytest.raises(AxisError):
+        func(x, axis=2)
+    with pytest.raises(AxisError):
+        func(x, axis=2, include_initial=True)
 
 
 @pytest.mark.parametrize(

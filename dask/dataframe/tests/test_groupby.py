@@ -221,28 +221,27 @@ def test_groupby_on_index(scheduler):
     def func3(df):
         return df.mean()
 
-    with dask.config.set(scheduler=scheduler):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            assert_eq(
-                ddf.groupby("a").apply(func, **INCLUDE_GROUPS),
-                pdf.groupby("a").apply(func, **INCLUDE_GROUPS),
-            )
+    with dask.config.set(scheduler=scheduler), warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        assert_eq(
+            ddf.groupby("a").apply(func, **INCLUDE_GROUPS),
+            pdf.groupby("a").apply(func, **INCLUDE_GROUPS),
+        )
 
-            assert_eq(
-                pdf2.groupby(pdf2.index).apply(func2, **INCLUDE_GROUPS),
-                ddf2.groupby(ddf2.index).apply(func2, **INCLUDE_GROUPS),
-            )
+        assert_eq(
+            pdf2.groupby(pdf2.index).apply(func2, **INCLUDE_GROUPS),
+            ddf2.groupby(ddf2.index).apply(func2, **INCLUDE_GROUPS),
+        )
 
-            assert_eq(
-                ddf2.b.groupby("a").apply(func3, **INCLUDE_GROUPS),
-                pdf2.b.groupby("a").apply(func3, **INCLUDE_GROUPS),
-            )
+        assert_eq(
+            ddf2.b.groupby("a").apply(func3, **INCLUDE_GROUPS),
+            pdf2.b.groupby("a").apply(func3, **INCLUDE_GROUPS),
+        )
 
-            assert_eq(
-                ddf2.b.groupby(ddf2.index).apply(func3, **INCLUDE_GROUPS),
-                pdf2.b.groupby(pdf2.index).apply(func3, **INCLUDE_GROUPS),
-            )
+        assert_eq(
+            ddf2.b.groupby(ddf2.index).apply(func3, **INCLUDE_GROUPS),
+            pdf2.b.groupby(pdf2.index).apply(func3, **INCLUDE_GROUPS),
+        )
 
 
 @pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
@@ -366,7 +365,7 @@ def test_groupby_get_group(categoricals, by):
 def test_dataframe_groupby_nunique():
     strings = list("aaabbccccdddeee")
     data = np.random.randn(len(strings))
-    ps = pd.DataFrame(dict(strings=strings, data=data))
+    ps = pd.DataFrame({"strings": strings, "data": data})
     s = dd.from_pandas(ps, npartitions=3)
     expected = ps.groupby("strings")["data"].nunique()
     result = s.groupby("strings")["data"].nunique()
@@ -376,7 +375,7 @@ def test_dataframe_groupby_nunique():
 def test_dataframe_groupby_nunique_across_group_same_value():
     strings = list("aaabbccccdddeee")
     data = list(map(int, "123111223323412"))
-    ps = pd.DataFrame(dict(strings=strings, data=data))
+    ps = pd.DataFrame({"strings": strings, "data": data})
     s = dd.from_pandas(ps, npartitions=3)
     expected = ps.groupby("strings")["data"].nunique()
     result = s.groupby("strings")["data"].nunique()
@@ -735,7 +734,6 @@ def test_groupby_reduction_split(xfail, keyword, agg_func, shuffle_method):
         lambda df: df.groupby("A"),
         lambda df: df.groupby(df["A"]),
         lambda df: df.groupby(df["A"] + 1),
-        lambda df: df.groupby("A")["B"],
         # SeriesGroupBy:
         lambda df: df.groupby("A")["B"],
         lambda df: df.groupby(df["A"])["B"],
@@ -801,16 +799,18 @@ def test_apply_or_transform_shuffle_multilevel(grouper, func):
     )
     ddf = dd.from_pandas(pdf, 3)
 
+    # DataFrameGroupBy
     with pytest.warns(UserWarning):
-        # DataFrameGroupBy
         assert_eq(func(ddf.groupby(grouper(ddf))), func(pdf.groupby(grouper(pdf))))
 
-        # SeriesGroupBy
+    # SeriesGroupBy
+    with pytest.warns(UserWarning):
         assert_eq(
             func(ddf.groupby(grouper(ddf))["B"]), func(pdf.groupby(grouper(pdf))["B"])
         )
 
-        # DataFrameGroupBy with column slice
+    # DataFrameGroupBy with column slice
+    with pytest.warns(UserWarning):
         assert_eq(
             func(ddf.groupby(grouper(ddf))[["B", "C"]]),
             func(pdf.groupby(grouper(pdf))[["B", "C"]]),
@@ -1444,7 +1444,7 @@ def test_groupby_dataframe_cum_caching(op):
     Relates to #3756.
     """
     df = pd.DataFrame(
-        dict(a=list("aabbcc")), index=pd.date_range(start="20100101", periods=6)
+        {"a": list("aabbcc")}, index=pd.date_range(start="20100101", periods=6)
     )
     df["ones"] = 1
     df["twos"] = 2
@@ -2219,7 +2219,7 @@ def test_groupby_shift_within_partition_sorting():
 
 def test_groupby_shift_with_freq(shuffle_method):
     pdf = pd.DataFrame(
-        dict(a=[1, 2, 3, 4, 5, 6], b=[0, 0, 0, 1, 1, 1]),
+        {"a": [1, 2, 3, 4, 5, 6], "b": [0, 0, 0, 1, 1, 1]},
         index=pd.date_range(start="20100101", periods=6),
     )
     ddf = dd.from_pandas(pdf, npartitions=3)
@@ -2285,14 +2285,15 @@ def test_groupby_transform_ufunc_partitioning(npartitions, indexed):
 
     ddf = dd.from_pandas(pdf, npartitions)
 
+    # DataFrame
     with pytest.warns(UserWarning):
-        # DataFrame
         assert_eq(
             pdf.groupby("group").transform(lambda series: series - series.mean()),
             ddf.groupby("group").transform(lambda series: series - series.mean()),
         )
 
-        # Series
+    # Series
+    with pytest.warns(UserWarning):
         assert_eq(
             pdf.groupby("group")["value"].transform(
                 lambda series: series - series.mean()

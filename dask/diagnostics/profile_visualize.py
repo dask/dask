@@ -186,13 +186,13 @@ def plot_tasks(
     bp = import_required("bokeh.plotting", _BOKEH_MISSING_MSG)
     from bokeh.models import HoverTool
 
-    defaults = dict(
-        title="Profile Results",
-        tools="hover,save,reset,xwheel_zoom,xpan",
-        toolbar_location="above",
-        width=800,
-        height=300,
-    )
+    defaults = {
+        "title": "Profile Results",
+        "tools": "hover,save,reset,xwheel_zoom,xpan",
+        "toolbar_location": "above",
+        "width": 800,
+        "height": 300,
+    }
     # Support plot_width and plot_height for backwards compatibility
     if "plot_width" in kwargs:
         kwargs["width"] = kwargs.pop("plot_width")
@@ -241,9 +241,12 @@ def plot_tasks(
         )
     else:
         p = bp.figure(y_range=[str(i) for i in range(8)], x_range=[0, 10], **defaults)
-    p.grid.grid_line_color = None
-    p.axis.axis_line_color = None
-    p.axis.major_tick_line_color = None
+    p.xgrid.grid_line_color = None
+    p.ygrid.grid_line_color = None
+    p.xaxis.axis_line_color = None
+    p.yaxis.axis_line_color = None
+    p.xaxis.major_tick_line_color = None
+    p.yaxis.major_tick_line_color = None
     p.yaxis.axis_label = "Worker ID"
     p.xaxis.axis_label = "Time (s)"
 
@@ -289,13 +292,13 @@ def plot_resources(results, start_time, end_time, palette="Viridis", **kwargs):
     from bokeh import palettes
     from bokeh.models import LinearAxis, Range1d
 
-    defaults = dict(
-        title="Profile Results",
-        tools="save,reset,xwheel_zoom,xpan",
-        toolbar_location="above",
-        width=800,
-        height=300,
-    )
+    defaults = {
+        "title": "Profile Results",
+        "tools": "save,reset,xwheel_zoom,xpan",
+        "toolbar_location": "above",
+        "width": 800,
+        "height": 300,
+    }
     # Support plot_width and plot_height for backwards compatibility
     if "plot_width" in kwargs:
         kwargs["width"] = kwargs.pop("plot_width")
@@ -397,13 +400,13 @@ def plot_cache(
     bp = import_required("bokeh.plotting", _BOKEH_MISSING_MSG)
     from bokeh.models import HoverTool
 
-    defaults = dict(
-        title="Profile Results",
-        tools="hover,save,reset,wheel_zoom,xpan",
-        toolbar_location="above",
-        width=800,
-        height=300,
-    )
+    defaults = {
+        "title": "Profile Results",
+        "tools": "hover,save,reset,wheel_zoom,xpan",
+        "toolbar_location": "above",
+        "width": 800,
+        "height": 300,
+    }
     # Support plot_width and plot_height for backwards compatibility
     if "plot_width" in kwargs:
         kwargs["width"] = kwargs.pop("plot_width")

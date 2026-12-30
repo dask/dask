@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterable
 from functools import partial, reduce, wraps
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 from tlz import concat, interleave, sliding_window
@@ -30,7 +31,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
@@ -45,7 +46,14 @@ from dask.base import is_dask_collection, tokenize
 from dask.core import flatten
 from dask.delayed import Delayed, unpack_collections
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import apply, derived_from, funcname, is_arraylike, is_cupy_type
+from dask.utils import (
+    apply,
+    cached_cumsum,
+    derived_from,
+    funcname,
+    is_arraylike,
+    is_cupy_type,
+)
 
 # save built-in for histogram functions which use range as a kwarg.
 _range = range
@@ -65,6 +73,20 @@ def array(x, dtype=None, ndmin=None, *, like=None):
 def result_type(*args):
     args = [a if is_scalar_for_elemwise(a) else a.dtype for a in args]
     return np.result_type(*args)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def astype(x, dtype, /, *, copy=True):
+    if not is_dask_collection(x):
+        x = asarray(x)
+    return x.astype(dtype, copy=copy)
+
+
+@derived_from(np, ua_args=["casting"])
+def can_cast(from_, to, /):
+    if not isinstance(from_, type) and hasattr(from_, "dtype"):
+        from_ = from_.dtype
+    return bool(np.can_cast(from_, to))
 
 
 @derived_from(np)
@@ -166,6 +188,21 @@ def dstack(tup, allow_unknown_chunksizes=False):
     return concatenate(tup, axis=2, allow_unknown_chunksizes=allow_unknown_chunksizes)
 
 
+@derived_from(np, skip=not NUMPY_GE_210)
+def unstack(x, /, *, axis=0):
+    x = asarray(x)
+    if x.ndim == 0:
+        raise ValueError("Input array must be at least 1-dimensional")
+    return tuple(moveaxis(x, axis, 0))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def matrix_transpose(x, /):
+    if x.ndim < 2:
+        raise ValueError("Input array must be at least 2-dimensional")
+    return swapaxes(x, -1, -2)
+
+
 @derived_from(np)
 def swapaxes(a, axis1, axis2):
     if axis1 == axis2:
@@ -183,7 +220,7 @@ def swapaxes(a, axis1, axis2):
 
 @derived_from(np)
 def transpose(a, axes=None):
-    if axes:
+    if axes is not None:
         if len(axes) != a.ndim:
             raise ValueError("axes don't match array")
         axes = tuple(d + a.ndim if d < 0 else d for d in axes)
@@ -192,6 +229,11 @@ def transpose(a, axes=None):
     return blockwise(
         np.transpose, axes, a, tuple(range(a.ndim)), dtype=a.dtype, axes=axes
     )
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def permute_dims(x, /, axes):
+    return transpose(x, axes)
 
 
 def flip(m, axis=None):
@@ -259,7 +301,7 @@ def rot90(m, k=1, axes=(0, 1)):
     if k == 2:
         return flip(flip(m, axes[0]), axes[1])
 
-    axes_list = list(range(0, m.ndim))
+    axes_list = list(range(m.ndim))
     axes_list[axes[0]], axes_list[axes[1]] = (axes_list[axes[1]], axes_list[axes[0]])
 
     if k == 1:
@@ -277,8 +319,8 @@ def _tensordot(a, b, axes, is_sparse):
         return x
     else:
         ind = [slice(None, None)] * x.ndim
-        for a in sorted(axes[0]):
-            ind.insert(a, None)
+        for axis in sorted(axes[0]):
+            ind.insert(axis, None)
         x = x[tuple(ind)]
         return x
 
@@ -302,7 +344,7 @@ def tensordot(lhs, rhs, axes=2):
         left_axes, right_axes = axes
     else:
         left_axes = tuple(range(lhs.ndim - axes, lhs.ndim))
-        right_axes = tuple(range(0, axes))
+        right_axes = tuple(range(axes))
     if isinstance(left_axes, Integral):
         left_axes = (left_axes,)
     if isinstance(right_axes, Integral):
@@ -690,9 +732,11 @@ def gradient(f, *varargs, axis=None, **kwargs):
             "Spacing must either be a single scalar, or a scalar / 1d-array per axis"
         )
 
-    if issubclass(f.dtype.type, (np.bool_, Integral)):
-        f = f.astype(float)
-    elif issubclass(f.dtype.type, Real) and f.dtype.itemsize < 4:
+    if (
+        issubclass(f.dtype.type, (np.bool_, Integral))
+        or issubclass(f.dtype.type, Real)
+        and f.dtype.itemsize < 4
+    ):
         f = f.astype(float)
 
     results = []
@@ -752,9 +796,8 @@ def _bincount_agg(bincounts, dtype, **kwargs):
 def bincount(x, weights=None, minlength=0, split_every=None):
     if x.ndim != 1:
         raise ValueError("Input array must be one dimensional. Try using x.ravel()")
-    if weights is not None:
-        if weights.chunks != x.chunks:
-            raise ValueError("Chunks of input array x and weights must match.")
+    if weights is not None and weights.chunks != x.chunks:
+        raise ValueError("Chunks of input array x and weights must match.")
 
     token = tokenize(x, weights, minlength)
     args = [x, "i"]
@@ -1420,11 +1463,10 @@ def histogramdd(sample, bins, range=None, normed=None, weights=None, density=Non
 
     # if bins is a list, tuple, then make sure the length is the same
     # as the number dimensions.
-    if isinstance(bins, (list, tuple)):
-        if len(bins) != D:
-            raise ValueError(
-                "The dimension of bins must be equal to the dimension of the sample."
-            )
+    if isinstance(bins, (list, tuple)) and len(bins) != D:
+        raise ValueError(
+            "The dimension of bins must be equal to the dimension of the sample."
+        )
 
     # if range is defined, check that it's the right length and also a
     # sequence of pairs.
@@ -1880,6 +1922,51 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
         result = tuple(result)
 
     return result
+
+
+class UniqueAllResult(NamedTuple):
+    values: Array
+    indices: Array
+    inverse_indices: Array
+    counts: Array
+
+
+class UniqueCountsResult(NamedTuple):
+    values: Array
+    counts: Array
+
+
+class UniqueInverseResult(NamedTuple):
+    values: Array
+    inverse_indices: Array
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_values(x, /):
+    return unique(x)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_counts(x, /):
+    values, counts = unique(x, return_counts=True)
+    return UniqueCountsResult(values, counts)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_inverse(x, /):
+    values, inverse_indices = unique(x, return_inverse=True)
+    # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
+    # The Array API standard always requires the shape of x.
+    return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_all(x, /):
+    values, indices, inverse_indices, counts = unique(
+        x, return_index=True, return_inverse=True, return_counts=True
+    )
+    inverse_indices = inverse_indices.reshape(x.shape)
+    return UniqueAllResult(values, indices, inverse_indices, counts)
 
 
 def _isin_kernel(element, test_elements, assume_unique=False):
@@ -2592,9 +2679,50 @@ def triu(m, k=0):
     return where(mask, np.zeros_like(m, shape=(1,)), m)
 
 
+def _count_tril(stop: int, k: int, m: int) -> int:
+    """Count the elements on or below the k-th diagonal among the first ``stop``
+    elements, in C order, of an array with ``m`` columns.
+    """
+    if m == 0:
+        return 0
+
+    def triangle(x: int) -> int:
+        return x * (x + 1) // 2 if x > 0 else 0
+
+    # Row i has clip(i + k + 1, 0, m) such elements, all at the start of the row
+    nrows, ncols = divmod(stop, m)
+    full_rows = (
+        triangle(nrows + k) - triangle(k) - triangle(nrows + k - m) + triangle(k - m)
+    )
+    return full_rows + min(max(nrows + k + 1, 0), ncols)
+
+
+def _tri_nonzero(mask: Array, k: int, upper: bool) -> tuple[Array, ...]:
+    """``nonzero(mask)`` with known chunks, where ``mask`` is ``tri(..., k=k)`` or,
+    if ``upper`` is True, its complement.
+    """
+    m = int(mask.shape[1])
+    k = math.floor(k)
+
+    # Every output chunk holds the matches of one chunk of the flattened mask
+    counts = []
+    for start, stop in sliding_window(
+        2, cached_cumsum(mask.ravel().chunks[0], initial_zero=True)
+    ):
+        start, stop = int(start), int(stop)
+        count = _count_tril(stop, k, m) - _count_tril(start, k, m)
+        counts.append(stop - start - count if upper else count)
+
+    out = nonzero(mask)
+    for ind in out:
+        ind._chunks = (tuple(counts),)
+    return out
+
+
 @derived_from(np)
 def tril_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(tri(n, m, k=k, dtype=bool, chunks=chunks))
+    mask = tri(n, m, k=k, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k, upper=False)
 
 
 @derived_from(np)
@@ -2606,7 +2734,8 @@ def tril_indices_from(arr, k=0):
 
 @derived_from(np)
 def triu_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(~tri(n, m, k=k - 1, dtype=bool, chunks=chunks))
+    mask = ~tri(n, m, k=k - 1, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k - 1, upper=True)
 
 
 @derived_from(np)
