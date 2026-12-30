@@ -587,6 +587,8 @@ Dask Metadata
 Array API inspection
 ~~~~~~~~~~~~~~~~~~~~
 
+.. currentmodule:: dask.array
+
 .. py:data:: __array_api_version__
 
    Version of the [Array API](https://data-apis.org/array-api/) standard implemented by
