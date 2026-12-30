@@ -2960,8 +2960,6 @@ def test_array_api_namespace_aliases(array_api_name, numpy_name):
         ("bitwise_left_shift", "left_shift", (4,), "int64"),
         ("bitwise_right_shift", "right_shift", (4,), "int64"),
         ("pow", "power", (4,), "int64"),
-        ("cumulative_prod", "cumprod", (6,), "int64"),
-        ("cumulative_sum", "cumsum", (6,), "int64"),
     ],
 )
 def test_array_api_aliases_compute(name, np_name, shape, dtype):
@@ -2988,7 +2986,7 @@ def test_array_api_aliases_compute(name, np_name, shape, dtype):
         assert_eq(func(x), np_func(np_x.astype(dtype)))
 
 
-def test_array_api_concat_and_cumulative_defaults():
+def test_array_api_concat():
     np_a = np.array([[1, 2], [3, 4]])
     np_b = np.array([[5, 6]])
     a = da.from_array(np_a, chunks=(1, 2))
@@ -2996,100 +2994,14 @@ def test_array_api_concat_and_cumulative_defaults():
     assert_eq(da.concat([a, b], axis=0), np.concatenate([np_a, np_b], axis=0))
     assert_eq(da.concat([a, b], axis=None), np.concatenate([np_a, np_b], axis=None))
 
-    np_x = np.array([[1, 2, 3], [4, 5, 6]])
-    x = da.from_array(np_x, chunks=(1, 2))
-    assert_eq(da.cumulative_sum(x, axis=0), np.cumsum(np_x, axis=0))
-    assert_eq(da.cumulative_sum(x, axis=1), np.cumsum(np_x, axis=1))
-    assert_eq(da.cumulative_prod(x, axis=0), np.cumprod(np_x, axis=0))
 
-    # axis=None is only valid for one-dimensional inputs
-    np_1d = np.array([1, 2, 3, 4])
-    x_1d = da.from_array(np_1d, chunks=2)
-    assert_eq(da.cumulative_sum(x_1d), np.cumsum(np_1d))
-    assert_eq(da.cumulative_prod(x_1d), np.cumprod(np_1d))
-
-
-@pytest.mark.parametrize(
-    "name,identity",
-    [("cumulative_sum", 0), ("cumulative_prod", 1)],
-)
-def test_array_api_cumulative_include_initial(name, identity):
-    # np.cumulative_sum/cumulative_prod only exist on NumPy >= 2.0, so
-    # expected values are built from np.cumsum/np.cumprod plus a manually
-    # prepended identity, which matches NumPy >= 2.0 semantics.
-    assert name in da.__all__
-    np_func = getattr(np, name.replace("cumulative_", "cum"))
-    func = getattr(da, name)
-
-    def with_initial(arr, axis, **kwargs):
-        result = np_func(arr, axis=axis, **kwargs)
-        shape = list(arr.shape)
-        shape[axis] = 1
-        initial = np.full(shape, identity, dtype=result.dtype)
-        return np.concatenate([initial, result], axis=axis)
-
-    np_x = np.arange(1, 7).reshape(2, 3)
-    x = da.from_array(np_x, chunks=(1, 2))
-    for axis in [0, 1, -1]:
-        assert_eq(func(x, axis=axis), np_func(np_x, axis=axis))
-        assert_eq(
-            func(x, axis=axis, include_initial=True),
-            with_initial(np_x, axis),
-        )
-        assert_eq(
-            func(x, axis=axis, dtype="float32"),
-            np_func(np_x, axis=axis, dtype="float32"),
-        )
-        assert_eq(
-            func(x, axis=axis, dtype="float32", include_initial=True),
-            with_initial(np_x, axis, dtype="float32"),
-        )
-
-    # axis=None is only valid for one-dimensional input
-    with pytest.raises(ValueError, match="axis"):
-        func(x)
-    with pytest.raises(ValueError, match="axis"):
-        func(x, include_initial=True)
-
-    np_1d = np.array([1, 2, 3, 4])
-    x_1d = da.from_array(np_1d, chunks=2)
-    assert_eq(func(x_1d), np_func(np_1d))
-    assert_eq(func(x_1d, include_initial=True), with_initial(np_1d, 0))
-
-    # Empty input along the reduction axis
-    np_empty = np.empty((0, 3))
-    x_empty = da.from_array(np_empty, chunks=(1, 2))
-    assert_eq(
-        func(x_empty, axis=0, include_initial=True),
-        with_initial(np_empty, 0),
-    )
-
-    # Small integer dtypes are promoted as for cumsum/cumprod
-    np_small = np.array([1, 2, 3], dtype="int16")
-    x_small = da.from_array(np_small, chunks=2)
-    assert_eq(func(x_small), np_func(np_small))
-    assert_eq(func(x_small, include_initial=True), with_initial(np_small, 0))
-
-    with pytest.raises(AxisError):
-        func(x, axis=2)
-    with pytest.raises(AxisError):
-        func(x, axis=2, include_initial=True)
-
-
-@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])
-def test_matrix_transpose(shape, chunks):
-    assert "matrix_transpose" in da.__all__
-    np_x = np.arange(np.prod(shape)).reshape(shape)
-    x = da.from_array(np_x, chunks=chunks)
-    assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
-    assert da.linalg.matrix_transpose is da.matrix_transpose
-
-
-@pytest.mark.parametrize("shape", [(), (4,)])
-def test_matrix_transpose_invalid_ndim(shape):
-    x = da.ones(shape, chunks=2)
-    with pytest.raises(ValueError, match="at least 2-dimensional"):
-        da.matrix_transpose(x)
+def test_finfo_iinfo_exposed():
+    assert "finfo" in da.__all__ and "iinfo" in da.__all__
+    assert da.finfo(np.float32).eps == np.finfo(np.float32).eps
+    assert da.iinfo(np.int64).min == np.iinfo(np.int64).min
+    assert da.iinfo(np.int64).max == np.iinfo(np.int64).max
+    x = da.ones(3, dtype=np.int16)
+    assert da.iinfo(x.dtype).max == np.iinfo(np.int16).max
 
 
 @pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
@@ -3107,94 +3019,9 @@ def test_permute_dims_empty_axes():
         da.permute_dims(x, ())
 
 
-@pytest.mark.parametrize("axis", [0, 1, -1])
-def test_unstack(axis):
-    assert "unstack" in da.__all__
-    np_x = np.arange(24).reshape(2, 3, 4)
-    x = da.from_array(np_x, chunks=(1, 2, 2))
-    result = da.unstack(x, axis=axis)
-    assert isinstance(result, tuple)
-    expected = tuple(np.moveaxis(np_x, axis, 0))
-    assert len(result) == len(expected)
-    for r, e in zip(result, expected):
-        assert_eq(r, e)
-
-
-def test_unstack_numpy_input():
-    # NumPy input must return Dask arrays, like the other wrappers
-    result = da.unstack(np.arange(6).reshape(2, 3))
-    assert all(isinstance(part, da.Array) for part in result)
-    assert_eq(result[0], np.array([0, 1, 2]))
-    assert_eq(result[1], np.array([3, 4, 5]))
-
-
-def test_unstack_invalid_inputs():
-    with pytest.raises(ValueError, match="at least 1-dimensional"):
-        da.unstack(da.ones(()))
-    x = da.ones((2, 3), chunks=1)
-    with pytest.raises(AxisError):
-        da.unstack(x, axis=2)
-
-
-def test_astype_and_can_cast_top_level():
-    assert "astype" in da.__all__
-    assert "can_cast" in da.__all__
-    np_x = np.array([1, 2, 3], dtype=np.int32)
-    x = da.from_array(np_x, chunks=2)
-    y = da.astype(x, np.float64)
-    assert_eq(y, np_x.astype(np.float64))
-    assert y.dtype == np.dtype("float64")
-    assert da.astype(x, np.int32, copy=False).dtype == np.dtype("int32")
-
-    # NumPy input must return a Dask array, like the other wrappers
-    y_np = da.astype(np_x, np.float64)
-    assert isinstance(y_np, da.Array)
-    assert_eq(y_np, np_x.astype(np.float64))
-
-    # Passing a Dask array must inspect its dtype without computing or warning
-    assert da.can_cast(x, np.float64) is True
-    assert da.can_cast(x, np.int8) is False
-    assert da.can_cast("int32", np.float64) is True
-    assert da.can_cast(np.float64, np.int32) is False
-    assert da.can_cast(np.dtype("int32"), np.int64) is True
-
-
-def test_finfo_iinfo_exposed():
-    assert "finfo" in da.__all__ and "iinfo" in da.__all__
-    assert da.finfo(np.float32).eps == np.finfo(np.float32).eps
-    assert da.iinfo(np.int64).min == np.iinfo(np.int64).min
-    assert da.iinfo(np.int64).max == np.iinfo(np.int64).max
-    x = da.ones(3, dtype=np.int16)
-    assert da.iinfo(x.dtype).max == np.iinfo(np.int16).max
-
-
 @pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
-def test_unique_array_api_functions(shape, chunks):
+def test_unique_values_array_api(shape, chunks):
+    assert "unique_values" in da.__all__
     np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
     x = da.from_array(np_x, chunks=chunks)
-    expected_values, expected_indices = np.unique(np_x.ravel(), return_index=True)
-    _, expected_inverse, expected_counts = np.unique(
-        np_x.ravel(), return_index=False, return_inverse=True, return_counts=True
-    )
-
-    for name in ["unique_values", "unique_counts", "unique_inverse", "unique_all"]:
-        assert name in da.__all__
-
-    assert_eq(da.unique_values(x), expected_values)
-
-    counts_res = da.unique_counts(x)
-    assert counts_res._fields == ("values", "counts")
-    assert_eq(counts_res.values, expected_values)
-    assert_eq(counts_res.counts, expected_counts)
-
-    inverse_res = da.unique_inverse(x)
-    assert inverse_res._fields == ("values", "inverse_indices")
-    assert_eq(inverse_res.values, expected_values)
-    assert_eq(inverse_res.inverse_indices, expected_inverse.reshape(shape))
-
-    all_res = da.unique_all(x)
-    assert all_res._fields == ("values", "indices", "inverse_indices", "counts")
-    assert_eq(all_res.values, expected_values)
-    assert_eq(all_res.indices, expected_indices)
-    assert_eq(all_res.inverse_indices, expected_inverse.reshape(shape))
-    assert_eq(all_res.counts, expected_counts)
+    assert_eq(da.unique_values(x), np.unique(np_x.ravel()))

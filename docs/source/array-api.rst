@@ -39,7 +39,6 @@ Top level functions
    asarray
    asin
    asinh
-   astype
    atan
    atan2
    atanh
@@ -60,7 +59,6 @@ Top level functions
    broadcast_arrays
    broadcast_shapes
    broadcast_to
-   can_cast
    cbrt
    coarsen
    ceil
@@ -76,8 +74,6 @@ Top level functions
    cosh
    count_nonzero
    cov
-   cumulative_prod
-   cumulative_sum
    cumprod
    cumsum
    deg2rad
@@ -162,7 +158,6 @@ Top level functions
    map_overlap
    map_blocks
    matmul
-   matrix_transpose
    max
    maximum
    mean
@@ -200,9 +195,9 @@ Top level functions
    outer
    pad
    percentile
+   permute_dims
    push
    ~core.PerformanceWarning
-   permute_dims
    piecewise
    positive
    pow
@@ -267,12 +262,8 @@ Top level functions
    trunc
    union1d
    unique
-   unique_all
-   unique_counts
-   unique_inverse
    unique_values
    unravel_index
-   unstack
    var
    vdot
    vstack
@@ -393,9 +384,7 @@ Linear Algebra
    linalg.lstsq
    linalg.lu
    linalg.matmul
-   linalg.matrix_transpose
    linalg.norm
-   linalg.outer
    linalg.qr
    linalg.solve
    linalg.solve_triangular

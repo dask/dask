@@ -80,7 +80,6 @@ __all__ = [
     "asin",
     "asinh",
     "assert_eq",
-    "astype",
     "atan",
     "atan2",
     "atanh",
@@ -104,7 +103,6 @@ __all__ = [
     "broadcast_arrays",
     "broadcast_shapes",
     "broadcast_to",
-    "can_cast",
     "cbrt",
     "ceil",
     "choose",
@@ -125,8 +123,6 @@ __all__ = [
     "cov",
     "cumprod",
     "cumsum",
-    "cumulative_prod",
-    "cumulative_sum",
     "deg2rad",
     "degrees",
     "delete",
@@ -228,7 +224,6 @@ __all__ = [
     "map_blocks",
     "map_overlap",
     "matmul",
-    "matrix_transpose",
     "max",
     "maximum",
     "mean",
@@ -349,12 +344,8 @@ __all__ = [
     "unify_chunks",
     "union1d",
     "unique",
-    "unique_all",
-    "unique_counts",
-    "unique_inverse",
     "unique_values",
     "unravel_index",
-    "unstack",
     "var",
     "vdot",
     "vstack",
@@ -482,21 +473,17 @@ try:
         argwhere,
         around,
         array,
-        astype,
         atleast_1d,
         atleast_2d,
         atleast_3d,
         average,
         bincount,
-        can_cast,
         choose,
         coarsen,
         compress,
         corrcoef,
         count_nonzero,
         cov,
-        cumulative_prod,
-        cumulative_sum,
         delete,
         diff,
         digitize,
@@ -520,7 +507,6 @@ try:
         isin,
         isnull,
         matmul,
-        matrix_transpose,
         ndim,
         nonzero,
         notnull,
@@ -550,12 +536,8 @@ try:
         triu_indices_from,
         union1d,
         unique,
-        unique_all,
-        unique_counts,
-        unique_inverse,
         unique_values,
         unravel_index,
-        unstack,
         vdot,
         vstack,
         where,
@@ -877,8 +859,6 @@ if _array_expr_enabled():
         argmin = raise_not_implemented_error("argmin")
         argtopk = raise_not_implemented_error("argtopk")
         cumprod = raise_not_implemented_error("cumprod")
-        cumulative_prod = raise_not_implemented_error("cumulative_prod")
-        cumulative_sum = raise_not_implemented_error("cumulative_sum")
         cumsum = raise_not_implemented_error("cumsum")
         median = raise_not_implemented_error("median")
         nanargmax = raise_not_implemented_error("nanargmax")
@@ -933,6 +913,7 @@ if _array_expr_enabled():
         nonzero = raise_not_implemented_error("nonzero")
         notnull = raise_not_implemented_error("notnull")
         outer = raise_not_implemented_error("outer")
+        permute_dims = raise_not_implemented_error("permute_dims")
         piecewise = raise_not_implemented_error("piecewise")
         ptp = raise_not_implemented_error("ptp")
         ravel = raise_not_implemented_error("ravel")
@@ -957,14 +938,8 @@ if _array_expr_enabled():
         triu_indices_from = raise_not_implemented_error("triu_indices_from")
         union1d = raise_not_implemented_error("union1d")
         unique = raise_not_implemented_error("unique")
-        unique_all = raise_not_implemented_error("unique_all")
-        unique_counts = raise_not_implemented_error("unique_counts")
-        unique_inverse = raise_not_implemented_error("unique_inverse")
         unique_values = raise_not_implemented_error("unique_values")
         unravel_index = raise_not_implemented_error("unravel_index")
-        unstack = raise_not_implemented_error("unstack")
-        matrix_transpose = raise_not_implemented_error("matrix_transpose")
-        permute_dims = raise_not_implemented_error("permute_dims")
         vdot = raise_not_implemented_error("vdot")
         vstack = raise_not_implemented_error("vstack")
         where = raise_not_implemented_error("where")

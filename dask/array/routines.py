@@ -5,7 +5,6 @@ import warnings
 from collections.abc import Iterable
 from functools import partial, reduce, wraps
 from numbers import Integral, Real
-from typing import NamedTuple
 
 import numpy as np
 from tlz import concat, interleave, sliding_window
@@ -31,8 +30,8 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200, moveaxis
-from dask.array.reductions import cumprod, cumsum, reduction
+from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
     array_safe,
@@ -73,58 +72,6 @@ def array(x, dtype=None, ndmin=None, *, like=None):
 def result_type(*args):
     args = [a if is_scalar_for_elemwise(a) else a.dtype for a in args]
     return np.result_type(*args)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def astype(x, dtype, /, *, copy=True):
-    if not is_dask_collection(x):
-        from dask.array import asarray
-
-        x = asarray(x)
-    return x.astype(dtype, copy=copy)
-
-
-@derived_from(np, ua_args=["casting"])
-def can_cast(from_, to, /):
-    if not isinstance(from_, type) and hasattr(from_, "dtype"):
-        from_ = from_.dtype
-    return bool(np.can_cast(from_, to))
-
-
-def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
-    x = asarray(x)
-    if axis is None:
-        if x.ndim > 1:
-            raise ValueError(
-                "For arrays with more than one dimension, the `axis` argument is required"
-            )
-        # Match cumsum/cumprod, which operate on the flattened array
-        # when axis is None for one-dimensional inputs.
-        x = x.reshape(-1)
-        axis = 0
-    else:
-        axis = validate_axis(axis, x.ndim)
-    result = func(x, axis=axis, dtype=dtype)
-    if not include_initial:
-        return result
-    shape = list(x.shape)
-    shape[axis] = 1
-    initial = ones(shape, dtype=result.dtype, chunks=shape) * identity
-    return concatenate([initial, result], axis=axis)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
-    return _cumulative(
-        cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
-    )
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
-    return _cumulative(
-        cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
-    )
 
 
 @derived_from(np)
@@ -257,23 +204,6 @@ def transpose(a, axes=None):
 @derived_from(np, skipif=not NUMPY_GE_200)
 def permute_dims(x, /, axes):
     return transpose(x, axes)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def matrix_transpose(x, /):
-    if x.ndim < 2:
-        raise ValueError(
-            f"Input array must be at least 2-dimensional, but it is {x.ndim}"
-        )
-    return swapaxes(x, -1, -2)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def unstack(x, /, *, axis=0):
-    x = asarray(x)
-    if x.ndim == 0:
-        raise ValueError("Input array must be at least 1-dimensional")
-    return tuple(moveaxis(x, axis, 0))
 
 
 def flip(m, axis=None):
@@ -1847,6 +1777,11 @@ def unique_no_structured_arr(
     return result
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
+def unique_values(x, /):
+    return unique(x)
+
+
 @derived_from(np)
 def unique(ar, return_index=False, return_inverse=False, return_counts=False):
     # Test whether the downstream library supports structured arrays. If the
@@ -1960,51 +1895,6 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
         result = tuple(result)
 
     return result
-
-
-class UniqueAllResult(NamedTuple):
-    values: Array
-    indices: Array
-    inverse_indices: Array
-    counts: Array
-
-
-class UniqueCountsResult(NamedTuple):
-    values: Array
-    counts: Array
-
-
-class UniqueInverseResult(NamedTuple):
-    values: Array
-    inverse_indices: Array
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def unique_values(x, /):
-    return unique(x)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def unique_counts(x, /):
-    values, counts = unique(x, return_counts=True)
-    return UniqueCountsResult(values, counts)
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def unique_inverse(x, /):
-    values, inverse_indices = unique(x, return_inverse=True)
-    # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
-    # The Array API standard always requires the shape of x.
-    return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
-
-
-@derived_from(np, skipif=not NUMPY_GE_200)
-def unique_all(x, /):
-    values, indices, inverse_indices, counts = unique(
-        x, return_index=True, return_inverse=True, return_counts=True
-    )
-    inverse_indices = inverse_indices.reshape(x.shape)
-    return UniqueAllResult(values, indices, inverse_indices, counts)
 
 
 def _isin_kernel(element, test_elements, assume_unique=False):

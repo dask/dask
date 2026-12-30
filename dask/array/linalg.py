@@ -15,7 +15,6 @@ from dask.array.creation import eye
 from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.random import RandomState, default_rng
 from dask.array.reductions import trace as _trace
-from dask.array.routines import outer as _outer
 from dask.array.utils import (
     array_safe,
     meta_from_array,
@@ -1554,12 +1553,11 @@ def norm(x, ord=None, axis=None, keepdims=False):
 
 # Array API linalg extension aliases for top-level functions
 matmul = _routines.matmul
-matrix_transpose = _routines.matrix_transpose
 tensordot = _routines.tensordot
 
 
-# The Array API np.linalg functions (diagonal, trace, outer) only exist
-# on NumPy >= 2.0; skip deriving their docstrings on older NumPy, where
+# The Array API np.linalg functions (diagonal, trace) only exist on
+# NumPy >= 2.0; skip deriving their docstrings on older NumPy, where
 # @derived_from would stub the functions out.
 @derived_from(np.linalg, skipif=not NUMPY_GE_200)
 def diagonal(x, /, *, offset=0):
@@ -1569,13 +1567,3 @@ def diagonal(x, /, *, offset=0):
 @derived_from(np.linalg, skipif=not NUMPY_GE_200)
 def trace(x, /, *, offset=0, dtype=None):
     return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)
-
-
-@derived_from(np.linalg, skipif=not NUMPY_GE_200)
-def outer(x1, x2, /):
-    if x1.ndim != 1 or x2.ndim != 1:
-        raise ValueError(
-            "Input arrays must be one-dimensional, but they are "
-            f"{x1.ndim=} and {x2.ndim=}."
-        )
-    return _outer(x1, x2)

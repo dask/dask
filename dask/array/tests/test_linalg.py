@@ -1142,7 +1142,6 @@ def test_norm_implemented_errors(shape, chunks, axis, norm, keepdims):
 
 def test_linalg_array_api_aliases():
     assert da.linalg.matmul is da.matmul
-    assert da.linalg.matrix_transpose is da.matrix_transpose
     assert da.linalg.tensordot is da.tensordot
 
     np_a = np.arange(12, dtype="float64").reshape(3, 4)
@@ -1154,10 +1153,6 @@ def test_linalg_array_api_aliases():
         da.linalg.tensordot(a, b, axes=1),
         np.tensordot(np_a, np_b, axes=1),
     )
-
-    np_x = np.arange(24, dtype="float64").reshape(2, 3, 4)
-    x = da.from_array(np_x, chunks=(1, 2, 2))
-    assert_eq(da.linalg.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
 
 
 @pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 2)), ((2, 3, 4), (1, 2, 2))])
@@ -1175,16 +1170,3 @@ def test_linalg_trace_diagonal_array_api(shape, chunks, offset):
         expected_trace.astype("float32"),
         check_dtype=True,
     )
-
-
-def test_linalg_outer_array_api():
-    np_a = np.array([1.0, 2.0, 3.0])
-    np_b = np.array([4.0, 5.0])
-    a = da.from_array(np_a, chunks=2)
-    b = da.from_array(np_b, chunks=1)
-    assert_eq(da.linalg.outer(a, b), np.outer(np_a, np_b))
-
-    with pytest.raises(ValueError, match="one-dimensional"):
-        da.linalg.outer(da.ones((2, 2)), a)
-    with pytest.raises(ValueError, match="one-dimensional"):
-        da.linalg.outer(a, da.ones((2, 2)))
