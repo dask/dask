@@ -1028,6 +1028,19 @@ def test_svd_full_matrices_false(shape):
     assert_eq(dv, nv)
 
 
+def test_linalg_outer_array_api():
+    np_a = np.array([1.0, 2.0, 3.0])
+    np_b = np.array([4.0, 5.0])
+    a = da.from_array(np_a, chunks=2)
+    b = da.from_array(np_b, chunks=1)
+    assert_eq(da.linalg.outer(a, b), np.outer(np_a, np_b))
+
+    with pytest.raises(ValueError, match="one-dimensional"):
+        da.linalg.outer(da.ones((2, 2)), a)
+    with pytest.raises(ValueError, match="one-dimensional"):
+        da.linalg.outer(a, da.ones((2, 2)))
+
+
 @pytest.mark.parametrize(
     "shape, chunks, axis",
     [[(5,), (2,), None], [(5,), (2,), 0], [(5,), (2,), (0,)], [(5, 6), (2, 2), None]],

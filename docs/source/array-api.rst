@@ -384,6 +384,7 @@ Linear Algebra
    linalg.lu
    linalg.matmul
    linalg.norm
+   linalg.outer
    linalg.qr
    linalg.solve
    linalg.solve_triangular
