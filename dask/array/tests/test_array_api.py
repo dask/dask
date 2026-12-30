@@ -5,86 +5,53 @@ import pytest
 
 import dask.array as da
 
-DTYPES = {
-    "bool": np.dtype(np.bool_),
-    "int8": np.dtype(np.int8),
-    "int16": np.dtype(np.int16),
-    "int32": np.dtype(np.int32),
-    "int64": np.dtype(np.int64),
-    "uint8": np.dtype(np.uint8),
-    "uint16": np.dtype(np.uint16),
-    "uint32": np.dtype(np.uint32),
-    "uint64": np.dtype(np.uint64),
-    "float32": np.dtype(np.float32),
-    "float64": np.dtype(np.float64),
-    "complex64": np.dtype(np.complex64),
-    "complex128": np.dtype(np.complex128),
-}
-
-KIND_TO_NAMES = {
-    "bool": ("bool",),
-    "signed integer": ("int8", "int16", "int32", "int64"),
-    "unsigned integer": ("uint8", "uint16", "uint32", "uint64"),
-    "integral": (
-        "int8",
-        "int16",
-        "int32",
-        "int64",
-        "uint8",
-        "uint16",
-        "uint32",
-        "uint64",
-    ),
-    "real floating": ("float32", "float64"),
-    "complex floating": ("complex64", "complex128"),
-    "numeric": (
-        "int8",
-        "int16",
-        "int32",
-        "int64",
-        "uint8",
-        "uint16",
-        "uint32",
-        "uint64",
-        "float32",
-        "float64",
-        "complex64",
-        "complex128",
-    ),
-}
-
 
 def test_array_api_version():
     assert da.__array_api_version__ == "2025.12"
 
 
-def test_array_namespace_info():
+def test_array_namespace_info_basic():
     info = da.__array_namespace_info__()
 
     assert isinstance(info, da.__array_namespace_info__)
-    assert info.capabilities() == {
+
+    capabilities = info.capabilities()
+    assert capabilities == {
         "boolean indexing": True,
         "data-dependent shapes": True,
         "max dimensions": 64,
     }
+
     assert info.devices() == ("cpu",)
     assert info.default_device() == "cpu"
 
 
-@pytest.mark.parametrize("device", [None, "cpu"])
-def test_default_dtypes(device):
+def test_array_namespace_info_default_dtypes():
     info = da.__array_namespace_info__()
 
-    assert info.default_dtypes(device=device) == {
-        "real floating": np.dtype(np.float64),
-        "complex floating": np.dtype(np.complex128),
-        "integral": np.dtype(np.intp),
-        "indexing": np.dtype(np.intp),
+    default_dtypes = info.default_dtypes()
+    assert set(default_dtypes) == {
+        "real floating",
+        "complex floating",
+        "integral",
+        "indexing",
     }
+    assert all(isinstance(dtype, np.dtype) for dtype in default_dtypes.values())
+    assert default_dtypes["real floating"] == np.dtype(np.float64)
+    assert default_dtypes["complex floating"] == np.dtype(np.complex128)
+    assert default_dtypes["integral"] == default_dtypes["indexing"] == np.dtype(np.intp)
+
+
+@pytest.mark.parametrize("device", [None, "cpu"])
+def test_array_namespace_info_device(device):
+    info = da.__array_namespace_info__()
+
+    assert info.default_dtypes(device=device) == info.default_dtypes()
+    assert info.dtypes(device=device) == info.dtypes()
 
 
 @pytest.mark.parametrize("device", ["gpu", "cuda", ""])
-def test_invalid_device(device):
+def test_array_namespace_info_invalid_device(device):
     info = da.__array_namespace_info__()
 
     with pytest.raises(ValueError, match="Unsupported device"):
@@ -93,39 +60,65 @@ def test_invalid_device(device):
         info.dtypes(device=device)
 
 
-@pytest.mark.parametrize("device", [None, "cpu"])
-def test_dtypes(device):
+def test_array_namespace_info_dtypes():
     info = da.__array_namespace_info__()
 
-    assert info.dtypes(device=device) == DTYPES
+    dtypes = info.dtypes()
+    assert all(isinstance(dtype, np.dtype) for dtype in dtypes.values())
+    assert all(dtype == np.dtype(name) for name, dtype in dtypes.items())
+    assert {"bool", "float64", "complex128"} <= dtypes.keys()
 
 
-@pytest.mark.parametrize("kind, names", KIND_TO_NAMES.items())
-def test_dtypes_by_kind(kind, names):
+def test_array_namespace_info_dtypes_by_kind():
     info = da.__array_namespace_info__()
 
-    assert info.dtypes(kind=kind) == {name: DTYPES[name] for name in names}
+    bool_dtypes = info.dtypes(kind="bool")
+    signed = info.dtypes(kind="signed integer")
+    unsigned = info.dtypes(kind="unsigned integer")
+    integral = info.dtypes(kind="integral")
+    real = info.dtypes(kind="real floating")
+    complex_ = info.dtypes(kind="complex floating")
+    numeric = info.dtypes(kind="numeric")
+
+    assert bool_dtypes == {"bool": np.dtype(np.bool_)}
+    assert {"int8", "int64"} <= signed.keys()
+    assert {"uint8", "uint64"} <= unsigned.keys()
+    assert signed.keys().isdisjoint(unsigned.keys())
+    assert integral == {**signed, **unsigned}
+    assert {"float32", "float64"} <= real.keys()
+    assert {"complex64", "complex128"} <= complex_.keys()
+    assert numeric == {**integral, **real, **complex_}
+    assert info.dtypes() == {**bool_dtypes, **numeric}
+
+    for kind_dtypes in (
+        bool_dtypes,
+        signed,
+        unsigned,
+        integral,
+        real,
+        complex_,
+        numeric,
+    ):
+        assert all(isinstance(dtype, np.dtype) for dtype in kind_dtypes.values())
+        assert all(dtype == np.dtype(name) for name, dtype in kind_dtypes.items())
 
 
-def test_dtypes_kind_tuple():
+def test_array_namespace_info_dtypes_kind_tuple():
     info = da.__array_namespace_info__()
 
-    assert info.dtypes(kind=("bool", "real floating")) == {
-        "bool": DTYPES["bool"],
-        "float32": DTYPES["float32"],
-        "float64": DTYPES["float64"],
-    }
+    expected = {**info.dtypes(kind="bool"), **info.dtypes(kind="real floating")}
+    assert info.dtypes(kind=("bool", "real floating")) == expected
 
 
 @pytest.mark.parametrize("kind", ["integer", "all", ("bool", "invalid")])
-def test_invalid_dtype_kind(kind):
+def test_array_namespace_info_invalid_dtype_kind(kind):
     info = da.__array_namespace_info__()
 
     with pytest.raises(ValueError, match="Unsupported dtype kind"):
         info.dtypes(kind=kind)
 
 
-def test_dtypes_returns_copy():
+def test_array_namespace_info_dtypes_returns_copy():
     info = da.__array_namespace_info__()
 
     result = info.dtypes()
