@@ -75,35 +75,8 @@ def result_type(*args):
     return np.result_type(*args)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def astype(x, dtype, /, *, copy=True):
-    """Cast an array to a specified data type.
-
-    This is the top-level function required by the Array API standard and is a
-    thin wrapper around ``x.astype(dtype)``.
-
-    Parameters
-    ----------
-    x : Array
-        Input array.
-    dtype : dtype
-        Desired data type.
-    copy : bool, optional
-        If False and the data type already matches, the input array is returned
-        instead of a copy. Default is True.
-
-    Returns
-    -------
-    out : Array
-        The array cast to ``dtype``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.ones(3, dtype="float32")
-    >>> y = da.astype(x, "float64")
-    >>> y.dtype
-    dtype('float64')
-    """
     if not is_dask_collection(x):
         from dask.array import asarray
 
@@ -140,85 +113,15 @@ def _cumulative(func, x, /, *, axis, dtype, include_initial, identity):
     return concatenate([initial, result], axis=axis)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def cumulative_sum(x, /, *, axis=None, dtype=None, include_initial=False):
-    """Compute the cumulative sum of an array along a given axis.
-
-    This is the Array API standard equivalent of ``cumsum`` with support
-    for the ``include_initial`` parameter.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of one or more dimensions.
-    axis : int, optional
-        Axis along which to compute the cumulative sum. If ``None``, the
-        input must have at most one dimension; multi-dimensional inputs
-        require an explicit axis. Default is None.
-    dtype : dtype, optional
-        Data type of the output. If ``None``, the output data type is
-        resolved as for ``cumsum``.
-    include_initial : bool, optional
-        Whether to prepend the additive identity (zero) as the first
-        element along ``axis``. Default is False.
-
-    Returns
-    -------
-    out : Array
-        The cumulative sum, with the same shape as ``x`` except that the size
-        of ``axis`` is increased by one when ``include_initial`` is True. If
-        ``axis`` is None, the result is one-dimensional.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.from_array([1, 2, 3], chunks=2)
-    >>> da.cumulative_sum(x).compute()
-    array([1, 3, 6])
-    >>> da.cumulative_sum(x, include_initial=True).compute()
-    array([0, 1, 3, 6])
-    """
     return _cumulative(
         cumsum, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=0
     )
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def cumulative_prod(x, /, *, axis=None, dtype=None, include_initial=False):
-    """Compute the cumulative product of an array along a given axis.
-
-    This is the Array API standard equivalent of ``cumprod`` with support
-    for the ``include_initial`` parameter.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of one or more dimensions.
-    axis : int, optional
-        Axis along which to compute the cumulative product. If ``None``, the
-        input must have at most one dimension; multi-dimensional inputs
-        require an explicit axis. Default is None.
-    dtype : dtype, optional
-        Data type of the output. If ``None``, the output data type is
-        resolved as for ``cumprod``.
-    include_initial : bool, optional
-        Whether to prepend the multiplicative identity (one) as the first
-        element along ``axis``. Default is False.
-
-    Returns
-    -------
-    out : Array
-        The cumulative product, with the same shape as ``x`` except that the
-        size of ``axis`` is increased by one when ``include_initial`` is True.
-        If ``axis`` is None, the result is one-dimensional.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.from_array([1, 2, 3], chunks=2)
-    >>> da.cumulative_prod(x).compute()
-    array([1, 2, 6])
-    >>> da.cumulative_prod(x, include_initial=True).compute()
-    array([1, 1, 2, 6])
-    """
     return _cumulative(
         cumprod, x, axis=axis, dtype=dtype, include_initial=include_initial, identity=1
     )
@@ -351,56 +254,13 @@ def transpose(a, axes=None):
     )
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def permute_dims(x, /, axes):
-    """Permute the axes of an array.
-
-    This is the Array API standard equivalent of ``transpose(x, axes)``.
-
-    Parameters
-    ----------
-    x : Array
-        Input array.
-    axes : tuple of int
-        A permutation of ``range(x.ndim)`` specifying the new axis order.
-
-    Returns
-    -------
-    out : Array
-        The array with permuted axes.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.ones((2, 3, 4))
-    >>> da.permute_dims(x, (2, 0, 1)).shape
-    (4, 2, 3)
-    """
     return transpose(x, axes)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def matrix_transpose(x, /):
-    """Transpose a matrix (or a stack of matrices).
-
-    Swaps the last two axes of ``x`` while leaving any leading batch axes
-    unchanged. This is the Array API standard equivalent of ``swapaxes(x, -1, -2)``.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of at least two dimensions.
-
-    Returns
-    -------
-    out : Array
-        The matrix-transposed array.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.ones((2, 3, 4))
-    >>> da.matrix_transpose(x).shape
-    (2, 4, 3)
-    """
     if x.ndim < 2:
         raise ValueError(
             f"Input array must be at least 2-dimensional, but it is {x.ndim}"
@@ -408,32 +268,8 @@ def matrix_transpose(x, /):
     return swapaxes(x, -1, -2)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def unstack(x, /, *, axis=0):
-    """Split an array into a tuple of arrays along a given axis.
-
-    This is the inverse operation of ``stack`` along the same axis and is
-    provided for Array API standard compliance.
-
-    Parameters
-    ----------
-    x : Array
-        Input array of at least one dimension.
-    axis : int, optional
-        Axis along which to split. Default is 0.
-
-    Returns
-    -------
-    out : tuple of Array
-        A tuple of arrays with the specified axis removed.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> x = da.ones((2, 3, 4), chunks=(1, 2, 2))
-    >>> parts = da.unstack(x, axis=1)
-    >>> len(parts), parts[0].shape
-    (3, (2, 4))
-    """
     x = asarray(x)
     if x.ndim == 0:
         raise ValueError("Input array must be at least 1-dimensional")
@@ -2143,119 +1979,27 @@ class UniqueInverseResult(NamedTuple):
     inverse_indices: Array
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def unique_values(x, /):
-    """Return the unique elements of an input array.
-
-    This is the Array API standard equivalent of ``unique(x)``. Like
-    ``unique``, it flattens the input array.
-
-    Parameters
-    ----------
-    x : Array
-        Input array.
-
-    Returns
-    -------
-    out : Array
-        The unique values of ``x``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> import numpy as np
-    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
-    >>> da.unique_values(x).compute()
-    array([1, 2, 3])
-    """
     return unique(x)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def unique_counts(x, /):
-    """Return the unique elements and their counts.
-
-    Wraps ``unique(x, return_counts=True)`` in a named tuple as required by the
-    Array API standard.
-
-    Parameters
-    ----------
-    x : Array
-        Input array (flattened before finding unique elements).
-
-    Returns
-    -------
-    out : UniqueCountsResult
-        Named tuple ``(values, counts)``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> import numpy as np
-    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
-    >>> values, counts = da.unique_counts(x)
-    >>> values.compute(), counts.compute()
-    (array([1, 2, 3]), array([1, 1, 2]))
-    """
     values, counts = unique(x, return_counts=True)
     return UniqueCountsResult(values, counts)
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def unique_inverse(x, /):
-    """Return the unique elements and the indices to reconstruct the input.
-
-    Wraps ``unique(x, return_inverse=True)`` in a named tuple as required by the
-    Array API standard.
-
-    Parameters
-    ----------
-    x : Array
-        Input array (flattened before finding unique elements).
-
-    Returns
-    -------
-    out : UniqueInverseResult
-        Named tuple ``(values, inverse_indices)``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> import numpy as np
-    >>> x = da.from_array(np.array([[3, 1], [3, 2]]), chunks=(1, 2))
-    >>> values, inverse = da.unique_inverse(x)
-    >>> inverse.compute()
-    array([[2, 0],
-           [2, 1]])
-    """
     values, inverse_indices = unique(x, return_inverse=True)
     # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
     # The Array API standard always requires the shape of x.
     return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
 
 
+@derived_from(np, skipif=not NUMPY_GE_200)
 def unique_all(x, /):
-    """Return unique elements, first-occurrence indices, inverse indices, and counts.
-
-    Wraps ``unique`` with all return options enabled in a named tuple as required
-    by the Array API standard.
-
-    Parameters
-    ----------
-    x : Array
-        Input array (flattened before finding unique elements).
-
-    Returns
-    -------
-    out : UniqueAllResult
-        Named tuple ``(values, indices, inverse_indices, counts)``.
-
-    Examples
-    --------
-    >>> import dask.array as da
-    >>> import numpy as np
-    >>> x = da.from_array(np.array([3, 1, 3, 2]), chunks=2)
-    >>> result = da.unique_all(x)
-    >>> result.values.compute(), result.indices.compute()
-    (array([1, 2, 3]), array([1, 3, 0]))
-    """
     values, indices, inverse_indices, counts = unique(
         x, return_index=True, return_inverse=True, return_counts=True
     )
