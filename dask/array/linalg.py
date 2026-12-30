@@ -1558,9 +1558,15 @@ tensordot = _routines.tensordot
 
 @derived_from(np.linalg, skip=not NUMPY_GE_200)
 def diagonal(x, /, *, offset=0):
+    """Part of the Array API standard.
+    axis1 and axis2 differ from the defaults of da.diagonal.
+    """
     return _diagonal(x, offset=offset, axis1=-2, axis2=-1)
 
 
 @derived_from(np.linalg, skip=not NUMPY_GE_200)
 def trace(x, /, *, offset=0, dtype=None):
+    """Part of the Array API standard.
+    axis1 and axis2 differ from the defaults of np.diagonal.
+    """    
     return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)
