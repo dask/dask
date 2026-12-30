@@ -632,7 +632,7 @@ class Expr:
             if isinstance(old, bool):
                 raise TypeError("Arguments to `substitute` cannot be bool.")
 
-        new_exprs = []
+        new_exprs: list[Any] = []
         update = False
         for operand in self.operands:
             if isinstance(operand, Expr):
@@ -649,12 +649,12 @@ class Expr:
                 # We make no promise to dive through a
                 # list operand in general, but NEED to
                 # do so for the `Fused.exprs` operand.
-                val = []
+                fused_exprs: list[Expr] = []
                 for op in operand:
-                    val.append(op._substitute(old, new, _cache))
-                    if val[-1]._name != op._name:
+                    fused_exprs.append(op._substitute(old, new, _cache))
+                    if fused_exprs[-1]._name != op._name:
                         update = True
-                new_exprs.append(val)
+                new_exprs.append(fused_exprs)
             elif (
                 substitute_literal
                 and not isinstance(operand, bool)
