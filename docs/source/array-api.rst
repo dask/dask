@@ -39,6 +39,7 @@ Top level functions
    asarray
    asin
    asinh
+   astype
    atan
    atan2
    atanh
@@ -59,6 +60,7 @@ Top level functions
    broadcast_arrays
    broadcast_shapes
    broadcast_to
+   can_cast
    cbrt
    coarsen
    ceil
