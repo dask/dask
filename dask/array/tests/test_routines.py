@@ -409,12 +409,68 @@ def test_tensordot():
         assert not same_keys(da.tensordot(a, b, axes=0), da.tensordot(a, b, axes=1))
 
 
-@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.int32, np.float32])
-def test_tensordot_preserves_input_dtype(dtype):
-    # Regression test for https://github.com/dask/dask/issues/11985
-    x = np.ones((2, 2), dtype=dtype)
-    a = da.from_array(x, chunks=(1, 2))
-    assert_eq(da.tensordot(a, a, axes=1), np.tensordot(x, x, axes=1))
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.bool_,
+        np.int8,
+        np.uint8,
+        np.int16,
+        np.uint16,
+        np.int32,
+        np.uint32,
+        np.float32,
+        np.complex64,
+    ],
+)
+# axes=0 exercises the empty reduction path
+# axes=2 exercises multiple contracted axes
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_input_dtype(dtype, axes):
+    x = np.ones((2, 2, 2), dtype=dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    expected = np.tensordot(x, x, axes=axes)
+    actual = da.tensordot(a, a, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_dtype", "rhs_dtype"),
+    [
+        (np.bool_, np.int8),
+        (np.int8, np.uint8),
+        (np.int16, np.uint8),
+        (np.uint8, np.int16),
+        (np.int8, np.uint16),
+        (np.int32, np.uint8),
+        (np.int16, np.uint16),
+        (np.float32, np.int16),
+        (np.complex64, np.float32),
+    ],
+)
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_promoted_dtype(lhs_dtype, rhs_dtype, axes):
+    # Mixed dtypes whose promotion is narrower than Dask's default sum dtype
+    x = np.ones((2, 2, 2), dtype=lhs_dtype)
+    y = np.ones((2, 2, 2), dtype=rhs_dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    b = da.from_array(y, chunks=(1, 1, 1))
+    expected = np.tensordot(x, y, axes=axes)
+    actual = da.tensordot(a, b, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
+def test_tensordot_preserves_input_dtype_scalar_result(dtype):
+    # 1-D inputs produce a 0-D result, exercising the scalar reduction path
+    x = np.ones((2,), dtype=dtype)
+    a = da.from_array(x, chunks=1)
+    expected = np.tensordot(x, x, axes=1)
+    actual = da.tensordot(a, a, axes=1)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
 
 
 @pytest.mark.parametrize(
