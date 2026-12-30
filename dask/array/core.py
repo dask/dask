@@ -5050,9 +5050,12 @@ def is_scalar_for_elemwise(arg):
     )
 
 
+@derived_from(np)
 def broadcast_shapes(*shapes):
     """
     Determines output shape from broadcasting arrays.
+
+    This function differs from np.broadcast_shapes as it needs to handle NaNs.
 
     Parameters
     ----------
