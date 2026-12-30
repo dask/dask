@@ -665,6 +665,15 @@ def test_stack_scalars():
     assert s.compute().tolist() == [np.arange(4).mean(), np.arange(4).sum()]
 
 
+@pytest.mark.parametrize("values", [(1.5, 2.5), (1, 2.5)])
+def test_stack_delayed_scalars(values):
+    arrays = [
+        da.from_delayed(delayed(value), shape=(), dtype=type(value)) for value in values
+    ]
+
+    assert_eq(da.stack(arrays), np.array(values))
+
+
 def test_stack_promote_type():
     i = np.arange(10, dtype="i4")
     f = np.arange(10, dtype="f4")
