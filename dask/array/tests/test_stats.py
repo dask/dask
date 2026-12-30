@@ -11,7 +11,7 @@ import numpy as np
 import dask.array as da
 import dask.array.stats
 from dask.array.utils import allclose, assert_eq
-from dask.delayed import Delayed
+from dask.delayed import Delayed, delayed
 
 
 @pytest.mark.parametrize(
@@ -107,6 +107,125 @@ def test_two(kind, kwargs):
     assert allclose(result.compute(), expected)
     # fails occasionally. shouldn't this be exact?
     # assert dask.compute(*result) == expected
+
+
+@pytest.mark.parametrize("kind", ["chisquare", "power_divergence"])
+@pytest.mark.parametrize(
+    "dtype, expected_count, difference",
+    [
+        (np.int8, 100, 20),
+        (np.uint8, 125, 20),
+        (np.int16, 300, 200),
+        (np.uint16, 400, 300),
+        (np.int32, 100000, 50000),
+        (np.uint32, 200000, 100000),
+        (np.int64, 8_000_000_000, 5_000_000_000),
+        (np.uint64, 8_000_000_000, 5_000_000_000),
+        (np.float32, 125, 20),
+        (np.float64, 125, 20),
+    ],
+)
+def test_pearson_statistic_large_frequency_difference(
+    kind, dtype, expected_count, difference
+):
+    observed = np.array(
+        [expected_count + difference, expected_count - difference], dtype=dtype
+    )
+    expected_freq = np.full(2, expected_count, dtype=dtype)
+
+    dask_test = getattr(dask.array.stats, kind)
+    scipy_test = getattr(scipy.stats, kind)
+    result = dask_test(
+        da.from_array(observed, chunks=1), da.from_array(expected_freq, chunks=1)
+    )
+    expected = scipy_test(observed, expected_freq)
+
+    assert isinstance(result, Delayed)
+    assert allclose(result.compute(), expected)
+
+
+@pytest.mark.parametrize(
+    "observed, expected_freq",
+    [
+        (np.array([145, 105], dtype=np.uint8), 125),
+        (np.array([13_000_000_000, 3_000_000_000], dtype=np.uint64), 8_000_000_000),
+        (125, np.array([145, 105], dtype=np.uint8)),
+        (np.array([399, 1], dtype=np.int16), np.array([200, 200], dtype=np.uint8)),
+        (np.array([145, 105], dtype=np.uint8), np.array([125, 125], dtype=np.float32)),
+    ],
+)
+def test_chisquare_integer_mixed_frequency_types(observed, expected_freq):
+    def as_dask_array_if_needed(x):
+        return da.from_array(x, chunks=1) if isinstance(x, np.ndarray) else x
+
+    result = dask.array.stats.chisquare(
+        as_dask_array_if_needed(observed), as_dask_array_if_needed(expected_freq)
+    )
+    expected = scipy.stats.chisquare(observed, expected_freq)
+    assert allclose(result.compute(), expected)
+
+
+@pytest.mark.parametrize("as_sequence", [list, tuple])
+@pytest.mark.parametrize("as_dask", [False, True])
+@pytest.mark.parametrize("sequence_is_observed", [False, True])
+@pytest.mark.parametrize("array_dtype", [np.uint8, np.float32])
+def test_chisquare_array_and_sequence(
+    as_sequence, as_dask, sequence_is_observed, array_dtype
+):
+    observed = [145, 105]
+    expected_freq = [125, 125]
+
+    def array_counts(counts):
+        counts = np.asarray(counts, dtype=array_dtype)
+        return da.from_array(counts, chunks=1) if as_dask else counts
+
+    if sequence_is_observed:
+        a, b = as_sequence(observed), array_counts(expected_freq)
+    else:
+        a, b = array_counts(observed), as_sequence(expected_freq)
+
+    actual = dask.array.stats.chisquare(a, b).compute()
+    expected = scipy.stats.chisquare(observed, expected_freq)
+    assert allclose(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", ["Int64", "Int8", "Float32"])
+@pytest.mark.parametrize("series_is_observed", [False, True])
+def test_chisquare_nullable_series(dtype, series_is_observed):
+    pd = pytest.importorskip("pandas")
+    observed = [120, 80]
+    expected_freq = [100, 100]
+
+    def array_counts(counts):
+        return da.from_array(np.asarray(counts, dtype=np.uint8), chunks=1)
+
+    if series_is_observed:
+        a, b = pd.Series(observed, dtype=dtype), array_counts(expected_freq)
+    else:
+        a, b = array_counts(observed), pd.Series(expected_freq, dtype=dtype)
+
+    actual = dask.array.stats.chisquare(a, b).compute()
+    expected = scipy.stats.chisquare(observed, expected_freq)
+    assert allclose(actual, expected)
+
+
+def test_chisquare_integer_dtype_inference_is_lazy():
+    observed = np.array([145, 105], dtype=np.uint8)
+    expected_freq = np.array([125, 125], dtype=np.uint8)
+    calls = []
+
+    @delayed
+    def load_observed():
+        calls.append(True)
+        return observed
+
+    a = da.from_delayed(load_observed(), shape=observed.shape, dtype=observed.dtype)
+    result = dask.array.stats.chisquare(a, expected_freq)
+    assert not calls
+    assert allclose(
+        result.compute(scheduler="sync"), scipy.stats.chisquare(observed, expected_freq)
+    )
+    assert calls
 
 
 @pytest.mark.parametrize("k", range(5))
