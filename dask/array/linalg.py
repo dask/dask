@@ -1479,10 +1479,7 @@ def lstsq(a, b):
 @derived_from(np.linalg, skip=not NUMPY_GE_200)
 def outer(x1, x2, /):
     if x1.ndim != 1 or x2.ndim != 1:
-        raise ValueError(
-            "Input arrays must be one-dimensional, but they are "
-            f"{x1.ndim=} and {x2.ndim=}."
-        )
+        raise ValueError("Input arrays must be one-dimensional")
     return _routines.outer(x1, x2)
 
 
