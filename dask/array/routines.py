@@ -2072,8 +2072,16 @@ def _take_dask_array_from_numpy(a, indices, axis):
     assert isinstance(a, np.ndarray)
     assert isinstance(indices, Array)
 
+    # np.take replaces the selected axis with the index dimensions. Each
+    # block reads the full extent of the other axes from the NumPy array.
+    chunks = tuple((size,) for size in a.shape)
+    out_chunks = chunks[:axis] + indices.chunks + chunks[axis + 1 :]
+    new_axis = [*range(axis), *range(axis + indices.ndim, len(out_chunks))]
     return indices.map_blocks(
-        lambda block: np.take(a, block, axis), chunks=indices.chunks, dtype=a.dtype
+        lambda block: np.take(a, block, axis),
+        chunks=out_chunks,
+        new_axis=new_axis,
+        dtype=a.dtype,
     )
 
 

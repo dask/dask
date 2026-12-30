@@ -1711,6 +1711,21 @@ def test_take_dask_from_numpy():
     assert_eq(z, np.array([2.0, 4.0, 6.0, 6.0, 4.0, 2.0]))
 
 
+@pytest.mark.parametrize("axis", [0, 1, -1])
+@pytest.mark.parametrize("index_shape", [(), (5,), (3, 5)])
+def test_take_dask_from_multidimensional_numpy(axis, index_shape):
+    x = np.arange(3 * 4 * 5).reshape(3, 4, 5)
+    indices = np.arange(np.prod(index_shape, dtype=int)).reshape(index_shape) % 3
+    y = da.from_array(indices, chunks=2)
+
+    result = da.take(x, y, axis=axis)
+
+    i = axis % x.ndim
+    chunks = tuple((size,) for size in x.shape)
+    assert result.chunks == chunks[:i] + y.chunks + chunks[i + 1 :]
+    assert_eq(result, np.take(x, indices, axis=axis))
+
+
 def test_compress():
     x = np.arange(25).reshape((5, 5))
     a = da.from_array(x, chunks=(2, 2))
