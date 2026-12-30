@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import partial
 
 import numpy as np
 from tlz import concat, merge, unique
@@ -11,7 +12,7 @@ from dask.array.core import Array, apply_infer_dtype, asarray, blockwise, getite
 from dask.array.utils import meta_from_array
 from dask.core import flatten
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import cached_max
+from dask.utils import cached_max, funcname
 
 # Modified version of `numpy.lib.function_base._parse_gufunc_signature`
 # Modifications:
@@ -167,6 +168,111 @@ def _validate_normalize_axes(axes, axis, keepdims, input_coredimss, output_cored
         output_axes = [iax0 for _ in output_coredimss]
 
     return input_axes, output_axes
+
+
+def _block_shape(block: object) -> tuple[int, ...] | None:
+    shape = getattr(block, "shape", None)
+    if isinstance(shape, tuple):
+        return shape
+    if np.isscalar(block):
+        return ()
+    return None
+
+
+def _validate_output_block_shape(
+    block: object,
+    expected_shape: tuple[int | float, ...],
+    func: object,
+    signature: str,
+    output_index: int | None = None,
+) -> None:
+    actual_shape = _block_shape(block)
+    if actual_shape is None or actual_shape == expected_shape:
+        return
+    if len(actual_shape) == len(expected_shape) and all(
+        a == e or math.isnan(e) for a, e in zip(actual_shape, expected_shape)
+    ):
+        return
+
+    target = (
+        "output block shape"
+        if output_index is None
+        else f"block shape for output {output_index}"
+    )
+    raise ValueError(
+        f"Unexpected {target} from {funcname(func)!r} in `apply_gufunc` "
+        f"with signature {signature!r}: got {actual_shape}, expected {expected_shape}. "
+        "Core dimensions are moved to the trailing axes before calling `func`, "
+        "and outputs must preserve loop dimensions followed by output core dimensions."
+    )
+
+
+def _apply_and_validate_gufunc(
+    func,
+    input_ncoredims: tuple[int, ...],
+    output_core_shapes: tuple[tuple[int | float, ...], ...],
+    nout: int | None,
+    signature: str,
+    /,
+    *args,
+    **kwargs,
+):
+    input_shapes: list[tuple[int, ...]] | None = []
+    for arg, nc in zip(args, input_ncoredims):
+        shape = _block_shape(arg)
+        if shape is None or len(shape) < nc:
+            input_shapes = None
+            break
+        input_shapes.append(shape)
+
+    result = func(*args, **kwargs)
+    if input_shapes is None:
+        return result
+
+    if not input_shapes:
+        expected_loop_shape: tuple[int, ...] = ()
+    elif len(input_shapes) == 1:
+        nc0 = input_ncoredims[0]
+        expected_loop_shape = input_shapes[0][:-nc0] if nc0 else input_shapes[0]
+    else:
+        expected_loop_shape = np.broadcast_shapes(
+            *(
+                shape[:-nc] if nc else shape
+                for shape, nc in zip(input_shapes, input_ncoredims)
+            )
+        )
+
+    if nout is None:
+        _validate_output_block_shape(
+            result,
+            expected_loop_shape + output_core_shapes[0],
+            func,
+            signature,
+        )
+    else:
+        if isinstance(result, (tuple, list)) and len(result) != nout:
+            raise ValueError(
+                f"Unexpected number of outputs from {funcname(func)!r} in `apply_gufunc` "
+                f"with signature {signature!r}: got {len(result)}, expected {nout}."
+            )
+        for i, core_shape in enumerate(output_core_shapes):
+            try:
+                out = result[i]
+            except (TypeError, IndexError) as exc:
+                raise ValueError(
+                    f"Expected {nout} outputs from {funcname(func)!r} in `apply_gufunc` "
+                    f"with signature {signature!r}, but output {i} could not be extracted "
+                    f"from {type(result).__name__}."
+                ) from exc
+            _validate_output_block_shape(
+                out,
+                expected_loop_shape + core_shape,
+                func,
+                signature,
+                output_index=i,
+            )
+
+    return result
 
 
 def apply_gufunc(
@@ -466,14 +572,38 @@ def apply_gufunc(
                 new_args.append(a)
         args = new_args
 
+    ### *) Treat direct output
+    if nout is None:
+        output_coredimss = [output_coredimss]
+
+    input_ncoredims = tuple(len(icd) for icd in input_coredimss)
+    output_core_shapes = tuple(
+        tuple(core_shapes[d] for d in ocd) for ocd in output_coredimss
+    )
+
     ## Apply function - use blockwise here
     arginds = list(concat(zip(args, input_dimss)))
 
     ### Use existing `blockwise` but only with loopdims to enforce
     ### concatenation for coredims that appear also at the output
     ### Modifying `blockwise` could improve things here.
+    blockwise_token = kwargs.pop("token", None) or funcname(func).strip("_")
+    wrapped_func = partial(
+        _apply_and_validate_gufunc,
+        func,
+        input_ncoredims,
+        output_core_shapes,
+        nout,
+        signature,
+    )
     tmp = blockwise(
-        func, loop_output_dims, *arginds, concatenate=True, meta=meta, **kwargs
+        wrapped_func,
+        loop_output_dims,
+        *arginds,
+        concatenate=True,
+        meta=meta,
+        token=blockwise_token,
+        **kwargs,
     )
 
     # NOTE: we likely could just use `meta` instead of `tmp._meta`,
@@ -498,14 +628,11 @@ def apply_gufunc(
     keys = list(flatten(tmp.__dask_keys__()))
     name, token = keys[0][0].split("-")
 
-    ### *) Treat direct output
-    if nout is None:
-        output_coredimss = [output_coredimss]
-
     ## Split output
     leaf_arrs = []
-    for i, (ocd, oax, meta) in enumerate(zip(output_coredimss, output_axes, metas)):
-        core_output_shape = tuple(core_shapes[d] for d in ocd)
+    for i, (ocd, core_output_shape, oax, meta) in enumerate(
+        zip(output_coredimss, output_core_shapes, output_axes, metas)
+    ):
         core_chunkinds = len(ocd) * (0,)
         output_shape = loop_output_shape + core_output_shape
         output_chunks = loop_output_chunks + core_output_shape
