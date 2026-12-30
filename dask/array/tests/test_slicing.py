@@ -661,6 +661,18 @@ def test_index_with_int_dask_array(x_chunks, idx_chunks):
     assert_eq(x.T[idx, :], expect.T)
 
 
+@pytest.mark.parametrize("chunks, index", [(4, [0]), (2, [0, 2]), (3, [0, 3])])
+def test_index_with_int_dask_array_matching_chunk_offsets(chunks, index):
+    # The index and the internal chunk offsets can be the same Dask array.
+    data = np.arange(12).reshape(4, 3)
+    x = da.from_array(data, chunks=(chunks, 2))
+    idx = da.from_array(index, chunks=1)
+    result = x[idx]
+    assert result.chunks == (idx.chunks[0], x.chunks[1])
+    assert_eq(result, data[index])
+    assert_eq(x.T[:, idx], data[index].T)
+
+
 @pytest.mark.parametrize("chunks", [1, 2, 3])
 def test_index_with_int_dask_array_0d(chunks):
     # Slice by 0-dimensional array
