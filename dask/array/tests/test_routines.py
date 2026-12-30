@@ -2962,10 +2962,3 @@ def test_permute_dims_empty_axes():
     x = da.ones((2, 3), chunks=1)
     with pytest.raises(ValueError, match="axes don't match array"):
         da.permute_dims(x, ())
-
-
-@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
-def test_unique_values_array_api(shape, chunks):
-    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
-    x = da.from_array(np_x, chunks=chunks)
-    assert_eq(da.unique_values(x), np.unique(np_x.ravel()))

@@ -1777,11 +1777,6 @@ def unique_no_structured_arr(
     return result
 
 
-@derived_from(np, skip=not NUMPY_GE_200)
-def unique_values(x, /):
-    return unique(x)
-
-
 @derived_from(np)
 def unique(ar, return_index=False, return_inverse=False, return_counts=False):
     # Test whether the downstream library supports structured arrays. If the

@@ -262,7 +262,6 @@ Top level functions
    trunc
    union1d
    unique
-   unique_values
    unravel_index
    var
    vdot
