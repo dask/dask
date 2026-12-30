@@ -11,6 +11,8 @@ Top level functions
 
    abs
    absolute
+   acos
+   acosh
    add
    all
    allclose
@@ -35,18 +37,27 @@ Top level functions
    array
    asanyarray
    asarray
+   asin
+   asinh
+   atan
+   atan2
+   atanh
    atleast_1d
    atleast_2d
    atleast_3d
    average
    bincount
    bitwise_and
+   bitwise_invert
+   bitwise_left_shift
    bitwise_not
    bitwise_or
+   bitwise_right_shift
    bitwise_xor
    block
    blockwise
    broadcast_arrays
+   broadcast_shapes
    broadcast_to
    cbrt
    coarsen
@@ -54,6 +65,7 @@ Top level functions
    choose
    clip
    compress
+   concat
    concatenate
    conj
    copysign
@@ -87,6 +99,7 @@ Top level functions
    extract
    eye
    fabs
+   finfo
    fix
    flatnonzero
    flip
@@ -112,6 +125,7 @@ Top level functions
    hstack
    hypot
    i0
+   iinfo
    imag
    indices
    insert
@@ -181,10 +195,12 @@ Top level functions
    outer
    pad
    percentile
+   permute_dims
    push
    ~core.PerformanceWarning
    piecewise
    positive
+   pow
    power
    prod
    ptp
@@ -362,9 +378,11 @@ Linear Algebra
    :toctree: generated/
 
    linalg.cholesky
+   linalg.diagonal
    linalg.inv
    linalg.lstsq
    linalg.lu
+   linalg.matmul
    linalg.norm
    linalg.qr
    linalg.solve
@@ -372,6 +390,8 @@ Linear Algebra
    linalg.svd
    linalg.svd_compressed
    linalg.sfqr
+   linalg.tensordot
+   linalg.trace
    linalg.tsqr
 
 Masked Arrays

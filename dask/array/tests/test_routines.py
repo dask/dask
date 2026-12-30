@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import itertools
 import pickle
-import sys
 import warnings
 from numbers import Number
 
@@ -15,6 +14,7 @@ from dask.delayed import delayed
 np = pytest.importorskip("numpy")
 
 import dask.array as da
+from dask._compatibility import WINDOWS
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_220, AxisError
 from dask.array.utils import allclose, assert_eq, same_keys
 
@@ -2868,25 +2868,45 @@ def test_tril_triu_non_square_arrays():
 def test_tril_triu_indices(n, k, m, chunks):
     actual = da.tril_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.tril_indices(n=n, k=k, m=m)[0]
-
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
     actual = da.triu_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.triu_indices(n=n, k=k, m=m)[0]
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+
+@pytest.mark.parametrize("func", ["tril_indices", "triu_indices"])
+@pytest.mark.parametrize(
+    "n, m, chunks",
+    [
+        (4, None, "auto"),
+        (5, 5, 2),
+        (5, 7, (2, 3)),
+        (7, 5, ((3, 3, 1), (5,))),
+        (6, 1, 4),
+        (0, 3, "auto"),
+        (3, 0, "auto"),
+    ],
+)
+@pytest.mark.parametrize("k", [-8, -2, -1, 0, 1, 3, 8])
+def test_tril_triu_indices_known_chunks(func, n, m, chunks, k):
+    actual = getattr(da, func)(n, k=k, m=m, chunks=chunks)
+    expected = getattr(np, func)(n, k=k, m=m)
+    assert len(actual) == len(expected) == 2
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        # Also checks that the size of each computed block matches a.chunks
+        assert_eq(a, e, check_dtype=not WINDOWS)
+
+
+@pytest.mark.parametrize("func", ["tril_indices_from", "triu_indices_from"])
+def test_tril_triu_indices_from_known_chunks(func):
+    x = np.ones((5, 7))
+    actual = getattr(da, func)(da.from_array(x, chunks=(2, 3)), k=1)
+    expected = getattr(np, func)(x, k=1)
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        assert_eq(a, e, check_dtype=not WINDOWS)
 
 
 def test_pickle_vectorized_routines():
@@ -2902,3 +2922,43 @@ def test_pickle_vectorized_routines():
     assert_eq(c, [[0], [1]], check_dtype=False)
     c2 = pickle.loads(pickle.dumps(c))
     assert_eq(c2, [[0], [1]], check_dtype=False)
+
+
+@pytest.mark.parametrize(
+    "array_api_name,numpy_name",
+    [
+        ("acos", "arccos"),
+        ("acosh", "arccosh"),
+        ("asin", "arcsin"),
+        ("asinh", "arcsinh"),
+        ("atan", "arctan"),
+        ("atan2", "arctan2"),
+        ("atanh", "arctanh"),
+        ("bitwise_invert", "invert"),
+        ("bitwise_left_shift", "left_shift"),
+        ("bitwise_right_shift", "right_shift"),
+        ("pow", "power"),
+        ("concat", "concatenate"),
+    ],
+)
+def test_array_api_namespace_aliases(array_api_name, numpy_name):
+    assert getattr(da, array_api_name) is getattr(da, numpy_name)
+
+
+def test_finfo_iinfo():
+    assert da.finfo is np.finfo
+    assert da.iinfo is np.iinfo
+
+
+@pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
+def test_permute_dims(axes):
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    assert_eq(da.permute_dims(x, axes), np.transpose(np_x, axes))
+    assert_eq(da.permute_dims(x, axes=axes), np.transpose(np_x, axes))
+
+
+def test_permute_dims_empty_axes():
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(ValueError, match="axes don't match array"):
+        da.permute_dims(x, ())

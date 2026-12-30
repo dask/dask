@@ -48,6 +48,8 @@ __all__ = [
     "PerformanceWarning",
     "abs",
     "absolute",
+    "acos",
+    "acosh",
     "add",
     "all",
     "allclose",
@@ -75,7 +77,12 @@ __all__ = [
     "as_gufunc",
     "asanyarray",
     "asarray",
+    "asin",
+    "asinh",
     "assert_eq",
+    "atan",
+    "atan2",
+    "atanh",
     "atleast_1d",
     "atleast_2d",
     "atleast_3d",
@@ -84,13 +91,17 @@ __all__ = [
     "backends",
     "bincount",
     "bitwise_and",
+    "bitwise_invert",
+    "bitwise_left_shift",
     "bitwise_not",
     "bitwise_or",
+    "bitwise_right_shift",
     "bitwise_xor",
     "block",
     "blockwise",
     "bool",
     "broadcast_arrays",
+    "broadcast_shapes",
     "broadcast_to",
     "cbrt",
     "ceil",
@@ -101,6 +112,7 @@ __all__ = [
     "complex128",
     "compress",
     "compute",
+    "concat",
     "concatenate",
     "conj",
     "copysign",
@@ -137,6 +149,7 @@ __all__ = [
     "eye",
     "fabs",
     "fft",
+    "finfo",
     "fix",
     "flatnonzero",
     "flip",
@@ -170,6 +183,7 @@ __all__ = [
     "hstack",
     "hypot",
     "i0",
+    "iinfo",
     "imag",
     "indices",
     "inf",
@@ -252,9 +266,11 @@ __all__ = [
     "overlap",
     "pad",
     "percentile",
+    "permute_dims",
     "pi",
     "piecewise",
     "positive",
+    "pow",
     "power",
     "prod",
     "ptp",
@@ -344,8 +360,10 @@ try:
         complex128,
         e,
         euler_gamma,
+        finfo,
         float32,
         float64,
+        iinfo,
         inf,
         int8,
         int16,
@@ -371,6 +389,7 @@ try:
         asarray,
         block,
         broadcast_arrays,
+        broadcast_shapes,
         broadcast_to,
         concatenate,
         from_array,
@@ -491,6 +510,7 @@ try:
         nonzero,
         notnull,
         outer,
+        permute_dims,
         piecewise,
         ptp,
         ravel,
@@ -891,6 +911,7 @@ if _array_expr_enabled():
         nonzero = raise_not_implemented_error("nonzero")
         notnull = raise_not_implemented_error("notnull")
         outer = raise_not_implemented_error("outer")
+        permute_dims = raise_not_implemented_error("permute_dims")
         piecewise = raise_not_implemented_error("piecewise")
         ptp = raise_not_implemented_error("ptp")
         ravel = raise_not_implemented_error("ravel")
@@ -930,3 +951,19 @@ if _array_expr_enabled():
         import dask.array as da  # type: ignore[no-redef]
 
         da = importlib.reload(da)
+
+# Array API standard names that are aliases of other functions in this namespace.
+# Defined last so each alias points to the active implementation (including when
+# ``array.query-planning`` is enabled).
+acos = arccos
+acosh = arccosh
+asin = arcsin
+asinh = arcsinh
+atan = arctan
+atan2 = arctan2
+atanh = arctanh
+bitwise_invert = invert
+bitwise_left_shift = left_shift
+bitwise_right_shift = right_shift
+concat = concatenate
+pow = power
