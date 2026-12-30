@@ -88,8 +88,8 @@ def astype(x, dtype, /, *, copy=True):
     dtype : dtype
         Desired data type.
     copy : bool, optional
-        Whether to allow returning the input when its data type already matches.
-        Default is True.
+        If False and the data type already matches, the input array is returned
+        instead of a copy. Default is True.
 
     Returns
     -------
