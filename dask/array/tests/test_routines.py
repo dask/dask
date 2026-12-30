@@ -3140,6 +3140,11 @@ def test_astype_and_can_cast_top_level():
     assert y.dtype == np.dtype("float64")
     assert da.astype(x, np.int32, copy=False).dtype == np.dtype("int32")
 
+    # NumPy input must return a Dask array, like the other wrappers
+    y_np = da.astype(np_x, np.float64)
+    assert isinstance(y_np, da.Array)
+    assert_eq(y_np, np_x.astype(np.float64))
+
     # Passing a Dask array must inspect its dtype without computing or warning
     assert da.can_cast(x, np.float64) is True
     assert da.can_cast(x, np.int8) is False

@@ -104,6 +104,10 @@ def astype(x, dtype, /, *, copy=True):
     >>> y.dtype
     dtype('float64')
     """
+    if not is_dask_collection(x):
+        from dask.array import asarray
+
+        x = asarray(x)
     return x.astype(dtype, copy=copy)
 
 
