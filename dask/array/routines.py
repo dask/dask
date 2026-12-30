@@ -75,6 +75,20 @@ def result_type(*args):
     return np.result_type(*args)
 
 
+@derived_from(np, skip=not NUMPY_GE_200)
+def astype(x, dtype, /, *, copy=True):
+    if not is_dask_collection(x):
+        x = asarray(x)
+    return x.astype(dtype, copy=copy)
+
+
+@derived_from(np, ua_args=["casting"])
+def can_cast(from_, to, /):
+    if not isinstance(from_, type) and hasattr(from_, "dtype"):
+        from_ = from_.dtype
+    return bool(np.can_cast(from_, to))
+
+
 @derived_from(np)
 def atleast_3d(*arys):
     new_arys = []
