@@ -5,6 +5,8 @@ import logging
 import random
 import sys
 from array import array
+from collections.abc import Callable
+from contextvars import ContextVar
 
 from packaging.version import Version
 
@@ -14,6 +16,27 @@ from dask.utils import Dispatch
 sizeof = Dispatch(name="sizeof")
 
 logger = logging.getLogger(__name__)
+
+_SEEN: ContextVar[set[int] | None] = ContextVar("_sizeof_seen", default=None)
+
+
+def _sizeof_with_cycle_guard(obj: object, compute: Callable[[], int]) -> int:
+    seen = _SEEN.get()
+    obj_id = id(obj)
+    if seen is None:
+        seen = {obj_id}
+        token = _SEEN.set(seen)
+        try:
+            return compute()
+        finally:
+            _SEEN.reset(token)
+    if obj_id in seen:
+        return 0
+    seen.add(obj_id)
+    try:
+        return compute()
+    finally:
+        seen.discard(obj_id)
 
 
 @sizeof.register(object)
@@ -42,21 +65,24 @@ def sizeof_array(o):
 @sizeof.register(set)
 @sizeof.register(frozenset)
 def sizeof_python_collection(seq):
-    num_items = len(seq)
-    num_samples = 10
-    if num_items > num_samples:
-        if isinstance(seq, (set, frozenset)):
-            # As of Python v3.9, it is deprecated to call random.sample() on
-            # sets but since sets are unordered anyways we can simply pick
-            # the first `num_samples` items.
-            samples = itertools.islice(seq, num_samples)
+    def _compute():
+        num_items = len(seq)
+        num_samples = 10
+        if num_items > num_samples:
+            if isinstance(seq, (set, frozenset)):
+                # As of Python v3.9, it is deprecated to call random.sample() on
+                # sets but since sets are unordered anyways we can simply pick
+                # the first `num_samples` items.
+                samples = itertools.islice(seq, num_samples)
+            else:
+                samples = random.sample(seq, num_samples)
+            return sys.getsizeof(seq) + int(
+                num_items / num_samples * sum(map(sizeof, samples))
+            )
         else:
-            samples = random.sample(seq, num_samples)
-        return sys.getsizeof(seq) + int(
-            num_items / num_samples * sum(map(sizeof, samples))
-        )
-    else:
-        return sys.getsizeof(seq) + sum(map(sizeof, seq))
+            return sys.getsizeof(seq) + sum(map(sizeof, seq))
+
+    return _sizeof_with_cycle_guard(seq, _compute)
 
 
 class SimpleSizeof:
@@ -90,11 +116,14 @@ def sizeof_blocked(d):
 
 @sizeof.register(dict)
 def sizeof_python_dict(d):
-    return (
-        sys.getsizeof(d)
-        + sizeof(list(d.keys()))
-        + sizeof(list(d.values()))
-        - 2 * sizeof([])
+    return _sizeof_with_cycle_guard(
+        d,
+        lambda: (
+            sys.getsizeof(d)
+            + sizeof(list(d.keys()))
+            + sizeof(list(d.values()))
+            - 2 * sizeof([])
+        ),
     )
 
 
@@ -229,14 +258,18 @@ def register_spmatrix():
 
     @sizeof.register(sparse.spmatrix)
     def sizeof_spmatrix(s):
-        return sum(sizeof(v) for v in s.__dict__.values())
+        return _sizeof_with_cycle_guard(
+            s, lambda: sum(sizeof(v) for v in s.__dict__.values())
+        )
 
     if hasattr(sparse, "sparray"):  # scipy >=1.11
         # scipy.sparse.sparray is not a subclass of scipy.sparse.spmatrix,
         # so it needs its own registration.
         @sizeof.register(sparse.sparray)
         def sizeof_sparray(s):
-            return sum(sizeof(v) for v in s.__dict__.values())
+            return _sizeof_with_cycle_guard(
+                s, lambda: sum(sizeof(v) for v in s.__dict__.values())
+            )
 
 
 @sizeof.register_lazy("pyarrow")
