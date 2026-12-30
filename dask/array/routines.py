@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterable
 from functools import partial, reduce, wraps
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 from tlz import concat, interleave, sliding_window
@@ -1890,6 +1891,51 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
         result = tuple(result)
 
     return result
+
+
+class UniqueAllResult(NamedTuple):
+    values: Array
+    indices: Array
+    inverse_indices: Array
+    counts: Array
+
+
+class UniqueCountsResult(NamedTuple):
+    values: Array
+    counts: Array
+
+
+class UniqueInverseResult(NamedTuple):
+    values: Array
+    inverse_indices: Array
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_values(x, /):
+    return unique(x)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_counts(x, /):
+    values, counts = unique(x, return_counts=True)
+    return UniqueCountsResult(values, counts)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_inverse(x, /):
+    values, inverse_indices = unique(x, return_inverse=True)
+    # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
+    # The Array API standard always requires the shape of x.
+    return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_all(x, /):
+    values, indices, inverse_indices, counts = unique(
+        x, return_index=True, return_inverse=True, return_counts=True
+    )
+    inverse_indices = inverse_indices.reshape(x.shape)
+    return UniqueAllResult(values, indices, inverse_indices, counts)
 
 
 def _isin_kernel(element, test_elements, assume_unique=False):

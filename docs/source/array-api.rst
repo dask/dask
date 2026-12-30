@@ -262,6 +262,10 @@ Top level functions
    trunc
    union1d
    unique
+   unique_all
+   unique_counts
+   unique_inverse
+   unique_values
    unravel_index
    var
    vdot
