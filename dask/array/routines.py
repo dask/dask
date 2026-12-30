@@ -77,8 +77,6 @@ def result_type(*args):
 @derived_from(np, skip=not NUMPY_GE_200)
 def astype(x, dtype, /, *, copy=True):
     if not is_dask_collection(x):
-        from dask.array import asarray
-
         x = asarray(x)
     return x.astype(dtype, copy=copy)
 

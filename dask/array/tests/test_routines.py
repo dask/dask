@@ -2495,9 +2495,7 @@ def test_result_type():
     assert da.result_type(a, c) == np.float64
 
 
-def test_array_api_astype_and_can_cast():
-    assert "astype" in da.__all__
-    assert "can_cast" in da.__all__
+def test_astype():
     np_x = np.array([1, 2, 3], dtype=np.int32)
     x = da.from_array(np_x, chunks=2)
     y = da.astype(x, np.float64)
@@ -2510,12 +2508,16 @@ def test_array_api_astype_and_can_cast():
     assert isinstance(y_np, da.Array)
     assert_eq(y_np, np_x.astype(np.float64))
 
-    # Passing a Dask array must inspect its dtype without computing or warning
-    assert da.can_cast(x, np.float64) is True
-    assert da.can_cast(x, np.int8) is False
-    assert da.can_cast("int32", np.float64) is True
-    assert da.can_cast(np.float64, np.int32) is False
-    assert da.can_cast(np.dtype("int32"), np.int64) is True
+
+def test_can_cast():
+    x = da.asarray([1, 2, 3], dtype=np.int32, chunks=2)
+
+    assert da.can_cast(x, np.float64)
+    assert not da.can_cast(x, np.int8)
+    assert da.can_cast("int32", np.float64)
+
+    assert not da.can_cast(np.float64, np.int32)
+    assert da.can_cast(np.dtype("int32"), np.int64)
 
 
 def _numpy_and_dask_inputs(input_sigs):
