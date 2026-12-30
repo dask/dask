@@ -3320,7 +3320,10 @@ class DataFrame(FrameBase):
 
     @derived_from(
         pd.DataFrame,
-        inconsistencies="Row-axis squeezing is not supported; only columns are squeezed.",
+        inconsistencies=(
+            "Dask squeezes a single column to a Series. "
+            "It cannot squeeze rows (``axis=0``)."
+        ),
     )
     def squeeze(self, axis=None):
         if axis in [None, 1]:
@@ -3344,7 +3347,10 @@ class DataFrame(FrameBase):
 
     @derived_from(
         pd.DataFrame,
-        inconsistencies="Only dropping columns is supported (``axis=1`` or ``columns=``).",
+        inconsistencies=(
+            "Dask can only drop columns. "
+            "Use ``columns=`` or pass labels with ``axis=1``."
+        ),
     )
     def drop(self, labels=None, axis=0, columns=None, errors="raise"):
         if columns is None and labels is None:
@@ -3374,7 +3380,10 @@ class DataFrame(FrameBase):
 
     @derived_from(
         pd.DataFrame,
-        inconsistencies="The ``inplace`` keyword is not supported, even when False.",
+        inconsistencies=(
+            "Omit ``inplace``. "
+            "Even ``inplace=False`` raises ``NotImplementedError``."
+        ),
     )
     def eval(self, expr, **kwargs):
         if "inplace" in kwargs:
