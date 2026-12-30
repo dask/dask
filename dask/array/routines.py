@@ -30,7 +30,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200, moveaxis
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
@@ -173,7 +173,7 @@ def dstack(tup, allow_unknown_chunksizes=False):
     return concatenate(tup, axis=2, allow_unknown_chunksizes=allow_unknown_chunksizes)
 
 
-@derived_from(np, skip=not NUMPY_GE_200)
+@derived_from(np, skip=not NUMPY_GE_210)
 def unstack(x, /, *, axis=0):
     x = asarray(x)
     if x.ndim == 0:

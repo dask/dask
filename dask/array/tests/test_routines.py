@@ -166,6 +166,7 @@ def test_matrix_transpose(shape, chunks):
     x = da.from_array(np_x, chunks=chunks)
     assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
 
+
 def test_matrix_transpose_linalg_alias():
     # Required by Array API
     assert da.linalg.matrix_transpose is da.matrix_transpose
