@@ -591,8 +591,8 @@ Array API inspection
 
 .. py:data:: __array_api_version__
 
-   Version of the [Array API](https://data-apis.org/array-api/) standard implemented by
-   ``dask.array``.
+   Version of the `Array API <https://data-apis.org/array-api/>`_ standard
+   implemented by ``dask.array``.
 
 .. autosummary::
    :toctree: generated/
