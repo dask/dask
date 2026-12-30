@@ -190,7 +190,7 @@ def swapaxes(a, axis1, axis2):
 
 @derived_from(np)
 def transpose(a, axes=None):
-    if axes:
+    if axes is not None:
         if len(axes) != a.ndim:
             raise ValueError("axes don't match array")
         axes = tuple(d + a.ndim if d < 0 else d for d in axes)
@@ -199,6 +199,11 @@ def transpose(a, axes=None):
     return blockwise(
         np.transpose, axes, a, tuple(range(a.ndim)), dtype=a.dtype, axes=axes
     )
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def permute_dims(x, /, axes):
+    return transpose(x, axes)
 
 
 def flip(m, axis=None):

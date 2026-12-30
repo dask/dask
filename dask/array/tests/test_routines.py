@@ -2922,3 +2922,43 @@ def test_pickle_vectorized_routines():
     assert_eq(c, [[0], [1]], check_dtype=False)
     c2 = pickle.loads(pickle.dumps(c))
     assert_eq(c2, [[0], [1]], check_dtype=False)
+
+
+@pytest.mark.parametrize(
+    "array_api_name,numpy_name",
+    [
+        ("acos", "arccos"),
+        ("acosh", "arccosh"),
+        ("asin", "arcsin"),
+        ("asinh", "arcsinh"),
+        ("atan", "arctan"),
+        ("atan2", "arctan2"),
+        ("atanh", "arctanh"),
+        ("bitwise_invert", "invert"),
+        ("bitwise_left_shift", "left_shift"),
+        ("bitwise_right_shift", "right_shift"),
+        ("pow", "power"),
+        ("concat", "concatenate"),
+    ],
+)
+def test_array_api_namespace_aliases(array_api_name, numpy_name):
+    assert getattr(da, array_api_name) is getattr(da, numpy_name)
+
+
+def test_finfo_iinfo():
+    assert da.finfo is np.finfo
+    assert da.iinfo is np.iinfo
+
+
+@pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
+def test_permute_dims(axes):
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    assert_eq(da.permute_dims(x, axes), np.transpose(np_x, axes))
+    assert_eq(da.permute_dims(x, axes=axes), np.transpose(np_x, axes))
+
+
+def test_permute_dims_empty_axes():
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(ValueError, match="axes don't match array"):
+        da.permute_dims(x, ())

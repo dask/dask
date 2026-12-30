@@ -1138,3 +1138,25 @@ def test_norm_implemented_errors(shape, chunks, axis, norm, keepdims):
     if len(shape) > 2 and len(axis) == 2:
         with pytest.raises(NotImplementedError):
             da.linalg.norm(d, ord=norm, axis=axis, keepdims=keepdims)
+
+
+def test_linalg_array_api_aliases():
+    assert da.linalg.matmul is da.matmul
+    assert da.linalg.tensordot is da.tensordot
+
+
+@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 2)), ((2, 3, 4), (1, 2, 2))])
+@pytest.mark.parametrize("offset", [0, 1, -1])
+def test_linalg_trace_diagonal_array_api(shape, chunks, offset):
+    np_x = np.arange(np.prod(shape), dtype="float64").reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+
+    expected_diag = np.diagonal(np_x, offset=offset, axis1=-2, axis2=-1)
+    expected_trace = np.trace(np_x, offset=offset, axis1=-2, axis2=-1)
+    assert_eq(da.linalg.diagonal(x, offset=offset), expected_diag)
+    assert_eq(da.linalg.trace(x, offset=offset), expected_trace)
+    assert_eq(
+        da.linalg.trace(x, offset=offset, dtype="float32"),
+        expected_trace.astype("float32"),
+        check_dtype=True,
+    )
