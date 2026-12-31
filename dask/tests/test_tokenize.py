@@ -1551,8 +1551,9 @@ def test_tokenize_numpy_array_memory_order():
     y = np.arange(8).reshape(2, 2, 2)
     tokens = {check_tokenize(y.transpose(p)) for p in itertools.permutations(range(3))}
     assert len(tokens) == 6
-    # Different bytes in memory, same values
-    assert check_tokenize(x) == check_tokenize(np.asfortranarray(x))
+    # The token of a slice does not depend on the array it was cut from
+    for a in (x, x.T, np.asfortranarray(y)):
+        assert check_tokenize(a[::2]) == check_tokenize(a[::2].copy())
 
 
 @pytest.mark.skipif("not np")

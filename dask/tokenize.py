@@ -457,18 +457,20 @@ def register_numpy():
             except (TypeError, UnicodeDecodeError):
                 return normalize_object(x)
         else:
-            # Hash in logical (C) order. Memory order ("K") would give e.g. ``x`` and
-            # ``x.T`` the same bytes although their values differ.
+            # Hash F-contiguous arrays as they are in memory, to avoid a copy, and make
+            # the order part of the token. Otherwise ``x`` and ``x.T`` would collide.
+            # Don't use the strides: they change when a slice is pickled.
+            order = "F" if x.flags.fnc else "C"
             try:
-                data = hash_buffer_hex(x.ravel(order="C").view("i1"))
+                data = hash_buffer_hex(x.ravel(order=order).view("i1"))
             except (BufferError, AttributeError, ValueError):
-                data = hash_buffer_hex(x.copy().ravel(order="C").view("i1"))
+                data = hash_buffer_hex(x.copy().ravel(order=order).view("i1"))
+            data = (order, data)
         return (data, x.dtype, x.shape)
 
     @normalize_token.register(np.memmap)
     def normalize_mmap(mm):
-        # The bytes alone don't tell apart different dtypes or shapes
-        return hash_buffer_hex(np.ascontiguousarray(mm)), mm.dtype, mm.shape
+        return normalize_array(mm.view(np.ndarray))
 
     @normalize_token.register(np.ufunc)
     def normalize_ufunc(func):
