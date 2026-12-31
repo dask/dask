@@ -2081,7 +2081,7 @@ def setitem(x, v, indices):
 
     # Normalize integer array indices
     for i, (index, block_size) in enumerate(zip(indices, x.shape)):
-        if isinstance(index, np.ndarray) and index.dtype != bool:
+        if is_arraylike(index) and index.dtype != bool:
             # Strip out any non-valid place-holder values
             index = index[np.where(index < block_size)[0]]
             indices[i] = index
