@@ -340,6 +340,7 @@ Array
    Array.store
    Array.sum
    Array.swapaxes
+   Array.T
    Array.to_backend
    Array.to_dask_dataframe
    Array.to_delayed
