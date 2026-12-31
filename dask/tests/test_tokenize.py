@@ -1460,6 +1460,20 @@ def test_tokenize_np_dtype():
     assert check_tokenize(arr.dtype) != check_tokenize(arr2.dtype)
 
 
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_compound_dtypes() -> None:
+    # These all have the same itemsize and dtype.str.
+    dtypes = [
+        np.dtype("V8"),
+        np.dtype([("x", "i8")]),
+        np.dtype([("y", "i8")]),
+        np.dtype([("x", "f8")]),
+        np.dtype(("i4", (2,))),
+        np.dtype(("i4", (1, 2))),
+    ]
+    assert len({check_tokenize(dt) for dt in dtypes}) == len(dtypes)
+
+
 @pytest.mark.skipif("not pd")
 def test_tokenize_pandas_arrow_strings():
     ser = pd.Series(["a", "b"], dtype="string[pyarrow]")

@@ -481,6 +481,9 @@ def register_numpy():
 
     @normalize_token.register(np.dtype)
     def normalize_dtype(dtype):
+        # dtype.str discards field layouts and subarray shapes (e.g. "|V8").
+        if dtype.fields is not None or dtype.subdtype is not None:
+            return dtype
         return dtype.str
 
 

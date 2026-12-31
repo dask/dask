@@ -2581,6 +2581,17 @@ def test_astype():
     assert d.astype("f8") is d
 
 
+def test_astype_structured_dtypes_computed_together() -> None:
+    data = np.array([1.5, 2.5, 3.25])
+    x = da.from_array(data, chunks=2)
+    ints = np.dtype([("value", "i4")])
+    floats = np.dtype([("value", "f4")])
+
+    a, b = dask.compute(x.astype(ints), x.astype(floats))
+    assert_eq(a, data.astype(ints))
+    assert_eq(b, data.astype(floats))
+
+
 def test_astype_gh1151():
     a = np.arange(5).astype(np.int32)
     b = da.from_array(a, (1,))
