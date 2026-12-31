@@ -2794,7 +2794,10 @@ def test_groupby_aggregate_categorical_observed(
     xfail, agg_func, known_cats, ordered_cats, groupby, observed
 ):
     if agg_func in ("cov", "corr", "nunique") and not (
-        agg_func == "corr" and observed and groupby == ["cat_1", "cat_2"]
+        PANDAS_GE_300
+        and agg_func == "corr"
+        and observed
+        and groupby == ["cat_1", "cat_2"]
     ):
         xfail("Not implemented for DataFrameGroupBy yet.")
     elif (
