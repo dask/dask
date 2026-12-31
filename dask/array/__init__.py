@@ -983,13 +983,13 @@ if _array_expr_enabled():
 
         da = importlib.reload(da)
 
-# NumPy < 2.0 has no isdtype; skip importing it silently.
-try:
+from dask.array.numpy_compat import NUMPY_GE_200
+
+if NUMPY_GE_200:
     from numpy import isdtype
-except ImportError:
-    pass
-else:
+
     __all__.append("isdtype")
+del NUMPY_GE_200
 
 # Array API standard names that are aliases of other functions in this namespace.
 # Defined last so each alias points to the active implementation (including when

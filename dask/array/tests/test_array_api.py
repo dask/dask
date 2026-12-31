@@ -128,12 +128,9 @@ def test_array_namespace_info_dtypes_returns_copy():
 
 
 def test_isdtype():
-    if not NUMPY_GE_200:
+    if NUMPY_GE_200:
+        assert da.isdtype is np.isdtype
+        assert "isdtype" in da.__all__
+    else:
         assert not hasattr(da, "isdtype")
         assert "isdtype" not in da.__all__
-        return
-
-    assert da.isdtype is np.isdtype
-    assert "isdtype" in da.__all__
-    assert da.isdtype(np.float32, "real floating") is True
-    assert da.isdtype(np.float32, ("bool", "complex floating")) is False
