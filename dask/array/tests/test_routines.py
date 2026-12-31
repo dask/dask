@@ -1826,6 +1826,34 @@ def test_expand_dims(axis):
         assert same_keys(d_e, da.expand_dims(d, axis=axis))
 
 
+def test_expand_dims_2d():
+    a = np.arange(6).reshape(2, 3)
+    d = da.from_array(a, chunks=(1, 2))
+
+    # Empty and multi-axis tuples, including negative axes and lists.
+    for axis in [(), (0,), (-1,), (0, 2), (-1, 2), (-2, 3), (0, 1, 2, 3), [0, 2]]:
+        assert_eq(da.expand_dims(d, axis=axis), np.expand_dims(a, axis=axis))
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [
+        (0, 0),
+        [0, 0],
+        (-1, 3),
+        (-4, 0),
+        (1, -3),
+        (0, 0, 1),
+    ],
+)
+def test_expand_dims_duplicate_axis(axis):
+    a = np.arange(6).reshape(2, 3)
+    d = da.from_array(a, chunks=(1, 2))
+
+    with pytest.raises(ValueError, match="duplicate axes not allowed"):
+        da.expand_dims(d, axis=axis)
+
+
 @pytest.mark.parametrize("is_func", [True, False])
 @pytest.mark.parametrize("axis", [None, 0, -1, (0, -1)])
 def test_squeeze(is_func, axis):

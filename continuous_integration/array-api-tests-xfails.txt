@@ -1,5 +1,5 @@
 # Tests known to fail against dask.array (Array API 2025.12, tested directly, not via array_api_compat)
-# Tags: [TRIVIAL]/[MINOR]/[MAJOR] = effort to resolve.
+# Tags: [MINOR]/[MAJOR] = effort to resolve.
 
 # Missing 2025.12 linalg extension functions (cross, det, eigh, eigvalsh, eig, eigvals,
 # matrix_norm, matrix_power, matrix_rank, pinv, slogdet, svdvals, vecdot, vector_norm).
@@ -114,10 +114,6 @@ array_api_tests/test_signatures.py::test_func_signature[from_dlpack]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack__]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device__]
 
-# [TRIVIAL] Array lacks .__array_namespace__() method
-array_api_tests/test_has_names.py::test_has_names[array_method-__array_namespace__]
-array_api_tests/test_signatures.py::test_array_method_signature[__array_namespace__]
-
 # [MAJOR] Dask has no concept of devices
 # NOTE: inherently impossible to implement CuPy multi-GPU support;
 # In general this is only possible through exposing the meta-array's device
@@ -214,9 +210,6 @@ array_api_tests/test_manipulation_functions.py::test_repeat
 # [MINOR] roll with axis=None on zero-sized arrays hits reshape_rechunk failures;
 # XPASSes at 100 examples.
 array_api_tests/test_manipulation_functions.py::test_roll
-
-# [TRIVIAL] expand_dims crashes with StopIteration on duplicate axes instead of raising.
-array_api_tests/test_manipulation_functions.py::TestExpandDims::test_expand_dims_tuples
 
 # [MAJOR] floor_divide results with infinities
 array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
