@@ -522,7 +522,6 @@ Slightly Overlapping Computations
    overlap.trim_internal
    overlap.trim_overlap
 
-
 Create and Store Arrays
 ~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -552,7 +551,6 @@ Generalized Ufuncs
    as_gufunc
    gufunc
 
-
 Downstream Libraries API
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -576,7 +574,6 @@ Internal functions
    normalize_chunks
    unify_chunks
 
-
 Dask Metadata
 ~~~~~~~~~~~~~
 
@@ -586,3 +583,23 @@ Dask Metadata
    :toctree: generated/
 
    meta_from_array
+
+Array API inspection
+~~~~~~~~~~~~~~~~~~~~
+
+.. currentmodule:: dask.array
+
+.. py:data:: __array_api_version__
+
+   Version of the `Array API <https://data-apis.org/array-api/>`_ standard
+   implemented by ``dask.array``.
+
+.. autosummary::
+   :toctree: generated/
+
+   __array_namespace_info__
+   __array_namespace_info__.capabilities
+   __array_namespace_info__.default_device
+   __array_namespace_info__.default_dtypes
+   __array_namespace_info__.devices
+   __array_namespace_info__.dtypes

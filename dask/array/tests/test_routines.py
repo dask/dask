@@ -391,6 +391,76 @@ def test_matmul(x_shape, y_shape, x_chunks, y_chunks):
             assert_eq(expected, da.matmul(d1, d2))
 
 
+@pytest.mark.parametrize(
+    ("x_shape", "y_shape"),
+    [
+        ((2, 3), (3, 4)),
+        ((2, 1), (1, 4)),
+        ((3,), (3,)),
+        ((3,), (3, 4)),
+        ((2, 3), (3,)),
+        ((2, 2, 3), (2, 3, 2)),
+    ],
+)
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.bool_,
+        np.int8,
+        np.uint8,
+        np.int16,
+        np.uint16,
+        np.int32,
+        np.uint32,
+        np.float32,
+        np.complex64,
+    ],
+)
+def test_matmul_preserves_input_dtype(dtype, x_shape, y_shape):
+    x = np.ones(x_shape, dtype=dtype)
+    y = np.ones(y_shape, dtype=dtype)
+    a = da.from_array(x, chunks=1)
+    b = da.from_array(y, chunks=1)
+    expected = np.matmul(x, y)
+    actual = da.matmul(a, b)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_dtype", "rhs_dtype"),
+    [
+        (np.bool_, np.int8),
+        (np.int8, np.uint8),
+        (np.int16, np.uint8),
+        (np.uint8, np.int16),
+        (np.int8, np.uint16),
+        (np.int32, np.uint8),
+        (np.int16, np.uint16),
+        (np.float32, np.int16),
+        (np.complex64, np.float32),
+    ],
+)
+@pytest.mark.parametrize(
+    ("x_shape", "y_shape"),
+    [
+        ((2, 3), (3, 4)),
+        ((2, 1), (1, 4)),
+        ((3,), (3,)),
+    ],
+)
+def test_matmul_preserves_promoted_dtype(lhs_dtype, rhs_dtype, x_shape, y_shape):
+    # Mixed dtypes whose promotion is narrower than Dask's default sum dtype
+    x = np.ones(x_shape, dtype=lhs_dtype)
+    y = np.ones(y_shape, dtype=rhs_dtype)
+    a = da.from_array(x, chunks=1)
+    b = da.from_array(y, chunks=1)
+    expected = np.matmul(x, y)
+    actual = da.matmul(a, b)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
 def test_tensordot():
     x = np.arange(400).reshape((20, 20))
     a = da.from_array(x, chunks=(5, 4))
@@ -407,6 +477,70 @@ def test_tensordot():
     # Increasing number of chunks warning
     with pytest.warns(da.PerformanceWarning):
         assert not same_keys(da.tensordot(a, b, axes=0), da.tensordot(a, b, axes=1))
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.bool_,
+        np.int8,
+        np.uint8,
+        np.int16,
+        np.uint16,
+        np.int32,
+        np.uint32,
+        np.float32,
+        np.complex64,
+    ],
+)
+# axes=0 exercises the empty reduction path
+# axes=2 exercises multiple contracted axes
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_input_dtype(dtype, axes):
+    x = np.ones((2, 2, 2), dtype=dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    expected = np.tensordot(x, x, axes=axes)
+    actual = da.tensordot(a, a, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_dtype", "rhs_dtype"),
+    [
+        (np.bool_, np.int8),
+        (np.int8, np.uint8),
+        (np.int16, np.uint8),
+        (np.uint8, np.int16),
+        (np.int8, np.uint16),
+        (np.int32, np.uint8),
+        (np.int16, np.uint16),
+        (np.float32, np.int16),
+        (np.complex64, np.float32),
+    ],
+)
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_promoted_dtype(lhs_dtype, rhs_dtype, axes):
+    # Mixed dtypes whose promotion is narrower than Dask's default sum dtype
+    x = np.ones((2, 2, 2), dtype=lhs_dtype)
+    y = np.ones((2, 2, 2), dtype=rhs_dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    b = da.from_array(y, chunks=(1, 1, 1))
+    expected = np.tensordot(x, y, axes=axes)
+    actual = da.tensordot(a, b, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
+def test_tensordot_preserves_input_dtype_scalar_result(dtype):
+    # 1-D inputs produce a 0-D result, exercising the scalar reduction path
+    x = np.ones((2,), dtype=dtype)
+    a = da.from_array(x, chunks=1)
+    expected = np.tensordot(x, x, axes=1)
+    actual = da.tensordot(a, a, axes=1)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
 
 
 @pytest.mark.parametrize(

@@ -1,0 +1,42 @@
+context:
+  version: "2026.09.08"
+
+package:
+  name: array-api-tests
+  version: ${{ version }}
+
+source:
+  git: https://github.com/data-apis/array-api-tests.git
+  tag: ${{ version }}
+
+build:
+  noarch: python
+  number: 0
+  script:
+    interpreter: python
+    content: |
+      import os
+      import shutil
+      from pathlib import Path
+
+      src = Path.cwd()
+      dest = Path(os.environ["PREFIX"]) / "share" / "array-api-tests"
+      if dest.exists():
+          shutil.rmtree(dest)
+      dest.mkdir(parents=True)
+
+      ignore = shutil.ignore_patterns(".git", "__pycache__", "*.pyc")
+      for name in ["array_api_tests", "array-api"]:
+          shutil.copytree(src / name, dest / name, ignore=ignore)
+      for name in ["conftest.py", "reporting.py", "pytest.ini"]:
+          shutil.copy2(src / name, dest / name)
+
+requirements:
+  host:
+    - python
+  run:
+    - python
+    - pytest
+    - pytest-json-report
+    - hypothesis >=6.151.0
+    - ndindex >=1.8

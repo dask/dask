@@ -387,7 +387,7 @@ def tensordot(lhs, rhs, axes=2):
         return intermediate
     else:
         left_axes = [ax if ax >= 0 else lhs.ndim + ax for ax in left_axes]
-        return intermediate.sum(axis=left_axes)
+        return intermediate.sum(axis=left_axes, dtype=dt)
 
 
 @derived_from(np, ua_args=["out"])
@@ -489,6 +489,7 @@ def matmul(a, b):
     # of `a`, last dimension of `b` is `b` specific
     rhs_ind = tuple(range(a.ndim - 2)) + (lhs_ind[-1], a.ndim)
 
+    dt = result_type(a, b)
     out = blockwise(
         _matmul,
         out_ind,
@@ -497,7 +498,7 @@ def matmul(a, b):
         b,
         rhs_ind,
         adjust_chunks={lhs_ind[-1]: 1},
-        dtype=result_type(a, b),
+        dtype=dt,
         concatenate=False,
     )
 
@@ -506,8 +507,9 @@ def matmul(a, b):
     # blockwise (without contraction) followed by reduction. More about
     # this issue: https://github.com/dask/dask/issues/6874
 
-    # We will also perform the reduction without concatenation
-    out = _sum_wo_cat(out, axis=-2)
+    # We will also perform the reduction without concatenation, preserving
+    # the promoted input dtype instead of applying sum's default widening.
+    out = _sum_wo_cat(out, axis=-2, dtype=dt)
 
     if a_is_1d:
         out = out.squeeze(-2)
