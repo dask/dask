@@ -442,6 +442,7 @@ def register_numpy():
     def normalize_array(x):
         if not x.shape:
             return (x.item(), x.dtype)
+
         if x.dtype.hasobject:
             try:
                 try:
@@ -456,17 +457,17 @@ def register_numpy():
                     data = hash_buffer_hex(b"-".join(x.flat))
             except (TypeError, UnicodeDecodeError):
                 return normalize_object(x)
-        else:
-            # C- and F-contiguous arrays are hashed without a copy, all others in C order.
-            # The order is part of the token; otherwise ``x`` and ``x.T`` would collide.
-            # Don't use the strides instead, as pickling can change them.
-            order = "F" if x.flags.fnc else "C"
-            try:
-                data = hash_buffer_hex(x.ravel(order=order).view("i1"))
-            except (BufferError, AttributeError, ValueError):
-                data = hash_buffer_hex(x.copy().ravel(order=order).view("i1"))
-            data = (order, data)
-        return (data, x.dtype, x.shape)
+            return (data, x.dtype, x.shape)
+
+        # C- and F-contiguous arrays are hashed without a copy; all others in C order.
+        # The order is part of the token; otherwise ``x`` and ``x.T`` would collide.
+        # Don't use the strides instead, as pickling can change them.
+        order = "F" if x.flags.fnc else "C"
+        try:
+            data = hash_buffer_hex(x.ravel(order=order).view("i1"))
+        except (BufferError, AttributeError, ValueError):
+            data = hash_buffer_hex(x.copy().ravel(order=order).view("i1"))
+        return (data, order, x.dtype, x.shape)
 
     @normalize_token.register(np.ufunc)
     def normalize_ufunc(func):
