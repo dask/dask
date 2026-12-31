@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import dask.array as da
+from dask.array.numpy_compat import NUMPY_GE_200
 
 
 def test_array_api_version():
@@ -160,3 +161,12 @@ def test_array_namespace_info_dtypes_returns_copy():
     result = info.dtypes()
     result.pop("bool")
     assert "bool" in info.dtypes()
+
+
+def test_isdtype():
+    if NUMPY_GE_200:
+        assert da.isdtype is np.isdtype
+        assert "isdtype" in da.__all__
+    else:
+        assert not hasattr(da, "isdtype")
+        assert "isdtype" not in da.__all__
