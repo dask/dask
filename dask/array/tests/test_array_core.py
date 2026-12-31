@@ -1118,6 +1118,10 @@ def test_block_tuple():
 
 
 def test_broadcast_shapes():
+    # Test that the function is exposed in the root namespace,
+    # in compliance with the Array API standard
+    assert da.broadcast_shapes is broadcast_shapes
+
     assert () == broadcast_shapes()
     assert (2, 5) == broadcast_shapes((2, 5))
     assert (0, 5) == broadcast_shapes((0, 1), (1, 5))

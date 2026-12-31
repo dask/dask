@@ -169,7 +169,7 @@ psutil = "*"
 pytables = "*"
 python-graphviz = "*"
 requests = "*"  # Optional dependency of fsspec
-# scikit-image = "*"  # Temporarily in feature.optional-problematic below
+scikit-image = "*"
 scikit-learn = "*"
 scipy = "*"
 sparse = "*"
@@ -186,7 +186,6 @@ zarr = "*"  # Dependency google-crc32c does not release the GIL
 
 # Optional dependencies with even patchier compatibility
 [feature.optional-problematic.dependencies]
-scikit-image = "*"  # Not availiable for 3.15
 tiledb-py = "*"  # Not available for 3.14t and 3.15
 
 [feature.optional-problematic.target.linux-64.dependencies]
@@ -196,6 +195,7 @@ crick = "*"  # Not available for >=3.14 and linux-aarch64
 [feature.optional-problematic.target.win-64.dependencies]
 python-cityhash = "*"  # Not available for 3.14t, 3.15, and linux-aarch64
 crick = "*"  # Not available for 3.14, 3.14t, and linux-aarch64
+
 [feature.optional-problematic.target.osx-arm64.dependencies]
 python-cityhash = "*"  # Not available for 3.14t, 3.15, and linux-aarch64
 crick = "*"  # Not available for 3.14, 3.14t, and linux-aarch64
@@ -315,6 +315,17 @@ test-ci = "pytest --cov --cov-report=xml --junit-xml=pytest.xml --dist loadgroup
 doctest = "pytest --doctest-modules --ignore-glob='*/test_*.py' --ignore=dask/array/_array_expr/ dask"
 test-array-expr = { cmd = "pytest --cov --cov-report=xml --junit-xml=pytest.xml --dist loadgroup -n auto --runslow --runarrayexpr", env = { DASK_ARRAY__QUERY_PLANNING = "True" } }
 
+[feature.array-api-tests.dependencies]
+numpy = "*"
+# dask.array.linalg.inv, .lu, and .solve require scipy.linalg
+scipy = "*"
+pytest = "*"
+pytest-xdist = "*"
+array-api-tests = { path = "continuous_integration/pixi-recipes/array-api-tests" }
+
+[feature.array-api-tests.tasks]
+array-api-tests = { cmd = "pytest $CONDA_PREFIX/share/array-api-tests/array_api_tests -v -c $CONDA_PREFIX/share/array-api-tests/pytest.ini --rootdir $CONDA_PREFIX/share/array-api-tests --hypothesis-disable-deadline --xfails-file continuous_integration/array-api-tests-xfails.txt --junit-xml pytest.xml -rxXfE -n auto", env = { ARRAY_API_TESTS_MODULE = "dask.array" } }
+
 [feature.lint.dependencies]
 python = "=3.15"
 pre-commit = "*"
@@ -353,5 +364,6 @@ py314t = ["py314t", "optional", "test", "distributed"]
 py315t = ["py315t", "test"]  # Many dependencies still missing
 nightly = ["nightly", "test", "distributed"]
 spark = ["spark", "test"]
+array-api-tests = ["py315", "array-api-tests"]
 lint = { features = ["lint"], no-default-feature = true }
 build = { features = ["build"], no-default-feature = true }

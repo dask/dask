@@ -11,6 +11,8 @@ Top level functions
 
    abs
    absolute
+   acos
+   acosh
    add
    all
    allclose
@@ -35,25 +37,37 @@ Top level functions
    array
    asanyarray
    asarray
+   asin
+   asinh
+   astype
+   atan
+   atan2
+   atanh
    atleast_1d
    atleast_2d
    atleast_3d
    average
    bincount
    bitwise_and
+   bitwise_invert
+   bitwise_left_shift
    bitwise_not
    bitwise_or
+   bitwise_right_shift
    bitwise_xor
    block
    blockwise
    broadcast_arrays
+   broadcast_shapes
    broadcast_to
+   can_cast
    cbrt
    coarsen
    ceil
    choose
    clip
    compress
+   concat
    concatenate
    conj
    copysign
@@ -64,6 +78,8 @@ Top level functions
    cov
    cumprod
    cumsum
+   cumulative_prod
+   cumulative_sum
    deg2rad
    degrees
    delete
@@ -87,6 +103,7 @@ Top level functions
    extract
    eye
    fabs
+   finfo
    fix
    flatnonzero
    flip
@@ -112,6 +129,7 @@ Top level functions
    hstack
    hypot
    i0
+   iinfo
    imag
    indices
    insert
@@ -144,6 +162,7 @@ Top level functions
    map_overlap
    map_blocks
    matmul
+   matrix_transpose
    max
    maximum
    mean
@@ -181,10 +200,12 @@ Top level functions
    outer
    pad
    percentile
+   permute_dims
    push
    ~core.PerformanceWarning
    piecewise
    positive
+   pow
    power
    prod
    ptp
@@ -246,7 +267,12 @@ Top level functions
    trunc
    union1d
    unique
+   unique_all
+   unique_counts
+   unique_inverse
+   unique_values
    unravel_index
+   unstack
    var
    vdot
    vstack
@@ -261,6 +287,7 @@ Array
    :toctree: generated/
 
    Array
+   Array.__array_namespace__
    Array.all
    Array.any
    Array.argmax
@@ -363,16 +390,22 @@ Linear Algebra
    :toctree: generated/
 
    linalg.cholesky
+   linalg.diagonal
    linalg.inv
    linalg.lstsq
    linalg.lu
+   linalg.matmul
+   linalg.matrix_transpose
    linalg.norm
+   linalg.outer
    linalg.qr
    linalg.solve
    linalg.solve_triangular
    linalg.svd
    linalg.svd_compressed
    linalg.sfqr
+   linalg.tensordot
+   linalg.trace
    linalg.tsqr
 
 Masked Arrays
@@ -491,7 +524,6 @@ Slightly Overlapping Computations
    overlap.trim_internal
    overlap.trim_overlap
 
-
 Create and Store Arrays
 ~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -521,7 +553,6 @@ Generalized Ufuncs
    as_gufunc
    gufunc
 
-
 Downstream Libraries API
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -545,7 +576,6 @@ Internal functions
    normalize_chunks
    unify_chunks
 
-
 Dask Metadata
 ~~~~~~~~~~~~~
 
@@ -555,3 +585,23 @@ Dask Metadata
    :toctree: generated/
 
    meta_from_array
+
+Array API inspection
+~~~~~~~~~~~~~~~~~~~~
+
+.. currentmodule:: dask.array
+
+.. py:data:: __array_api_version__
+
+   Version of the `Array API <https://data-apis.org/array-api/>`_ standard
+   implemented by ``dask.array``.
+
+.. autosummary::
+   :toctree: generated/
+
+   __array_namespace_info__
+   __array_namespace_info__.capabilities
+   __array_namespace_info__.default_device
+   __array_namespace_info__.default_dtypes
+   __array_namespace_info__.devices
+   __array_namespace_info__.dtypes

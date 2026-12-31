@@ -26,3 +26,8 @@ We can't just use::
 again, due to lack of pixi-build support for SCM versioning in fsspec; the s3fs project
 pins the fsspec version which fails to match the current fsspec recipe. This s3fs recipe
 works around the problem by removing the fsspec pin.
+
+## Recipes used for testing only
+### array-api-tests
+Builds a conda package from the `data-apis/array-api-tests` git repository, pinned to a
+git tag, and installs its test suite under `$PREFIX/share/array-api-tests`.
