@@ -79,11 +79,6 @@ array_api_tests/test_linalg.py::test_linalg_matmul
 array_api_tests/test_linalg.py::test_tensordot
 array_api_tests/test_linalg.py::test_linalg_tensordot
 
-# [TRIVIAL] Missing top-level helper
-array_api_tests/test_data_type_functions.py::test_isdtype
-array_api_tests/test_has_names.py::test_has_names[data_type-isdtype]
-array_api_tests/test_signatures.py::test_func_signature[isdtype]
-
 # [MAJOR] Missing top-level helper
 array_api_tests/test_indexing_functions.py::test_take_along_axis
 array_api_tests/test_has_names.py::test_has_names[indexing-take_along_axis]

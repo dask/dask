@@ -136,6 +136,7 @@ Top level functions
    invert
    isclose
    iscomplex
+   isdtype
    isfinite
    isin
    isinf
