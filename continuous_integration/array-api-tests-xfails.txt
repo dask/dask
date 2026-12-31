@@ -1,5 +1,5 @@
 # Tests known to fail against dask.array (Array API 2025.12, tested directly, not via array_api_compat)
-# Tags: [TRIVIAL]/[MINOR]/[MAJOR] = effort to resolve.
+# Tags: [MINOR]/[MAJOR] = effort to resolve.
 
 # Missing 2025.12 linalg extension functions (cross, det, eigh, eigvalsh, eig, eigvals,
 # matrix_norm, matrix_power, matrix_rank, pinv, slogdet, svdvals, vecdot, vector_norm).
@@ -108,9 +108,6 @@ array_api_tests/test_has_names.py::test_has_names[array_method-__dlpack_device__
 array_api_tests/test_signatures.py::test_func_signature[from_dlpack]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack__]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device__]
-
-# [TRIVIAL] Array lacks .mT attribute
-array_api_tests/test_has_names.py::test_has_names[array_attribute-mT]
 
 # [MAJOR] Dask has no concept of devices
 # NOTE: inherently impossible to implement CuPy multi-GPU support;

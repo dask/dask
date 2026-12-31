@@ -312,6 +312,7 @@ Array
    Array.flatten
    Array.imag
    Array.itemsize
+   Array.mT
    Array.map_blocks
    Array.map_overlap
    Array.max
@@ -341,6 +342,7 @@ Array
    Array.store
    Array.sum
    Array.swapaxes
+   Array.T
    Array.to_backend
    Array.to_dask_dataframe
    Array.to_delayed
