@@ -6,6 +6,7 @@ import itertools
 import math
 import numbers
 import warnings
+from typing import overload
 
 import numpy as np
 from tlz import concat, frequencies
@@ -530,6 +531,14 @@ def asanyarray_safe(a, like, **kwargs):
     from dask.array.core import asanyarray
 
     return _array_like_safe(np.asanyarray, asanyarray, a, like, **kwargs)
+
+
+@overload
+def validate_axis(axis: int, ndim: int) -> int: ...
+
+
+@overload
+def validate_axis(axis: tuple[int, ...] | list[int], ndim: int) -> tuple[int, ...]: ...
 
 
 def validate_axis(axis, ndim):
