@@ -124,3 +124,89 @@ def test_array_namespace_info_dtypes_returns_copy():
     result = info.dtypes()
     result.pop("bool")
     assert "bool" in info.dtypes()
+
+
+@pytest.mark.parametrize(
+    "dtype, kind",
+    [
+        (np.bool_, "bool"),
+        (np.dtype(np.bool_), "bool"),
+        (np.int8, "signed integer"),
+        (np.dtype(np.int32), "signed integer"),
+        (np.uint16, "unsigned integer"),
+        (np.int64, "integral"),
+        (np.uint64, "integral"),
+        (np.float16, "real floating"),
+        (np.float32, "real floating"),
+        (np.dtype("float64"), "real floating"),
+        (np.complex64, "complex floating"),
+        (np.complex128, "complex floating"),
+        (np.int32, "numeric"),
+        (np.float32, "numeric"),
+        (np.complex128, "numeric"),
+        (np.float32, np.float32),
+        (np.float32, np.dtype("float32")),
+        (np.dtype("float32"), np.float32),
+    ],
+)
+def test_isdtype_true(dtype, kind):
+    out = da.isdtype(dtype, kind)
+    assert out is True
+
+
+@pytest.mark.parametrize(
+    "dtype, kind",
+    [
+        (np.bool_, "integral"),
+        (np.int32, "bool"),
+        (np.int32, "unsigned integer"),
+        (np.uint32, "signed integer"),
+        (np.float64, "integral"),
+        (np.complex128, "real floating"),
+        (np.bool_, "numeric"),
+        (np.dtype("datetime64[ns]"), "numeric"),
+        (np.dtype("timedelta64[ns]"), "integral"),
+        (np.str_, "bool"),
+        (np.object_, "numeric"),
+        (np.float32, np.float64),
+        (np.dtype("float32"), np.float64),
+    ],
+)
+def test_isdtype_false(dtype, kind):
+    out = da.isdtype(dtype, kind)
+    assert out is False
+
+
+@pytest.mark.parametrize(
+    "dtype, kind, expected",
+    [
+        (np.float32, ("real floating", "complex floating"), True),
+        (np.complex128, ("real floating", "complex floating"), True),
+        (np.int32, ("real floating", "complex floating"), False),
+        (np.int32, ("bool", np.int32), True),
+        (np.uint8, (np.int8, np.uint8), True),
+        (np.bool_, (np.int8, "numeric"), False),
+        (np.float32, (), False),
+    ],
+)
+def test_isdtype_tuple_kind(dtype, kind, expected):
+    out = da.isdtype(dtype, kind)
+    assert out is expected
+
+
+@pytest.mark.parametrize("kind", ["integer", "floating", ("real floating", "invalid")])
+def test_isdtype_invalid_kind_string(kind):
+    with pytest.raises(ValueError, match="not a known kind name"):
+        da.isdtype(np.float32, kind)
+
+
+@pytest.mark.parametrize("kind", [1, None, float, bool, [np.float32], (np.float32, 1)])
+def test_isdtype_invalid_kind_type(kind):
+    with pytest.raises(TypeError, match="kind argument"):
+        da.isdtype(np.float32, kind)
+
+
+@pytest.mark.parametrize("dtype", ["float32", float, int, bool, None, np.ones(1), 1])
+def test_isdtype_invalid_dtype(dtype):
+    with pytest.raises(TypeError, match="dtype argument"):
+        da.isdtype(dtype, "real floating")
