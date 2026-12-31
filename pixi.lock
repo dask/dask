@@ -276,7 +276,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
       - conda: https://prefix.dev/conda-forge/linux-64/c-ares-1.34.9-hebe6cf0_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/cffi-2.1.1-py315h0a45a71_4.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/chardet-7.7.0-py315h4aa9e2b_2.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/chardet-7.8.0-py315h4aa9e2b_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/charset-normalizer-3.5.3-h1114479_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/conda-26.11.1-py315h433d357_1.conda
       - conda: https://prefix.dev/conda-forge/linux-64/cpp-expected-1.3.1-h171cf75_1.conda
@@ -499,7 +499,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-aarch64/bzip2-1.0.8-h4777abc_10.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/c-ares-1.34.9-h29ee22c_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cffi-2.1.1-py315hd8503b0_4.conda
-      - conda: https://prefix.dev/conda-forge/linux-aarch64/chardet-7.7.0-py315hc2d5235_2.conda
+      - conda: https://prefix.dev/conda-forge/linux-aarch64/chardet-7.8.0-py315hc2d5235_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/conda-26.11.1-py315hed4241c_1.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cpp-expected-1.3.1-hdc560ac_1.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cryptography-51.0.1-py311h40f29f8_0.conda
@@ -844,7 +844,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/cctools-1030.6.3-llvm23_1_h54b4f4b_7.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cctools_impl_osx-arm64-1030.6.3-llvm23_1_hf5e010b_7.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cffi-2.1.1-py315h71aaffb_4.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/chardet-7.7.0-py315h0c34f12_2.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/chardet-7.8.0-py315hbb77c16_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/conda-26.11.1-py315habbd475_1.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cpp-expected-1.3.1-h3feff0a_1.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cryptography-51.0.1-py311h3c7201c_0.conda
@@ -1062,7 +1062,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/bzip2-1.0.8-h0ad9c76_10.conda
       - conda: https://prefix.dev/conda-forge/win-64/c-ares-1.34.9-h6a83c73_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/cffi-2.1.1-py315hbb43fd6_4.conda
-      - conda: https://prefix.dev/conda-forge/win-64/chardet-7.7.0-py315h4c1998f_2.conda
+      - conda: https://prefix.dev/conda-forge/win-64/chardet-7.8.0-py315hac83efa_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/charset-normalizer-3.5.3-hdf863ae_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/conda-26.11.1-py315h9b8d8fa_1.conda
       - conda: https://prefix.dev/conda-forge/win-64/cpp-expected-1.3.1-h477610d_1.conda
@@ -5201,8 +5201,8 @@ environments:
       - conda_source: distributed[888b79e9] @ git+https://github.com/dask/distributed#1b9eb269a162cf95c9ce4734acf4b6e9cdb458aa
       - conda_source: fsspec[65edf61d] @ continuous_integration/pixi-recipes/fsspec
       - conda_source: s3fs[048bff0f] @ continuous_integration/pixi-recipes/s3fs
-      - pypi: git+https://github.com/bokeh/bokeh#689f42ab5df6964c296292558a26742dc052e30c
-      - pypi: git+https://github.com/zarr-developers/zarr-python#2209f815d0096ca040c0a71a90cddcd412eda9f1
+      - pypi: git+https://github.com/bokeh/bokeh#9cd56cbba47b827680e3234377773490a590fc60
+      - pypi: git+https://github.com/zarr-developers/zarr-python#9f3b2718848870b4bd0f1ad9c6f7cca2bbc8379c
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/6d/3b/f9d492ad8371ce6bc8dc324d44cf775822cacee9ab440b0ba4e28795521e/google_crc32c-1.9.1-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/85/11/e46fa0bcc0fc117f1eacc206b3d51f04d583fab328b4b740672d0438d83f/pillow-13.0.0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
@@ -5213,9 +5213,9 @@ environments:
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/h5py/3.17.0.dev0/h5py-3.17.0.dev0-cp315-cp315-manylinux_2_28_x86_64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/numpy/2.7.0.dev0/numpy-2.7.0.dev0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pandas/3.2.0.dev0+1005.gf6b3856/pandas-3.2.0.dev0+1005.gf6b3856-cp315-cp315-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
-      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev18/pyarrow-28.0.0.dev18-cp315-cp315-manylinux_2_28_x86_64.whl
+      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev20/pyarrow-28.0.0.dev20-cp315-cp315-manylinux_2_28_x86_64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/scipy/2.1.0.dev0/scipy-2.1.0.dev0-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev93+g3c457d04f/xarray-2026.12.1.dev93+g3c457d04f-py3-none-any.whl
+      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev103+g82f90de82/xarray-2026.12.1.dev103+g82f90de82-py3-none-any.whl
       osx-arm64:
       - conda: https://prefix.dev/conda-forge/noarch/aiobotocore-3.11.0-pyh5ded981_0.conda
       - conda: https://prefix.dev/conda-forge/noarch/aiohappyeyeballs-2.7.1-pyhd8ed1ab_0.conda
@@ -5297,8 +5297,8 @@ environments:
       - conda_source: distributed[73f92ad8] @ git+https://github.com/dask/distributed#1b9eb269a162cf95c9ce4734acf4b6e9cdb458aa
       - conda_source: fsspec[ee040dc4] @ continuous_integration/pixi-recipes/fsspec
       - conda_source: s3fs[53cabf2d] @ continuous_integration/pixi-recipes/s3fs
-      - pypi: git+https://github.com/bokeh/bokeh#689f42ab5df6964c296292558a26742dc052e30c
-      - pypi: git+https://github.com/zarr-developers/zarr-python#2209f815d0096ca040c0a71a90cddcd412eda9f1
+      - pypi: git+https://github.com/bokeh/bokeh#9cd56cbba47b827680e3234377773490a590fc60
+      - pypi: git+https://github.com/zarr-developers/zarr-python#9f3b2718848870b4bd0f1ad9c6f7cca2bbc8379c
       - pypi: https://files.pythonhosted.org/packages/0c/d5/c5db1ea3394c6e1732fb3286b3bd878b59507a8f77d32a2cebda7d7b7cd4/donfig-0.8.1.post1-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/72/f5/a6b0610f946e9b54ae888ba7ad29d6e2f8d9b11f69e212d70416b7186c09/pillow-13.0.0-cp315-cp315-macosx_11_0_arm64.whl
       - pypi: https://files.pythonhosted.org/packages/9d/d6/dfab9fa4588b61ea6fae89d61e6945d0e7f4a432698839943a2f3b143b99/numcodecs-0.18.0-cp315-cp315-macosx_11_0_arm64.whl
@@ -5309,9 +5309,9 @@ environments:
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/h5py/3.17.0.dev0/h5py-3.17.0.dev0-cp315-cp315-macosx_11_0_arm64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/numpy/2.7.0.dev0/numpy-2.7.0.dev0-cp315-cp315-macosx_11_0_arm64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pandas/3.2.0.dev0+1005.gf6b3856/pandas-3.2.0.dev0+1005.gf6b3856-cp315-cp315-macosx_11_0_arm64.whl
-      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev18/pyarrow-28.0.0.dev18-cp315-cp315-macosx_12_0_arm64.whl
+      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev20/pyarrow-28.0.0.dev20-cp315-cp315-macosx_12_0_arm64.whl
       - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/scipy/2.1.0.dev0/scipy-2.1.0.dev0-cp315-cp315-macosx_12_0_arm64.whl
-      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev93+g3c457d04f/xarray-2026.12.1.dev93+g3c457d04f-py3-none-any.whl
+      - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev103+g82f90de82/xarray-2026.12.1.dev103+g82f90de82-py3-none-any.whl
   py310:
     channels:
     - url: https://prefix.dev/conda-forge/
@@ -5355,7 +5355,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/cairo-1.18.4-h3394656_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/capnproto-1.0.2-h766bdaa_3.conda
       - conda: https://prefix.dev/conda-forge/linux-64/cffi-2.1.1-py310hd4ea0ea_2.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.6-hd2095e1_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.7-hd2095e1_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/charset-normalizer-3.5.3-h1114479_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/contourpy-1.3.2-py310h3788b33_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/coverage-7.16.0-py310h5521db5_0.conda
@@ -5792,7 +5792,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cairo-1.18.4-h83712da_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/capnproto-1.0.2-h23cc76c_3.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cffi-2.1.1-py310hbdcee5f_2.conda
-      - conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.6-h4154aff_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.7-h4154aff_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/contourpy-1.3.2-py310hf54e67a_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/coverage-7.16.0-py310h30e17ad_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cramjam-2.11.0-py310h1584b54_2.conda
@@ -6388,7 +6388,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/cairo-1.18.4-h6a3b0d2_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/capnproto-1.0.2-h221ca0e_3.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cffi-2.1.1-py310hacfb2a5_2.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.6-h367fcd6_0.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.7-h367fcd6_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/contourpy-1.3.2-py310h7f4e7e6_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/coverage-7.16.0-py310h5b954b4_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cramjam-2.11.0-py310h65fda45_2.conda
@@ -6759,7 +6759,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/cairo-1.18.6-h477c42c_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/capnproto-1.0.2-hb5d7e06_3.conda
       - conda: https://prefix.dev/conda-forge/win-64/cffi-2.1.1-py310h29418f3_2.conda
-      - conda: https://prefix.dev/conda-forge/win-64/charls-2.4.6-h5461014_0.conda
+      - conda: https://prefix.dev/conda-forge/win-64/charls-2.4.7-h5461014_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/charset-normalizer-3.5.3-hdf863ae_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/contourpy-1.3.2-py310hc19bc0b_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/coverage-7.16.0-py310hff4836c_0.conda
@@ -6986,7 +6986,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-64/cairo-1.18.6-h3c89d7e_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/capnproto-1.4.0-h791c776_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/cffi-2.1.1-py311h904a5e5_4.conda
-      - conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.6-hd2095e1_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.7-hd2095e1_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/charset-normalizer-3.5.3-h1114479_0.conda
       - conda: https://prefix.dev/conda-forge/linux-64/contourpy-1.3.3-py311h724c32c_4.conda
       - conda: https://prefix.dev/conda-forge/linux-64/coverage-7.18.1-py311h364832d_0.conda
@@ -7407,7 +7407,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cairo-1.18.6-hca320e2_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/capnproto-1.4.0-ha4b3f35_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cffi-2.1.1-py311hc2bebf7_4.conda
-      - conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.6-h4154aff_0.conda
+      - conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.7-h4154aff_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/contourpy-1.3.3-py311h04741b4_4.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/coverage-7.18.1-py311h42929ff_0.conda
       - conda: https://prefix.dev/conda-forge/linux-aarch64/cramjam-2.15.1-py311h5f8929d_0.conda
@@ -7979,7 +7979,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/osx-arm64/cairo-1.18.6-h659d059_3.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/capnproto-1.4.0-ha5ad7e1_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cffi-2.1.1-py311h2e98d63_4.conda
-      - conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.6-h367fcd6_0.conda
+      - conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.7-h367fcd6_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/contourpy-1.3.3-py311h7d85929_4.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/coverage-7.18.1-py311h3f6aea8_0.conda
       - conda: https://prefix.dev/conda-forge/osx-arm64/cramjam-2.15.1-py311h5d20ed7_0.conda
@@ -8343,7 +8343,7 @@ environments:
       - conda: https://prefix.dev/conda-forge/win-64/cairo-1.18.6-h477c42c_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/capnproto-1.4.0-h905dac0_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/cffi-2.1.1-py311h3485c13_4.conda
-      - conda: https://prefix.dev/conda-forge/win-64/charls-2.4.6-h5461014_0.conda
+      - conda: https://prefix.dev/conda-forge/win-64/charls-2.4.7-h5461014_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/charset-normalizer-3.5.3-hdf863ae_0.conda
       - conda: https://prefix.dev/conda-forge/win-64/contourpy-1.3.3-py311h275cad7_4.conda
       - conda: https://prefix.dev/conda-forge/win-64/coverage-7.18.1-py311h9780b63_0.conda
@@ -19120,21 +19120,21 @@ packages:
   run_exports: {}
   size: 305985
   timestamp: 1794812677005
-- conda: https://prefix.dev/conda-forge/linux-64/chardet-7.7.0-py315h4aa9e2b_2.conda
-  sha256: dcf44c2d90f0ed04d953e803fccf38a059cf7ccb9af09324182b04a7f852e67b
-  md5: 76cc277f19b1772c105940a3ea6eb3a8
+- conda: https://prefix.dev/conda-forge/linux-64/chardet-7.8.0-py315h4aa9e2b_0.conda
+  sha256: cb616758d6a7d4b7a13d59712241df332c1e5a2bd65c4d0afd3e495f6f8cfb19
+  md5: 2820bf9b4c0d91b7737cd091ae2b2b47
   depends:
   - python
-  - libgcc >=15
   - __glibc >=2.17,<3.0.a0
+  - libgcc >=15
   - python_abi 3.15.* *_cp315
   license: 0BSD
   run_exports: {}
-  size: 1250535
-  timestamp: 1793688791386
-- conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.6-hd2095e1_0.conda
-  sha256: e61514299d4aed6b3ca101dd5a59c8c61e62b1d94f7d44c388c086d498ade46b
-  md5: dd2167abd56a756a3a469aa7d5b29520
+  size: 1393788
+  timestamp: 1798690406703
+- conda: https://prefix.dev/conda-forge/linux-64/charls-2.4.7-hd2095e1_0.conda
+  sha256: 63dbd9f895f043f50c4dc654bcb8dc2be9bd5b61b6151b2b47a2afdf5a052e81
+  md5: c0468d07346f5eb722fa93ad69355728
   depends:
   - __glibc >=2.17,<3.0.a0
   - libgcc >=15
@@ -19143,9 +19143,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - charls >=2.4.6,<2.5.0a0
-  size: 163017
-  timestamp: 1798282458885
+    - charls >=2.4.7,<2.5.0a0
+  size: 162959
+  timestamp: 1798668213947
 - conda: https://prefix.dev/conda-forge/linux-64/charset-normalizer-3.5.3-h1114479_0.conda
   noarch: python
   sha256: c8ecd41f15993ddc8a41612403f7df7506aa23993064beb29bcba9403eb853cf
@@ -35649,9 +35649,9 @@ packages:
   run_exports: {}
   size: 327201
   timestamp: 1794812680229
-- conda: https://prefix.dev/conda-forge/linux-aarch64/chardet-7.7.0-py315hc2d5235_2.conda
-  sha256: e693d41bd49405b8b03d94aaf478ffefd5182beebe96f2c76410e237090893f1
-  md5: 6298d980c1c9c9abf73117a0f3e3c982
+- conda: https://prefix.dev/conda-forge/linux-aarch64/chardet-7.8.0-py315hc2d5235_0.conda
+  sha256: 7fc8810fdba39b400737b3233549ef88e68f34242065840dbd7ad46f75c93d5c
+  md5: 2eabf39167d223862a92c891b3f846a9
   depends:
   - python
   - python 3.15.* *_cp315
@@ -35659,11 +35659,11 @@ packages:
   - python_abi 3.15.* *_cp315
   license: 0BSD
   run_exports: {}
-  size: 1241921
-  timestamp: 1793688808470
-- conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.6-h4154aff_0.conda
-  sha256: 88d858ea93e9423c5e1631e4a4981d19bea067cd09eecca4a2a316e22e761dd3
-  md5: dfd1bddfac6a145926036e3034ddc88f
+  size: 1380530
+  timestamp: 1798690414406
+- conda: https://prefix.dev/conda-forge/linux-aarch64/charls-2.4.7-h4154aff_0.conda
+  sha256: 64d38296a82b7079c8cb799f24182503e45c6566a73648c8e498292d56cb7eea
+  md5: 66a39700edd2e3f8109cd8f1566e140f
   depends:
   - libgcc >=15
   - libstdcxx >=15
@@ -35671,9 +35671,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - charls >=2.4.6,<2.5.0a0
-  size: 165689
-  timestamp: 1798282459024
+    - charls >=2.4.7,<2.5.0a0
+  size: 165397
+  timestamp: 1798668214026
 - conda: https://prefix.dev/conda-forge/linux-aarch64/conda-26.11.1-py315hed4241c_1.conda
   sha256: e828bc3ed8e360bc53d9ef3f364c7e279c2c7cca71773d74124fc9431c3973b7
   md5: 7e26cbfc87a8acc800582096d7787d99
@@ -56594,20 +56594,20 @@ packages:
   run_exports: {}
   size: 291557
   timestamp: 1794812662341
-- conda: https://prefix.dev/conda-forge/osx-arm64/chardet-7.7.0-py315h0c34f12_2.conda
-  sha256: c8c3994807db5009e854d651d5abf282190581e6678e451894f980ff898ebf64
-  md5: f3b128d92510272ac09cb3a9689f5a4d
+- conda: https://prefix.dev/conda-forge/osx-arm64/chardet-7.8.0-py315hbb77c16_0.conda
+  sha256: 2ba380533145d2863887e39153c20c707096d03892231d4c7635c396237f86ef
+  md5: aa172907f7de57eb61b45012ba047365
   depends:
   - python
   - __osx >=11.0
   - python_abi 3.15.* *_cp315
   license: 0BSD
   run_exports: {}
-  size: 1175815
-  timestamp: 1793688816928
-- conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.6-h367fcd6_0.conda
-  sha256: 6806e7ee9fbcd13a006ab372a153011d4014b2f2b0609702db2c4888d45172b2
-  md5: 3a57d09c529922b62089003f80b69a4c
+  size: 1280487
+  timestamp: 1798690411956
+- conda: https://prefix.dev/conda-forge/osx-arm64/charls-2.4.7-h367fcd6_0.conda
+  sha256: 67a60ac7e1cfead3237e5b88367cacdd728874915e77916c647a8a30cf10c0a8
+  md5: a03a060c8b3d3e0c86a04fbd50627c7b
   depends:
   - __osx >=11.0
   - libcxx >=22
@@ -56615,9 +56615,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - charls >=2.4.6,<2.5.0a0
-  size: 119262
-  timestamp: 1798282451830
+    - charls >=2.4.7,<2.5.0a0
+  size: 118528
+  timestamp: 1798668235870
 - conda: https://prefix.dev/conda-forge/osx-arm64/conda-26.11.1-py315habbd475_1.conda
   sha256: 1659e8cb145457986825badaf49025673335f08a20d1ab82953d9cbd38378d34
   md5: a3df225be51a46bc258da53655ebadf4
@@ -70301,22 +70301,22 @@ packages:
   run_exports: {}
   size: 346212
   timestamp: 1794812726981
-- conda: https://prefix.dev/conda-forge/win-64/chardet-7.7.0-py315h4c1998f_2.conda
-  sha256: 73937ff4d9ac5ded6932707f0fca2455e8e2c4cb4cb811f1bdbae25123566635
-  md5: a19a30938a8c23e1f7c1e748977617c7
+- conda: https://prefix.dev/conda-forge/win-64/chardet-7.8.0-py315hac83efa_0.conda
+  sha256: 65a7a56275cc7629855bceca2181290e90090b6c8c8101f0e53bef4d6fdf2851
+  md5: 7535864ae094c02a0356924e641f3846
   depends:
   - python
   - vc >=14.3,<15
-  - vc14_runtime >=14.44.35208
+  - vc14_runtime >=14.44.35211
   - ucrt >=10.0.20348.0
   - python_abi 3.15.* *_cp315
   license: 0BSD
   run_exports: {}
-  size: 1173360
-  timestamp: 1793688866449
-- conda: https://prefix.dev/conda-forge/win-64/charls-2.4.6-h5461014_0.conda
-  sha256: f4d46e7f5d27444ba0ba3d7c99fbdcf0981dfa8b8f1a12c7218311a6c7558581
-  md5: dbb1172a6c368855368d8ef9e4ea63cf
+  size: 1269675
+  timestamp: 1798690476859
+- conda: https://prefix.dev/conda-forge/win-64/charls-2.4.7-h5461014_0.conda
+  sha256: 8c50db83af9deff53cb4c0dcbc7f7c4dd5c25c76b9f324f150be63d7ad146b01
+  md5: 84843e5142c0727d214ee92e6cc675f2
   depends:
   - ucrt >=10.0.20348.0
   - vc >=14.3,<15
@@ -70325,9 +70325,9 @@ packages:
   license_family: BSD
   run_exports:
     weak:
-    - charls >=2.4.6,<2.5.0a0
-  size: 95518
-  timestamp: 1798282478339
+    - charls >=2.4.7,<2.5.0a0
+  size: 95155
+  timestamp: 1798668234853
 - conda: https://prefix.dev/conda-forge/win-64/charset-normalizer-3.5.3-hdf863ae_0.conda
   noarch: python
   sha256: b934854715307ae39c696d3f0d483cdf2a6c8e161b9ecd87ecef78fbe7e816ef
@@ -83584,9 +83584,9 @@ packages:
   - conda: https://prefix.dev/conda-forge/osx-arm64/python-3.15.3-h3dc335a_101_cp315.conda
   - conda: https://prefix.dev/conda-forge/osx-arm64/tk-8.6.13-hbeba79b_4.conda
   - conda: https://prefix.dev/conda-forge/osx-arm64/zstd-1.6.0-hc9dc16f_0.conda
-- pypi: git+https://github.com/bokeh/bokeh#689f42ab5df6964c296292558a26742dc052e30c
+- pypi: git+https://github.com/bokeh/bokeh#9cd56cbba47b827680e3234377773490a590fc60
   name: bokeh
-  version: 4.0.0.dev12+2.g689f42ab
+  version: 4.0.0.dev12+4.g9cd56cbb
   requires_dist:
   - jinja2>=2.9
   - narwhals>=1.13
@@ -83604,9 +83604,9 @@ packages:
   - uvicorn[standard]>=0.30 ; sys_platform != 'emscripten' and extra == 'notebook'
   - bokeh[export,extra,notebook,sampledata] ; extra == 'all'
   requires_python: '>=3.13'
-- pypi: git+https://github.com/zarr-developers/zarr-python#2209f815d0096ca040c0a71a90cddcd412eda9f1
+- pypi: git+https://github.com/zarr-developers/zarr-python#9f3b2718848870b4bd0f1ad9c6f7cca2bbc8379c
   name: zarr
-  version: 3.5.1.dev14+g2209f815
+  version: 3.5.1.dev21+g9f3b2718
   requires_dist:
   - donfig>=0.8
   - google-crc32c>=1.5
@@ -83934,14 +83934,14 @@ packages:
   - pandas[aws,clipboard,compression,computation,excel,feather,fss,gcp,hdf5,html,iceberg,mysql,output-formatting,parquet,performance,plot,postgresql,pyarrow,spss,sql-other,test,timezone,xml] ; extra == 'all'
   - fastparquet>=2024.11.0 ; sys_platform != 'emscripten' and extra == 'all'
   requires_python: '>=3.12'
-- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev18/pyarrow-28.0.0.dev18-cp315-cp315-macosx_12_0_arm64.whl
+- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev20/pyarrow-28.0.0.dev20-cp315-cp315-macosx_12_0_arm64.whl
   name: pyarrow
-  version: 28.0.0.dev18
+  version: 28.0.0.dev20
   index: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple
   requires_python: '>=3.11'
-- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev18/pyarrow-28.0.0.dev18-cp315-cp315-manylinux_2_28_x86_64.whl
+- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/pyarrow/28.0.0.dev20/pyarrow-28.0.0.dev20-cp315-cp315-manylinux_2_28_x86_64.whl
   name: pyarrow
-  version: 28.0.0.dev18
+  version: 28.0.0.dev20
   index: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple
   requires_python: '>=3.11'
 - pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/scipy/2.1.0.dev0/scipy-2.1.0.dev0-cp315-cp315-macosx_12_0_arm64.whl
@@ -83964,9 +83964,9 @@ packages:
   - threadpoolctl ; extra == 'all'
   - matplotlib ; extra == 'all'
   requires_python: '>=3.12'
-- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev93+g3c457d04f/xarray-2026.12.1.dev93+g3c457d04f-py3-none-any.whl
+- pypi: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple/xarray/2026.12.1.dev103+g82f90de82/xarray-2026.12.1.dev103+g82f90de82-py3-none-any.whl
   name: xarray
-  version: 2026.12.1.dev93+g3c457d04f
+  version: 2026.12.1.dev103+g82f90de82
   index: https://pypi.anaconda.org/scientific-python-nightly-wheels/simple
   requires_dist:
   - numpy>=2.2
