@@ -1964,4 +1964,7 @@ def test_read_csv_projection_with_extra_kwargs(kwargs):
         ddf = dd.read_csv("2014-01-*.csv", **kwargs)
         result = ddf[["id", "name"]].compute()
         expected = read_files()[["id", "name"]]
-        assert_eq(result, expected, check_index=False)
+        # read_files() coerces with ``int``, which is int32 on Windows but
+        # int64 elsewhere, while read_csv infers int64; this test is about
+        # projection, not dtype inference (cf. test_read_csv_files).
+        assert_eq(result, expected, check_index=False, check_dtype=False)
