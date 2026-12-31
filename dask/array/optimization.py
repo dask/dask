@@ -14,6 +14,7 @@ from dask._task_spec import (
     DataNode,
     GraphNode,
     Task,
+    TaskRef,
     _execute_subgraph,
     convert_legacy_graph,
     fuse_linear_task_spec,
@@ -92,7 +93,7 @@ def _is_getter_task(
     return None
 
 
-def _pushdown_index(graph, selection, key, index):
+def _pushdown_index(graph, selection, key, index, outer_graph):
     """Project a basic selection past concatenate aliases or a stack axis."""
     node = graph.get(key)
     if not isinstance(node, Alias) and not (
@@ -156,8 +157,21 @@ def _pushdown_index(graph, selection, key, index):
                 return False
             remaining.append(part)
         elif isinstance(part, slice):
-            read.append(part)
-            remaining.append(slice(None))
+            # Strided hyperslabs can be expensive in HDF5. Apply the
+            # stride in memory unless reading a single row or column.
+            if (
+                part.step
+                and part.step > 1
+                and (
+                    len(source) == 1
+                    or sum(isinstance(p, Integral) for p in index) < len(source) - 1
+                )
+            ):
+                read.append(slice(part.start, part.stop))
+                remaining.append(slice(None, None, part.step))
+            else:
+                read.append(part)
+                remaining.append(slice(None))
         elif isinstance(part, Integral) and not isinstance(part, bool) and part >= 0:
             read.append(slice(int(part), int(part) + 1))
             remaining.append(0)
@@ -166,6 +180,25 @@ def _pushdown_index(graph, selection, key, index):
     try:
         combined = fuse_slice(source, tuple(read))
     except NotImplementedError:
+        return False
+
+    if combined == source:
+        return False
+
+    # Some backends interpret a stop of zero as the end of the array.
+    # Preserve the original getitem for empty selections.
+    if any(s.start >= s.stop for s in combined):
+        return False
+
+    # netCDF4 may change the result type or fill_value based on masked
+    # values outside the selection. This applies to raw variables only.
+    reader = node.args[0]
+    if isinstance(reader, (TaskRef, Alias)):
+        ref = reader.target if isinstance(reader, Alias) else reader.key
+        reader = graph.get(ref, outer_graph.get(ref))
+    if isinstance(reader, DataNode):
+        reader = reader.value
+    if type(reader).__module__.startswith("netCDF4.") and getattr(reader, "mask", True):
         return False
 
     # Pre-fused subgraphs may also have a branch needing the original chunk.
@@ -223,7 +256,7 @@ def _optimize_slices(dsk):
                 fused = False
 
                 if get is getitem and _pushdown_index(
-                    inner_graph, inner_value, a.key, a_index
+                    inner_graph, inner_value, a.key, a_index, dsk
                 ):
                     continue
 

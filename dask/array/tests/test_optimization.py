@@ -375,3 +375,81 @@ def test_alias_slice_does_not_retain_large_view():
     result = dask.get(optimize(dsk, ["col"]), "col")
     np.testing.assert_array_equal(result, x[:, 2])
     assert not np.shares_memory(result, x)
+
+
+@pytest.mark.parametrize("kind", ["concat", "stack", "expand"])
+def test_empty_slice_after_join(kind):
+    x = np.arange(60).reshape(6, 10)
+
+    class Array:
+        shape = x.shape
+        dtype = x.dtype
+        ndim = x.ndim
+
+        def __getitem__(self, index):
+            # cfgrib interprets a zero stop on header axes as an open bound.
+            s, col = index
+            return x[slice(s.start, s.stop or x.shape[0], s.step), col]
+
+    a = da.from_array(Array(), chunks=-1, name="source", meta=x[:0, :0])
+    b = da.zeros_like(a)
+    if kind == "concat":
+        result = da.concatenate([a, b])[:0, 2]
+    elif kind == "stack":
+        result = da.stack([a, b])[:, :0, 2]
+    else:
+        result = da.concatenate([a[None], b[None]])[:, :0, 2]
+    assert result.compute(scheduler="synchronous").shape == result.shape
+
+
+@pytest.mark.parametrize("inline_array", [False, True])
+@pytest.mark.parametrize("chunks", [-1, 3])
+@pytest.mark.parametrize("kind", ["concat", "stack"])
+def test_masked_netcdf_after_join(inline_array, chunks, kind):
+    netCDF4 = pytest.importorskip("netCDF4")
+
+    with netCDF4.Dataset("masked.nc", mode="w", diskless=True) as f:
+        f.createDimension("i", 6)
+        var = f.createVariable("v", "i4", ("i",), fill_value=-77)
+        var.missing_value = -88
+        var[:] = [-77, 1, 0, -77, 2, -88]
+        a = da.from_array(var, chunks=chunks, name="source", inline_array=inline_array)
+        b = da.zeros_like(a)
+        if kind == "concat":
+            joined = da.concatenate([a, b])
+            result = da.ma.filled(joined[:5])
+        else:
+            joined = da.stack([a, b])
+            result = da.ma.filled(joined[:, :5])
+        expected = result.compute(scheduler="synchronous", optimize_graph=False)
+        actual = result.compute(scheduler="synchronous")
+        np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize("start", [0, 1])
+@pytest.mark.parametrize("one_dimensional", [True, False])
+def test_stride_over_full_chunk_after_join(start, one_dimensional):
+    reads = []
+    x = np.arange(60) if one_dimensional else np.arange(60).reshape(6, 10)
+
+    class Array:
+        shape = x.shape
+        dtype = x.dtype
+        ndim = x.ndim
+
+        def __getitem__(self, index):
+            reads.append(index)
+            return x[index]
+
+    a = da.from_array(Array(), chunks=-1, name="source")
+    b = da.zeros_like(a)
+    joined = da.concatenate([a, b])
+    if one_dimensional:
+        selected = joined[start:60:2]
+    else:
+        selected = joined[:6, start::2]
+    reads.clear()
+    result = selected.compute(scheduler="synchronous")
+    np.testing.assert_array_equal(result, x[..., start::2])
+    assert len(reads) == 1
+    assert reads[0][-1].step in (None, 1)
