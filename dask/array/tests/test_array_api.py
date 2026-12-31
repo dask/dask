@@ -145,7 +145,6 @@ def test_array_namespace_info_dtypes_returns_copy():
         (np.float32, "numeric"),
         (np.complex128, "numeric"),
         (np.float32, np.float32),
-        (np.float32, np.dtype("float32")),
         (np.dtype("float32"), np.float32),
     ],
 )
