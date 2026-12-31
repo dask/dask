@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import zip_longest
+from math import prod
 from numbers import Integral
 from typing import Any
 
@@ -17,7 +18,7 @@ from dask._task_spec import (
     convert_legacy_graph,
     fuse_linear_task_spec,
 )
-from dask.array.chunk import getitem
+from dask.array.chunk import _getitem_with_size, getitem
 from dask.array.core import getter, getter_inline, getter_nofancy
 from dask.blockwise import fuse_roots, optimize_blockwise
 from dask.core import flatten
@@ -91,6 +92,104 @@ def _is_getter_task(
     return None
 
 
+def _pushdown_index(graph, selection, key, index):
+    """Project a basic selection past concatenate aliases or a stack axis."""
+    node = graph.get(key)
+    if not isinstance(node, Alias) and not (
+        isinstance(node, Task) and node.func is getitem
+    ):
+        return False
+
+    seen = set()
+    while isinstance(node, Alias):
+        if key in seen:
+            return False
+        seen.add(key)
+        key = node.target
+        node = graph.get(key)
+
+    if isinstance(index, DataNode):
+        index = index.value
+    if type(index) is not tuple:
+        return False
+
+    # stack and xarray's expand_dims insert singleton axes using getitem.
+    # Leave this operation in place; only push down the original dimensions.
+    new_axes = set()
+    if isinstance(node, Task) and node.func is getitem:
+        if len(node.args) != 2:
+            return False
+        axes = node.args[1]
+        if type(axes) is not tuple or len(axes) != len(index):
+            return False
+        for dim, part in enumerate(axes):
+            if part is None:
+                new_axes.add(dim)
+            elif not isinstance(part, slice) or part != slice(None):
+                return False
+        if not new_axes:
+            return False
+        key = node.args[0].key
+        node = graph.get(key)
+
+    if not isinstance(node, Task) or node.func not in (getter, getter_nofancy):
+        return False
+    if len(node.args) not in (2, 4):
+        return False
+    source = node.args[1]
+    if isinstance(source, DataNode):
+        source = source.value
+    if not (
+        type(source) is tuple
+        and len(source) + len(new_axes) == len(index)
+        and all(isinstance(s, slice) and isinstance(s.stop, Integral) for s in source)
+    ):
+        return False
+
+    # Keep the read rank-preserving and remove integer axes only after
+    # getter has converted the result (e.g. a matrix) to an array.
+    read = []
+    remaining = []
+    for dim, part in enumerate(index):
+        if dim in new_axes:
+            if not isinstance(part, slice) or part != slice(None):
+                return False
+            remaining.append(part)
+        elif isinstance(part, slice):
+            read.append(part)
+            remaining.append(slice(None))
+        elif isinstance(part, Integral) and not isinstance(part, bool) and part >= 0:
+            read.append(slice(int(part), int(part) + 1))
+            remaining.append(0)
+        else:
+            return False  # new axes, negative or advanced indices
+    try:
+        combined = fuse_slice(source, tuple(read))
+    except NotImplementedError:
+        return False
+
+    # Pre-fused subgraphs may also have a branch needing the original chunk.
+    if any(len(task.dependencies) > 1 for task in graph.values()):
+        return False
+
+    graph[key] = Task(
+        key,
+        node.func,
+        node.args[0],
+        combined,
+        *node.args[2:],
+        _data_producer=node.data_producer,
+        **node.kwargs,
+    )
+    # Keep getitem's copy heuristic: the backend can return a view of
+    # the whole chunk even when asked for a small subset (e.g. cfgrib).
+    size = prod(len(range(s.start or 0, s.stop, s.step or 1)) for s in source)
+    graph[selection.key] = Task(
+        selection.key, _getitem_with_size, selection.args[0], tuple(remaining), size
+    )
+    return True
+
+
 def _optimize_slices(dsk):
     """Optimize slices
     1.  Fuse repeated slices, like x[5:][2:6] -> x[7:11]
@@ -122,6 +221,11 @@ def _optimize_slices(dsk):
                 temp_key = inner_key
                 get, a, a_index, a_asarray, a_lock = a_task
                 fused = False
+
+                if get is getitem and _pushdown_index(
+                    inner_graph, inner_value, a.key, a_index
+                ):
+                    continue
 
                 while a.key in inner_graph and (
                     b_task := _is_getter_task(inner_graph[a.key])

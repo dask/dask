@@ -254,3 +254,124 @@ def test_optimize_blockwise_duplicate_dependency(optimize_graph):
     # Compare to known answer
     result = z.compute(optimize_graph=optimize_graph)
     assert assert_eq(result, [[12, 12], [24, 24]])
+
+
+@pytest.mark.parametrize("aliases", [1, 2])
+@pytest.mark.parametrize("fancy", [False, True])
+def test_alias_slices_reach_array(aliases, fancy):
+    import threading
+
+    reads = []
+    lock = threading.Lock()
+    x = np.arange(60).reshape(6, 10)
+
+    class Array:
+        shape = x.shape
+        dtype = x.dtype
+        ndim = x.ndim
+
+        def __getitem__(self, index):
+            if index != (slice(0, 0),) * self.ndim:
+                reads.append((index, lock.locked()))
+            return x[index]
+
+    a = da.from_array(Array(), chunks=(3, 10), lock=lock, fancy=fancy, name="source")
+    b = da.concatenate([a, da.zeros_like(a)])
+    if aliases == 2:
+        b = da.concatenate([b, da.zeros_like(b)])
+    reads.clear()
+    result = b[1:6:2, 4].compute(scheduler="synchronous")
+    np.testing.assert_array_equal(result, x[1:6:2, 4])
+    assert len(reads) == 2
+    assert all(locked for _, locked in reads)
+    assert sum(x[index].size for index, _ in reads) == result.size
+
+
+def test_alias_slices_do_not_narrow_shared_chunk():
+    x = np.arange(16).reshape(4, 4)
+    dsk = {
+        "x": x,
+        "read": (getter, "x", (slice(0, 4), slice(0, 4))),
+        "alias": "read",
+        "col": (getitem, "alias", (slice(None), 1)),
+        "row": (getitem, "alias", (2, slice(None))),
+    }
+    keys = ["col", "row", "read"]
+    column, row, whole = dask.get(optimize(dsk, keys), keys)
+    np.testing.assert_array_equal(column, x[:, 1])
+    np.testing.assert_array_equal(row, x[2])
+    np.testing.assert_array_equal(whole, x)
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        (slice(None), slice(1, 4, 2)),
+        (slice(None, None, -1), 1),
+        (slice(1, 1), slice(None)),
+        (slice(None), [2, 1]),
+        (None, slice(None), 1),
+        (1, 1),
+    ],
+)
+def test_alias_slice_result(index):
+    x = np.arange(60).reshape(6, 10)
+    dsk = {
+        "x": x,
+        "read": (getter, "x", (slice(1, 5), slice(1, 10, 2))),
+        "alias": "read",
+        "other": "alias",
+        "select": (getitem, "other", index),
+    }
+    result = dask.get(optimize(dsk, ["select"]), "select")
+    expected = x[1:5, 1:10:2][index]
+    np.testing.assert_array_equal(result, expected)
+    assert type(result) is type(expected)
+
+
+@pytest.mark.parametrize("axis", [0, 1, 2])
+@pytest.mark.parametrize("as_concat", [True, False])
+def test_stack_slice_reaches_backend(axis, as_concat):
+    reads = []
+    x = np.arange(60).reshape(6, 10)
+
+    class Array:
+        shape = x.shape
+        dtype = x.dtype
+        ndim = x.ndim
+
+        def __getitem__(self, index):
+            reads.append(index)
+            return x[index]
+
+    a = da.from_array(Array(), chunks=-1, name="source")
+    b = da.ones_like(a)
+    if as_concat:
+        # xarray inserts an axis before concatenating single-time images.
+        insert = [slice(None)] * x.ndim
+        insert.insert(axis, None)
+        stacked = da.concatenate([a[tuple(insert)], b[tuple(insert)]], axis=axis)
+    else:
+        stacked = da.stack([a, b], axis=axis)
+    index = [slice(1, 5, 2), 4]
+    index.insert(axis, slice(None))
+    reads.clear()
+    result = stacked[tuple(index)].compute(scheduler="synchronous")
+    expected = np.stack([x, np.ones_like(x)], axis=axis)[tuple(index)]
+    np.testing.assert_array_equal(result, expected)
+    assert len(reads) == 1
+    assert x[reads[0]].shape == (2, 1)
+
+
+def test_alias_slice_does_not_retain_large_view():
+    # A reader may itself implement partial reads by slicing a full array.
+    x = np.arange(60).reshape(6, 10)
+    dsk = {
+        "x": x,
+        "read": (getter, "x", (slice(0, 6), slice(0, 10))),
+        "alias": "read",
+        "col": (getitem, "alias", (slice(None), 2)),
+    }
+    result = dask.get(optimize(dsk, ["col"]), "col")
+    np.testing.assert_array_equal(result, x[:, 2])
+    assert not np.shares_memory(result, x)
