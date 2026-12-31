@@ -518,6 +518,20 @@ def test_read_csv_include_path_column_with_multiple_partitions_per_file(dd_read,
         assert has_known_categories(result.path)
 
 
+def test_read_csv_include_path_column_codes() -> None:
+    # Two files map to the same label. Codes must use the categories advertised
+    # by the collection, including when the first file has the larger label.
+    labels = {"a.csv": 8, "b.csv": 3, "c.csv": 8}
+    with filetexts({name: "x\n1\n" for name in labels}):
+        df = dd.read_csv(
+            list(labels),
+            include_path_column=True,
+            converters={"path": lambda path: labels[parse_filename(path)]},
+        )
+        codes = df.path.cat.codes.compute()
+        assert df.path.cat.categories.take(codes).tolist() == [8, 3, 8]
+
+
 # After this point, we test just using read_csv, as all functionality
 # for both is implemented using the same code.
 
