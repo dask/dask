@@ -209,16 +209,17 @@ def _apply_and_validate_gufunc(
     *args,
     **kwargs,
 ):
-    loop_shapes: list[tuple[int, ...]] | None = []
+    loop_shapes: list[tuple[int, ...]] = []
+    can_validate = True
     for arg, nc in zip(args, input_ncoredims):
         shape = _block_shape(arg)
         if shape is None or len(shape) < nc:
-            loop_shapes = None
+            can_validate = False
             break
         loop_shapes.append(shape[:-nc] if nc else shape)
 
     result = func(*args, **kwargs)
-    if loop_shapes is None:
+    if not can_validate:
         return result
 
     if not loop_shapes:
