@@ -1298,6 +1298,17 @@ def test_field_access():
     assert same_keys(y[["b", "a"]], y[["b", "a"]])
 
 
+def test_field_access_preserves_titles_and_alignment() -> None:
+    dtype = np.dtype([(("time", "ts"), "i4"), ("value", "f8")], align=True)
+    data = np.array([(1, 2.5), (2, 3.5)], dtype=dtype)
+    fields = ["value", "ts"]
+    selected = da.from_array(data, chunks=1)[fields]
+
+    assert selected.dtype == data[fields].dtype
+    assert selected.dtype.isalignedstruct
+    assert_eq(selected["time"], data[fields]["time"])
+
+
 def test_field_access_with_shape():
     dtype = [("col1", ("f4", (3, 2))), ("col2", ("f4", 3))]
     data = np.ones((100, 50), dtype=dtype)
