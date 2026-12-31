@@ -171,6 +171,7 @@ There are also specialty test tasks::
 
    pixi run test-spark
    pixi run -e <any environment with NumPy> test-array-expr
+   pixi run -e array-api-tests array-api-tests
 
 .. _pytest: https://docs.pytest.org/en/latest/
 
