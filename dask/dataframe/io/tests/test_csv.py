@@ -1924,7 +1924,51 @@ def test_read_csv_projection_skips_unselected_columns(tmpdir):
     assert_eq(ddf[["a", "a"]], expected[["a", "a"]], check_index=False)
 
 
-def test_read_csv_include_path_column_projection():
+@pytest.mark.parametrize("include_path_column", [True, "filename"])
+def test_read_csv_include_path_column_projection(include_path_column):
+    path_col = "path" if include_path_column is True else include_path_column
     with filetexts(csv_files, mode="b"):
-        ddf = dd.read_csv("2014-01-*.csv", include_path_column=True)
+        ddf = dd.read_csv("2014-01-*.csv", include_path_column=include_path_column)
+        assert list(ddf[["name"]].columns) == ["name"]
         assert list(ddf[["name"]].compute().columns) == ["name"]
+        assert list(ddf[["name", path_col]].compute().columns) == [
+            "name",
+            path_col,
+        ]
+        assert list(ddf[[path_col]].compute().columns) == [path_col]
+
+
+def test_read_csv_projection_multiple_partitions(tmpdir):
+    path = os.path.join(str(tmpdir), "data.csv")
+    with open(path, "w") as f:
+        f.write("a,b,c\n")
+        f.writelines(f"{i},1,{i * 2}\n" for i in range(200))
+        f.write("200,1.5,400\n")
+
+    ddf = dd.read_csv(path, sample=200, blocksize=100)
+    assert ddf.npartitions > 1
+    expected = pd.read_csv(path)
+    assert_eq(ddf[["c", "a"]], expected[["c", "a"]], check_index=False)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"sep": ","},
+        {"dtype": {"amount": "float64"}},
+        {"header": 0},
+    ],
+)
+def test_read_csv_projection_with_extra_kwargs(kwargs):
+    with filetexts(csv_files, mode="b"):
+        ddf = dd.read_csv("2014-01-*.csv", **kwargs)
+        result = ddf[["id", "name"]].compute()
+        expected = read_files()[["id", "name"]]
+        # read_files() coerces with ``int``, which is int32 on Windows but
+        # int64 elsewhere, while read_csv infers int64; this test is about
+        # projection, not dtype inference (cf. test_read_csv_files).
+        assert_eq(result, expected, check_index=False, check_dtype=False)
+        if "dtype" in kwargs:
+            # The projection above drops ``amount``, so the dtype kwarg
+            # would otherwise be unobservable; verify it reaches the read.
+            assert ddf[["amount"]].compute()["amount"].dtype == "float64"
