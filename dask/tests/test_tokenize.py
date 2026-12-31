@@ -1564,3 +1564,23 @@ def test_tokenize_numpy_memmap_dtype_shape(tmp_path):
     b = np.memmap(fn, dtype="i4", mode="r", shape=(4, 3))
     c = np.memmap(fn, dtype="f4", mode="r", shape=(3, 4))
     assert len({check_tokenize(a), check_tokenize(b), check_tokenize(c)}) == 3
+
+
+@pytest.mark.skipif("not np")
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("memmap", [False, True])
+def test_tokenize_numpy_contiguous_no_copy(tmp_path, monkeypatch, order, memmap):
+    if memmap:
+        x = np.memmap(
+            tmp_path / "data", dtype="i4", mode="w+", shape=(3, 4), order=order
+        )
+    else:
+        x = np.ones((3, 4), dtype="i4", order=order)
+
+    hashed = []
+    monkeypatch.setattr(
+        "dask.tokenize.hash_buffer_hex", lambda b: hashed.append(b) or ""
+    )
+    tokenize(x)
+    assert len(hashed) == 1
+    assert np.shares_memory(hashed[0], x)

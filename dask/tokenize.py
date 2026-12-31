@@ -457,9 +457,9 @@ def register_numpy():
             except (TypeError, UnicodeDecodeError):
                 return normalize_object(x)
         else:
-            # Hash F-contiguous arrays as they are in memory, to avoid a copy, and make
-            # the order part of the token. Otherwise ``x`` and ``x.T`` would collide.
-            # Don't use the strides: they change when a slice is pickled.
+            # C- and F-contiguous arrays are hashed without a copy, all others in C order.
+            # The order is part of the token; otherwise ``x`` and ``x.T`` would collide.
+            # Don't use the strides instead, as pickling can change them.
             order = "F" if x.flags.fnc else "C"
             try:
                 data = hash_buffer_hex(x.ravel(order=order).view("i1"))
@@ -467,10 +467,6 @@ def register_numpy():
                 data = hash_buffer_hex(x.copy().ravel(order=order).view("i1"))
             data = (order, data)
         return (data, x.dtype, x.shape)
-
-    @normalize_token.register(np.memmap)
-    def normalize_mmap(mm):
-        return normalize_array(mm.view(np.ndarray))
 
     @normalize_token.register(np.ufunc)
     def normalize_ufunc(func):
