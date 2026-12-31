@@ -1968,3 +1968,7 @@ def test_read_csv_projection_with_extra_kwargs(kwargs):
         # int64 elsewhere, while read_csv infers int64; this test is about
         # projection, not dtype inference (cf. test_read_csv_files).
         assert_eq(result, expected, check_index=False, check_dtype=False)
+        if "dtype" in kwargs:
+            # The projection above drops ``amount``, so the dtype kwarg
+            # would otherwise be unobservable; verify it reaches the read.
+            assert ddf[["amount"]].compute()["amount"].dtype == "float64"
