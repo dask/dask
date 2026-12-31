@@ -27,6 +27,7 @@ functions = [
     lambda x: x[:, 1],
     lambda x: x[:1, None, 1:3],
     lambda x: x.T,
+    lambda x: x.mT,
     lambda x: da.transpose(x, (1, 2, 0)),
     lambda x: x.sum(),
     lambda x: da.empty_like(x),

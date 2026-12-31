@@ -310,6 +310,7 @@ Array
    Array.flatten
    Array.imag
    Array.itemsize
+   Array.mT
    Array.map_blocks
    Array.map_overlap
    Array.max

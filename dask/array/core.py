@@ -2199,6 +2199,47 @@ class Array(DaskMethodsMixin):
     def T(self):
         return self.transpose()
 
+    @property
+    def mT(self):
+        """Transpose of a matrix (or a stack of matrices).
+
+        For an array of shape ``(..., M, N)``, the returned array has shape
+        ``(..., N, M)``, with the last two axes swapped. For a 2D array this
+        is equivalent to ``.T``.
+
+        Returns
+        -------
+        Array
+            Array whose last two axes are transposed.
+
+        Raises
+        ------
+        ValueError
+            If the array has fewer than two dimensions.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.arange(6, chunks=2).reshape((2, 3))
+        >>> x.mT.shape
+        (3, 2)
+        >>> x.mT.compute()
+        array([[0, 3],
+               [1, 4],
+               [2, 5]])
+        >>> y = da.arange(24, chunks=6).reshape((2, 3, 4))
+        >>> y.mT.shape
+        (2, 4, 3)
+
+        See Also
+        --------
+        dask.array.matrix_transpose : equivalent function
+        dask.array.Array.T : reverse the order of all axes
+        """
+        from dask.array.routines import matrix_transpose
+
+        return matrix_transpose(self)
+
     def transpose(self, *axes):
         """Reverse or permute the axes of an array. Return the modified array.
 
