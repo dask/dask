@@ -7,6 +7,8 @@ import warnings
 # The "array.query-planning" config can only be processed once
 ARRAY_EXPR_ENABLED: builtins.bool | None = None
 
+__array_api_version__ = "2025.12"
+
 
 def _array_expr_enabled() -> builtins.bool:
     import dask
@@ -48,6 +50,8 @@ __all__ = [
     "PerformanceWarning",
     "abs",
     "absolute",
+    "acos",
+    "acosh",
     "add",
     "all",
     "allclose",
@@ -75,7 +79,13 @@ __all__ = [
     "as_gufunc",
     "asanyarray",
     "asarray",
+    "asin",
+    "asinh",
     "assert_eq",
+    "astype",
+    "atan",
+    "atan2",
+    "atanh",
     "atleast_1d",
     "atleast_2d",
     "atleast_3d",
@@ -84,14 +94,19 @@ __all__ = [
     "backends",
     "bincount",
     "bitwise_and",
+    "bitwise_invert",
+    "bitwise_left_shift",
     "bitwise_not",
     "bitwise_or",
+    "bitwise_right_shift",
     "bitwise_xor",
     "block",
     "blockwise",
     "bool",
     "broadcast_arrays",
+    "broadcast_shapes",
     "broadcast_to",
+    "can_cast",
     "cbrt",
     "ceil",
     "choose",
@@ -101,6 +116,7 @@ __all__ = [
     "complex128",
     "compress",
     "compute",
+    "concat",
     "concatenate",
     "conj",
     "copysign",
@@ -111,6 +127,8 @@ __all__ = [
     "cov",
     "cumprod",
     "cumsum",
+    "cumulative_prod",
+    "cumulative_sum",
     "deg2rad",
     "degrees",
     "delete",
@@ -137,6 +155,7 @@ __all__ = [
     "eye",
     "fabs",
     "fft",
+    "finfo",
     "fix",
     "flatnonzero",
     "flip",
@@ -170,6 +189,7 @@ __all__ = [
     "hstack",
     "hypot",
     "i0",
+    "iinfo",
     "imag",
     "indices",
     "inf",
@@ -210,6 +230,7 @@ __all__ = [
     "map_blocks",
     "map_overlap",
     "matmul",
+    "matrix_transpose",
     "max",
     "maximum",
     "mean",
@@ -252,9 +273,11 @@ __all__ = [
     "overlap",
     "pad",
     "percentile",
+    "permute_dims",
     "pi",
     "piecewise",
     "positive",
+    "pow",
     "power",
     "prod",
     "ptp",
@@ -328,7 +351,12 @@ __all__ = [
     "unify_chunks",
     "union1d",
     "unique",
+    "unique_all",
+    "unique_counts",
+    "unique_inverse",
+    "unique_values",
     "unravel_index",
+    "unstack",
     "var",
     "vdot",
     "vstack",
@@ -344,8 +372,10 @@ try:
         complex128,
         e,
         euler_gamma,
+        finfo,
         float32,
         float64,
+        iinfo,
         inf,
         int8,
         int16,
@@ -361,6 +391,7 @@ try:
     )
 
     from dask.array import backends, fft, lib, linalg, ma, overlap, random
+    from dask.array._array_api_info import __array_namespace_info__
     from dask.array._shuffle import shuffle
     from dask.array.blockwise import atop, blockwise
     from dask.array.chunk_types import register_chunk_type
@@ -371,6 +402,7 @@ try:
         asarray,
         block,
         broadcast_arrays,
+        broadcast_shapes,
         broadcast_to,
         concatenate,
         from_array,
@@ -417,6 +449,8 @@ try:
         argtopk,
         cumprod,
         cumsum,
+        cumulative_prod,
+        cumulative_sum,
         max,
         mean,
         median,
@@ -453,11 +487,13 @@ try:
         argwhere,
         around,
         array,
+        astype,
         atleast_1d,
         atleast_2d,
         atleast_3d,
         average,
         bincount,
+        can_cast,
         choose,
         coarsen,
         compress,
@@ -487,10 +523,12 @@ try:
         isin,
         isnull,
         matmul,
+        matrix_transpose,
         ndim,
         nonzero,
         notnull,
         outer,
+        permute_dims,
         piecewise,
         ptp,
         ravel,
@@ -515,7 +553,12 @@ try:
         triu_indices_from,
         union1d,
         unique,
+        unique_all,
+        unique_counts,
+        unique_inverse,
+        unique_values,
         unravel_index,
+        unstack,
         vdot,
         vstack,
         where,
@@ -837,6 +880,8 @@ if _array_expr_enabled():
         argmin = raise_not_implemented_error("argmin")
         argtopk = raise_not_implemented_error("argtopk")
         cumprod = raise_not_implemented_error("cumprod")
+        cumulative_prod = raise_not_implemented_error("cumulative_prod")
+        cumulative_sum = raise_not_implemented_error("cumulative_sum")
         cumsum = raise_not_implemented_error("cumsum")
         median = raise_not_implemented_error("median")
         nanargmax = raise_not_implemented_error("nanargmax")
@@ -887,10 +932,12 @@ if _array_expr_enabled():
         isin = raise_not_implemented_error("isin")
         isnull = raise_not_implemented_error("isnull")
         matmul = raise_not_implemented_error("matmul")
+        matrix_transpose = raise_not_implemented_error("matrix_transpose")
         ndim = raise_not_implemented_error("ndim")
         nonzero = raise_not_implemented_error("nonzero")
         notnull = raise_not_implemented_error("notnull")
         outer = raise_not_implemented_error("outer")
+        permute_dims = raise_not_implemented_error("permute_dims")
         piecewise = raise_not_implemented_error("piecewise")
         ptp = raise_not_implemented_error("ptp")
         ravel = raise_not_implemented_error("ravel")
@@ -915,7 +962,12 @@ if _array_expr_enabled():
         triu_indices_from = raise_not_implemented_error("triu_indices_from")
         union1d = raise_not_implemented_error("union1d")
         unique = raise_not_implemented_error("unique")
+        unique_all = raise_not_implemented_error("unique_all")
+        unique_counts = raise_not_implemented_error("unique_counts")
+        unique_inverse = raise_not_implemented_error("unique_inverse")
+        unique_values = raise_not_implemented_error("unique_values")
         unravel_index = raise_not_implemented_error("unravel_index")
+        unstack = raise_not_implemented_error("unstack")
         vdot = raise_not_implemented_error("vdot")
         vstack = raise_not_implemented_error("vstack")
         where = raise_not_implemented_error("where")
@@ -930,3 +982,19 @@ if _array_expr_enabled():
         import dask.array as da  # type: ignore[no-redef]
 
         da = importlib.reload(da)
+
+# Array API standard names that are aliases of other functions in this namespace.
+# Defined last so each alias points to the active implementation (including when
+# ``array.query-planning`` is enabled).
+acos = arccos
+acosh = arccosh
+asin = arcsin
+asinh = arcsinh
+atan = arctan
+atan2 = arctan2
+atanh = arctanh
+bitwise_invert = invert
+bitwise_left_shift = left_shift
+bitwise_right_shift = right_shift
+concat = concatenate
+pow = power

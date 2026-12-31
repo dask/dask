@@ -73,6 +73,9 @@ jobs:
           - os: ubuntu-latest
             environment: spark
             task: test-spark
+          - os: ubuntu-latest
+            environment: array-api-tests
+            task: array-api-tests
 
     steps:
       - name: Checkout source

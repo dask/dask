@@ -11,6 +11,7 @@ from packaging.version import Version
 
 import dask.array as da
 from dask.array.linalg import qr, sfqr, svd, svd_compressed, tsqr
+from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.utils import assert_eq, same_keys, svd_flip
 
 
@@ -1028,6 +1029,28 @@ def test_svd_full_matrices_false(shape):
     assert_eq(dv, nv)
 
 
+def test_linalg_outer_array_api():
+    np_a = np.array([1.0, 2.0, 3.0])
+    np_b = np.array([4.0, 5.0])
+    a = da.from_array(np_a, chunks=2)
+    b = da.from_array(np_b, chunks=1)
+    assert_eq(da.linalg.outer(a, b), np.outer(np_a, np_b))
+
+    with pytest.raises(ValueError, match="one-dimensional"):
+        da.linalg.outer(da.ones((2, 2)), a)
+    with pytest.raises(ValueError, match="one-dimensional"):
+        da.linalg.outer(a, da.ones((2, 2)))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="Added in NumPy 2.0")
+def test_linalg_outer_array_api_numpy2():
+    np_a = np.array([1.0, 2.0, 3.0])
+    np_b = np.array([4.0, 5.0])
+    a = da.from_array(np_a, chunks=2)
+    b = da.from_array(np_b, chunks=1)
+    assert_eq(da.linalg.outer(a, b), np.linalg.outer(np_a, np_b))
+
+
 @pytest.mark.parametrize(
     "shape, chunks, axis",
     [[(5,), (2,), None], [(5,), (2,), 0], [(5,), (2,), (0,)], [(5, 6), (2, 2), None]],
@@ -1156,6 +1179,15 @@ def test_vector_norm(axis, ord, keepdims):
     assert_eq(result, expected)
 
 
+@pytest.mark.parametrize("shape,axis", [((0, 3), 0), ((0, 3), 1), ((0,), None)])
+@pytest.mark.parametrize("keepdims", [True, False])
+def test_vector_norm_empty(shape, axis, keepdims):
+    x = np.empty(shape)
+    a = da.from_array(x, chunks=2)
+    expected = np.linalg.norm(x, axis=axis, keepdims=keepdims)
+    assert_eq(da.linalg.vector_norm(a, axis=axis, keepdims=keepdims), expected)
+
+
 def test_vector_norm_integer():
     x = da.from_array(np.array([30000, 40000], dtype=np.uint16), chunks=1)
     assert_eq(da.linalg.vector_norm(x), np.float64(50000))
@@ -1167,3 +1199,25 @@ def test_vector_norm_invalid_arguments():
         da.linalg.vector_norm(x, axis=(0, -2))
     with pytest.raises(ValueError, match="Invalid norm order"):
         da.linalg.vector_norm(x, ord="fro")
+
+
+def test_linalg_array_api_aliases():
+    assert da.linalg.matmul is da.matmul
+    assert da.linalg.tensordot is da.tensordot
+
+
+@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 2)), ((2, 3, 4), (1, 2, 2))])
+@pytest.mark.parametrize("offset", [0, 1, -1])
+def test_linalg_trace_diagonal_array_api(shape, chunks, offset):
+    np_x = np.arange(np.prod(shape), dtype="float64").reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+
+    expected_diag = np.diagonal(np_x, offset=offset, axis1=-2, axis2=-1)
+    expected_trace = np.trace(np_x, offset=offset, axis1=-2, axis2=-1)
+    assert_eq(da.linalg.diagonal(x, offset=offset), expected_diag)
+    assert_eq(da.linalg.trace(x, offset=offset), expected_trace)
+    assert_eq(
+        da.linalg.trace(x, offset=offset, dtype="float32"),
+        expected_trace.astype("float32"),
+        check_dtype=True,
+    )

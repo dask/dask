@@ -8,9 +8,13 @@ from numbers import Number
 import numpy as np
 import tlz as toolz
 
+from dask.array import routines as _routines
 from dask.array.core import Array, concatenate, dotmany, from_delayed
+from dask.array.creation import diagonal as _diagonal
 from dask.array.creation import eye
+from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.random import RandomState, default_rng
+from dask.array.reductions import trace as _trace
 from dask.array.utils import (
     array_safe,
     meta_from_array,
@@ -23,6 +27,9 @@ from dask.blockwise import blockwise
 from dask.delayed import delayed
 from dask.highlevelgraph import HighLevelGraph
 from dask.utils import apply, derived_from
+
+# Array API linalg extension alias for top-level function
+matrix_transpose = _routines.matrix_transpose
 
 
 def _cumsum_blocks(it):
@@ -1473,6 +1480,13 @@ def lstsq(a, b):
     return x, residuals, rank, s
 
 
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
+def outer(x1, x2, /):
+    if x1.ndim != 1 or x2.ndim != 1:
+        raise ValueError("Input arrays must be one-dimensional")
+    return _routines.outer(x1, x2)
+
+
 @derived_from(np.linalg)
 def norm(x, ord=None, axis=None, keepdims=False):
     if axis is None:
@@ -1574,3 +1588,24 @@ def vector_norm(x, /, *, axis=None, keepdims=False, ord=2):
         magnitude = magnitude**ord
     total = magnitude.sum(axis=axis, keepdims=keepdims)
     return total if ord in (0, 1) else total ** (1.0 / ord)
+
+
+# Array API linalg extension aliases for top-level functions
+matmul = _routines.matmul
+tensordot = _routines.tensordot
+
+
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
+def diagonal(x, /, *, offset=0):
+    """Part of the Array API standard.
+    axis1 and axis2 differ from the defaults of da.diagonal.
+    """
+    return _diagonal(x, offset=offset, axis1=-2, axis2=-1)
+
+
+@derived_from(np.linalg, skip=not NUMPY_GE_200)
+def trace(x, /, *, offset=0, dtype=None):
+    """Part of the Array API standard.
+    axis1 and axis2 differ from the defaults of np.diagonal.
+    """
+    return _trace(x, offset=offset, axis1=-2, axis2=-1, dtype=dtype)
