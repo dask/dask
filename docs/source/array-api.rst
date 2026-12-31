@@ -287,6 +287,7 @@ Array
    :toctree: generated/
 
    Array
+   Array.__array_namespace__
    Array.all
    Array.any
    Array.argmax
