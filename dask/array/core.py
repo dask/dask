@@ -2197,6 +2197,7 @@ class Array(DaskMethodsMixin):
 
     @property
     def T(self):
+        """Shorthand for .transpose()"""
         return self.transpose()
 
     @property
