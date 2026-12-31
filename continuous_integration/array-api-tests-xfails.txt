@@ -218,9 +218,6 @@ array_api_tests/test_manipulation_functions.py::test_repeat
 # XPASSes at 100 examples.
 array_api_tests/test_manipulation_functions.py::test_roll
 
-# [TRIVIAL] expand_dims crashes with StopIteration on duplicate axes instead of raising.
-array_api_tests/test_manipulation_functions.py::TestExpandDims::test_expand_dims_tuples
-
 # [MAJOR] floor_divide results with infinities
 array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
 array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
