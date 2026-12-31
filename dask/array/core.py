@@ -9,6 +9,7 @@ import pickle
 import re
 import sys
 import traceback
+import types
 import uuid
 import warnings
 from bisect import bisect
@@ -1775,6 +1776,48 @@ class Array(DaskMethodsMixin):
             kwargs["like"] = self
 
         return da_func(*args, **kwargs)
+
+    def __array_namespace__(
+        self, /, *, api_version: str | None = None
+    ) -> types.ModuleType:
+        """Return the Array API namespace for dask.array.
+
+        Parameters
+        ----------
+        api_version : str, optional
+            The Array API specification version, in ``'YYYY.MM'`` format.
+            If ``None``, the namespace for the latest supported version is
+            returned. Only :data:`dask.array.__array_api_version__` is
+            supported.
+
+        Returns
+        -------
+        module
+            The :mod:`dask.array` module.
+
+        Raises
+        ------
+        ValueError
+            If ``api_version`` is neither ``None`` nor the supported Array API
+            version.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.__array_namespace__() is da
+        True
+        >>> x.__array_namespace__(api_version="2025.12") is da
+        True
+        """
+        import dask.array as da
+
+        if api_version is not None and api_version != da.__array_api_version__:
+            raise ValueError(
+                f"Unsupported Array API version: {api_version!r}. "
+                f"Supported version is {da.__array_api_version__!r}."
+            )
+        return da
 
     @property
     def _elemwise(self):

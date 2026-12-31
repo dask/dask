@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 import pytest
 
@@ -8,6 +10,40 @@ import dask.array as da
 
 def test_array_api_version():
     assert da.__array_api_version__ == "2025.12"
+
+
+def test_array_namespace():
+    x = da.ones(3, chunks=3)
+
+    assert x.__array_namespace__() is da
+    assert x.__array_namespace__(api_version=None) is da
+    assert x.__array_namespace__(api_version="2025.12") is da
+    assert x.__array_namespace__(api_version=da.__array_api_version__) is da
+
+
+def test_array_namespace_signature():
+    sig = inspect.signature(da.Array.__array_namespace__)
+    assert list(sig.parameters) == ["self", "api_version"]
+    assert sig.parameters["self"].kind is inspect.Parameter.POSITIONAL_ONLY
+    assert sig.parameters["api_version"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig.parameters["api_version"].default is None
+
+
+def test_array_namespace_api_version_keyword_only():
+    x = da.ones(3, chunks=3)
+
+    with pytest.raises(TypeError):
+        x.__array_namespace__("2025.12")
+
+
+@pytest.mark.parametrize(
+    "api_version", ["2024.12", "1999.01", "", "invalid", 2025, object()]
+)
+def test_array_namespace_invalid_version(api_version):
+    x = da.ones(3, chunks=3)
+
+    with pytest.raises(ValueError, match="Unsupported Array API version"):
+        x.__array_namespace__(api_version=api_version)
 
 
 def test_array_namespace_info_basic():

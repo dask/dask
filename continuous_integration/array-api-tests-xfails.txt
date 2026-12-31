@@ -117,10 +117,6 @@ array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device_
 # [TRIVIAL] Array lacks .mT attribute
 array_api_tests/test_has_names.py::test_has_names[array_attribute-mT]
 
-# [TRIVIAL] Array lacks .__array_namespace__() method
-array_api_tests/test_has_names.py::test_has_names[array_method-__array_namespace__]
-array_api_tests/test_signatures.py::test_array_method_signature[__array_namespace__]
-
 # [MAJOR] Dask has no concept of devices
 # NOTE: inherently impossible to implement CuPy multi-GPU support;
 # In general this is only possible through exposing the meta-array's device
