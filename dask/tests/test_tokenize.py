@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import decimal
+import itertools
 import operator
 import pathlib
 import pickle
@@ -1540,3 +1541,25 @@ def test_tokenize_range_index():
     # potentially huge arange buffer
     large = pd.RangeIndex(0, 1000000)
     assert_no_hashes(normalize_token(large))
+
+
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_array_memory_order():
+    x = np.arange(9).reshape(3, 3)
+    # Same bytes in memory, different values
+    assert check_tokenize(x) != check_tokenize(x.T)
+    y = np.arange(8).reshape(2, 2, 2)
+    tokens = {check_tokenize(y.transpose(p)) for p in itertools.permutations(range(3))}
+    assert len(tokens) == 6
+    # Different bytes in memory, same values
+    assert check_tokenize(x) == check_tokenize(np.asfortranarray(x))
+
+
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_memmap_dtype_shape(tmp_path):
+    fn = str(tmp_path / "data")
+    np.arange(12, dtype="i4").tofile(fn)
+    a = np.memmap(fn, dtype="i4", mode="r", shape=(3, 4))
+    b = np.memmap(fn, dtype="i4", mode="r", shape=(4, 3))
+    c = np.memmap(fn, dtype="f4", mode="r", shape=(3, 4))
+    assert len({check_tokenize(a), check_tokenize(b), check_tokenize(c)}) == 3

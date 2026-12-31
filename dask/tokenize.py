@@ -457,15 +457,18 @@ def register_numpy():
             except (TypeError, UnicodeDecodeError):
                 return normalize_object(x)
         else:
+            # Hash in logical (C) order. Memory order ("K") would give e.g. ``x`` and
+            # ``x.T`` the same bytes although their values differ.
             try:
-                data = hash_buffer_hex(x.ravel(order="K").view("i1"))
+                data = hash_buffer_hex(x.ravel(order="C").view("i1"))
             except (BufferError, AttributeError, ValueError):
-                data = hash_buffer_hex(x.copy().ravel(order="K").view("i1"))
+                data = hash_buffer_hex(x.copy().ravel(order="C").view("i1"))
         return (data, x.dtype, x.shape)
 
     @normalize_token.register(np.memmap)
     def normalize_mmap(mm):
-        return hash_buffer_hex(np.ascontiguousarray(mm))
+        # The bytes alone don't tell apart different dtypes or shapes
+        return hash_buffer_hex(np.ascontiguousarray(mm)), mm.dtype, mm.shape
 
     @normalize_token.register(np.ufunc)
     def normalize_ufunc(func):
