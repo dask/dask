@@ -182,3 +182,54 @@ def test_is_object_string_series(series, expected):
 )
 def tests_is_object_string_dataframe(series, expected):
     assert is_object_string_dataframe(series) is expected
+
+
+def test_arrow_float32_mean_large_count():
+    import dask.dataframe as dd
+    from dask.dataframe.dask_expr._groupby import _mean_agg
+    from dask.dataframe.groupby import _finalize_mean
+    from dask.dataframe.methods import mean_aggregate
+
+    f32_pa = pd.ArrowDtype(pa.float32())
+    u8_pa = pd.ArrowDtype(pa.uint8())
+
+    large_count = 1 << 32
+    s = pd.Series([2147483648.0, 0.0], dtype=f32_pa)
+    n = pd.Series([large_count, 0], dtype="int64")
+
+    res = mean_aggregate(s, n)
+    expected = pd.Series([0.5, pd.NA], dtype=f32_pa)
+    pd.testing.assert_series_equal(res, expected)
+
+    fin_df = pd.DataFrame({"sum": s, "count": n})
+    pd.testing.assert_series_equal(_finalize_mean(fin_df, "sum", "count"), expected)
+
+    idx = pd.Index([1, 2], dtype=u8_pa, name="a")
+    chunk_res = pd.DataFrame(
+        {
+            "b": pd.Series([2147483648.0, 0.0], index=idx, dtype=f32_pa),
+            "c": pd.Series([10.0, 0.0], index=idx, dtype="float64"),
+            "b-count": pd.Series([large_count, 0], index=idx, dtype="int64"),
+            "c-count": pd.Series([2, 0], index=idx, dtype="int64"),
+        }
+    )
+    agg_res = _mean_agg(chunk_res, levels=0)
+    expected_agg = pd.DataFrame(
+        {
+            "b": pd.Series([0.5, pd.NA], index=idx, dtype=f32_pa),
+            "c": pd.Series([5.0, np.nan], index=idx, dtype="float64"),
+        }
+    )
+    pd.testing.assert_frame_equal(agg_res, expected_agg)
+
+    pdf = pd.DataFrame(
+        {
+            "a": pd.Series([1, 1, 2, 2], dtype=u8_pa),
+            "b": pd.Series([1.0, 2.0, pd.NA, pd.NA], dtype=f32_pa),
+        }
+    )
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    pd.testing.assert_series_equal(
+        ddf.groupby("a").b.mean().compute().sort_index(),
+        pdf.groupby("a").b.mean().sort_index(),
+    )

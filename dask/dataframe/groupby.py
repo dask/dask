@@ -19,7 +19,7 @@ from dask.dataframe._compat import (
     check_observed_deprecation,
 )
 from dask.dataframe.core import _convert_to_numeric
-from dask.dataframe.methods import concat
+from dask.dataframe.methods import concat, mean_aggregate
 from dask.dataframe.utils import (
     get_numeric_only_kwargs,
     is_dataframe_like,
@@ -1098,7 +1098,7 @@ def _apply_func_to_columns(df_like, prefix, func):
 
 
 def _finalize_mean(df, sum_column, count_column):
-    result = df[sum_column] / df[count_column]
+    result = mean_aggregate(df[sum_column], df[count_column])
     return _adjust_for_arrow_na(result, df[count_column])
 
 
