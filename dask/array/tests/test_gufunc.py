@@ -6,7 +6,12 @@ from numpy.testing import assert_equal
 
 import dask.array as da
 from dask.array import Array, apply_gufunc, as_gufunc, gufunc
-from dask.array.gufunc import _parse_gufunc_signature, _validate_normalize_axes
+from dask.array.gufunc import (
+    _apply_and_validate_gufunc,
+    _parse_gufunc_signature,
+    _resolve_core_shapes,
+    _validate_normalize_axes,
+)
 from dask.array.utils import assert_eq
 
 
@@ -902,3 +907,88 @@ def test_apply_gufunc_output_shape_validation_multiple_outputs():
     )
     assert_eq(v_out, raw_vec * 3)
     assert_eq(s_out, raw_vec.sum())
+
+
+def test_apply_gufunc_broadcast_core_dim():
+    a = da.from_array(np.arange(4, dtype=np.int64), chunks=(4,))
+    b = da.from_array(np.arange(1, dtype=np.int64), chunks=(1,))
+
+    res = apply_gufunc(lambda x, y: x + y, "(i),(i)->(i)", a, b, output_dtypes=np.int64)
+    assert res.shape == (4,)
+    assert_eq(res, np.arange(4, dtype=np.int64))
+
+    # Explicit output_sizes still takes precedence over resolved input core size
+    res_override = apply_gufunc(
+        lambda x, y: (x + y)[:2],
+        "(i),(i)->(i)",
+        a,
+        b,
+        output_sizes={"i": 2},
+        output_dtypes=np.int64,
+    )
+    assert res_override.shape == (2,)
+    assert_eq(res_override, np.arange(2, dtype=np.int64))
+
+    # Returning the unbroadcasted size-1 block is still rejected
+    bad = apply_gufunc(lambda x, y: y, "(i),(i)->(i)", a, b, output_dtypes=np.int64)
+    with pytest.raises(ValueError, match=r"got \(1,\), expected \(4,\)"):
+        bad.compute()
+
+    # Zero-length shared core dimension stays 0
+    z0 = da.from_array(np.arange(0, dtype=np.int64), chunks=(0,))
+    z1 = da.from_array(np.arange(0, dtype=np.int64), chunks=(0,))
+    res_zero = apply_gufunc(
+        lambda x, y: x + y, "(i),(i)->(i)", z0, z1, output_dtypes=np.int64
+    )
+    assert res_zero.shape == (0,)
+    assert_eq(res_zero, np.arange(0, dtype=np.int64))
+
+
+def test_apply_and_validate_gufunc_helper_edge_cases():
+    calls = 0
+    sentinel = object()
+
+    def passthrough(x):
+        nonlocal calls
+        calls += 1
+        return sentinel
+
+    assert (
+        _apply_and_validate_gufunc(passthrough, (1,), ((),), None, "(i)->()", object())
+        is sentinel
+    )
+    assert calls == 1
+
+    calls = 0
+    assert (
+        _apply_and_validate_gufunc(
+            passthrough, (2,), ((),), None, "(i,j)->()", np.arange(3)
+        )
+        is sentinel
+    )
+    assert calls == 1
+
+    assert _resolve_core_shapes([(4,), (1,)], [0, 0], [("i",), ("i",)], {}) == {"i": 4}
+    assert _resolve_core_shapes([(1,), (4,)], [0, 0], [("i",), ("i",)], {}) == {"i": 4}
+    assert _resolve_core_shapes([(0,), (1,)], [0, 0], [("i",), ("i",)], {}) == {"i": 0}
+    assert _resolve_core_shapes([(4,), (1,)], [0, 0], [("i",), ("i",)], {"i": 2}) == {
+        "i": 2
+    }
+    unknown = _resolve_core_shapes([(np.nan,), (1,)], [0, 0], [("i",), ("i",)], {})
+    assert np.isnan(unknown["i"])
+
+    block = np.ones((2, 4))
+    assert_equal(
+        _apply_and_validate_gufunc(
+            lambda x: x, (1,), ((np.nan,),), None, "(i)->(i)", block
+        ),
+        block,
+    )
+    with pytest.raises(ValueError, match=r"got \(3, 4\), expected \(2, nan\)"):
+        _apply_and_validate_gufunc(
+            lambda x: np.ones((3, 4)), (1,), ((np.nan,),), None, "(i)->(i)", block
+        )
+    with pytest.raises(ValueError, match=r"got \(4,\), expected \(2, nan\)"):
+        _apply_and_validate_gufunc(
+            lambda x: np.ones((4,)), (1,), ((np.nan,),), None, "(i)->(i)", block
+        )

@@ -5,14 +5,14 @@ import re
 from typing import ClassVar
 
 import numpy as np
-from tlz import concat, merge, unique
+from tlz import concat, unique
 
 from dask._collections import new_collection
 from dask.array._array_expr._collection import asarray, blockwise
 from dask.array._array_expr._expr import ArrayExpr
 from dask.array.chunk import getitem
 from dask.array.core import apply_infer_dtype, normalize_chunks
-from dask.array.gufunc import _wrap_gufunc_func
+from dask.array.gufunc import _resolve_core_shapes, _wrap_gufunc_func
 from dask.array.utils import meta_from_array
 from dask.core import flatten
 
@@ -396,12 +396,9 @@ def apply_gufunc(
     input_chunkss = [a.chunks for a in args]
     num_loopdims = [len(s) - len(cd) for s, cd in zip(input_shapes, input_coredimss)]
     max_loopdims = max(num_loopdims) if num_loopdims else None
-    core_input_shapes = [
-        dict(zip(icd, s[n:]))
-        for s, n, icd in zip(input_shapes, num_loopdims, input_coredimss)
-    ]
-    core_shapes = merge(*core_input_shapes)
-    core_shapes.update(output_sizes)
+    core_shapes = _resolve_core_shapes(
+        input_shapes, num_loopdims, input_coredimss, output_sizes
+    )
 
     loop_input_dimss = [
         tuple(f"__loopdim{d}__" for d in range(max_loopdims - n, max_loopdims))
@@ -577,7 +574,7 @@ class GUfuncLeafExpr(ArrayExpr):
     @functools.cached_property
     def chunks(self):
         output_chunks = self.loop_output_chunks + tuple(
-            self.core_shapes[d] for d in self.ocd
+            (self.core_shapes[d],) for d in self.ocd
         )
         return normalize_chunks(output_chunks, self._shape, dtype=self._meta.dtype)
 
