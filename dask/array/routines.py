@@ -2064,10 +2064,7 @@ def ravel(array_like):
 
 @derived_from(np)
 def expand_dims(a, axis):
-    """Duplicate values in ``axis``, including values that normalize to the
-    same position, raise a ``ValueError``.
-    """
-    if type(axis) not in (tuple, list):
+    if not isinstance(axis, (tuple, list)):
         axis = (axis,)
 
     out_ndim = len(axis) + a.ndim
