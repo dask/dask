@@ -1291,6 +1291,12 @@ See the following documentation page for details:
 """.strip()
 
 
+def _matrix_transpose(x):
+    if x.ndim < 2:
+        raise ValueError("matrix transpose requires at least two dimensions")
+    return x.transpose((*range(x.ndim - 2), -1, -2))
+
+
 class Array(DaskMethodsMixin):
     """Parallel Dask Array
 
@@ -2240,6 +2246,11 @@ class Array(DaskMethodsMixin):
     @property
     def T(self):
         return self.transpose()
+
+    @property
+    def mT(self):
+        """Transpose the last two axes, leaving any batch dimensions unchanged."""
+        return _matrix_transpose(self)
 
     def transpose(self, *axes):
         """Reverse or permute the axes of an array. Return the modified array.

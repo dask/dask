@@ -132,3 +132,21 @@ def test_stack_promote_type():
     df = da.from_array(f, chunks=5)
     res = da.stack([di, df])
     assert_eq(res, np.stack([i, f]))
+
+
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize("shape", [(3, 5), (2, 3, 5), (2, 4, 3, 5), (2, 0, 3)])
+def test_matrix_transpose(shape):
+    x = np.arange(np.prod(shape)).reshape(shape)
+    d = da.from_array(x, chunks=2)
+    result = d.mT
+    assert result.chunks == d.chunks[:-2] + d.chunks[-2:][::-1]
+    assert_eq(result, x.swapaxes(-1, -2))
+
+
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize("shape", [(), (3,)])
+def test_matrix_transpose_invalid_ndim(shape):
+    d = da.from_array(np.ones(shape), chunks=2)
+    with pytest.raises(ValueError, match="at least two dimensions"):
+        d.mT
