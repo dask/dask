@@ -1780,15 +1780,15 @@ class Array(DaskMethodsMixin):
     def __array_namespace__(
         self, /, *, api_version: str | None = None
     ) -> types.ModuleType:
-        """Return the Array API namespace for dask.array.
+        """Return the `Array API <https://data-apis.org/array-api/>`_ namespace for
+        dask.array.
 
         Parameters
         ----------
         api_version : str, optional
-            The Array API specification version, in ``'YYYY.MM'`` format.
-            If ``None``, the namespace for the latest supported version is
-            returned. Only :data:`dask.array.__array_api_version__` is
-            supported.
+            The Array API specification version, in ``'YYYY.MM'`` format. If ``None``,
+            the namespace for the latest supported version is returned. Only
+            :data:`dask.array.__array_api_version__` is supported.
 
         Returns
         -------
@@ -1798,8 +1798,7 @@ class Array(DaskMethodsMixin):
         Raises
         ------
         ValueError
-            If ``api_version`` is neither ``None`` nor the supported Array API
-            version.
+            If ``api_version`` is unsupported.
 
         Examples
         --------
@@ -1812,7 +1811,7 @@ class Array(DaskMethodsMixin):
         """
         import dask.array as da
 
-        if api_version is not None and api_version != da.__array_api_version__:
+        if api_version not in (None, da.__array_api_version__):
             raise ValueError(
                 f"Unsupported Array API version: {api_version!r}. "
                 f"Supported version is {da.__array_api_version__!r}."
