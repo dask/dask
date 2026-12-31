@@ -479,12 +479,20 @@ def register_numpy():
             )
             return uuid.uuid4().hex
 
-    @normalize_token.register(np.dtype)
-    def normalize_dtype(dtype):
-        # dtype.str discards field layouts and subarray shapes (e.g. "|V8").
-        if dtype.fields is not None or dtype.subdtype is not None:
-            return dtype
+    def normalize_dtype(dtype: np.dtype) -> str | tuple:
+        # dtype.str omits field layouts and shapes, and repr misses nested alignment.
+        fields = dtype.fields
+        if fields is not None and dtype.names is not None:
+            layout = tuple(
+                (name, normalize_token(fields[name])) for name in dtype.names
+            )
+            return dtype.type, dtype.str, dtype.isalignedstruct, layout
+        if dtype.subdtype is not None:
+            base, shape = dtype.subdtype
+            return normalize_dtype(base), shape
         return dtype.str
+
+    normalize_token.register(np.dtype, normalize_dtype)
 
 
 def _tokenize_deterministic(*args, **kwargs) -> str:

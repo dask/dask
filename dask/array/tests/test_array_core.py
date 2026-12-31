@@ -2592,6 +2592,19 @@ def test_astype_structured_dtypes_computed_together() -> None:
     assert_eq(b, data.astype(floats))
 
 
+def test_astype_nested_structured_dtypes_computed_together() -> None:
+    fields = [("id", "u1"), ("score", "f8")]
+    packed = np.dtype([("payload", np.dtype(fields))])
+    aligned = np.dtype([("payload", np.dtype(fields, align=True))])
+    data = np.array([1.5, 2.5, 3.25])
+    x = da.from_array(data, chunks=2)
+
+    a, b = dask.compute(x.astype(packed), x.astype(aligned))
+    # Comparing the stringified dtypes would miss the nested field offsets.
+    assert a.dtype == packed
+    assert b.dtype == aligned
+
+
 def test_astype_gh1151():
     a = np.arange(5).astype(np.int32)
     b = da.from_array(a, (1,))

@@ -1474,6 +1474,14 @@ def test_tokenize_numpy_compound_dtypes() -> None:
     assert len({check_tokenize(dt) for dt in dtypes}) == len(dtypes)
 
 
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_union_dtype_byteorder() -> None:
+    fields = [("raw", "V4")]
+    little = np.dtype(("<u4", fields))
+    big = np.dtype((">u4", fields))
+    assert check_tokenize(little) != check_tokenize(big)
+
+
 @pytest.mark.skipif("not pd")
 def test_tokenize_pandas_arrow_strings():
     ser = pd.Series(["a", "b"], dtype="string[pyarrow]")
