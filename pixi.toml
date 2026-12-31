@@ -316,6 +316,7 @@ doctest = "pytest --doctest-modules --ignore-glob='*/test_*.py' --ignore=dask/ar
 test-array-expr = { cmd = "pytest --cov --cov-report=xml --junit-xml=pytest.xml --dist loadgroup -n auto --runslow --runarrayexpr", env = { DASK_ARRAY__QUERY_PLANNING = "True" } }
 
 [feature.array-api-tests.dependencies]
+python = "=3.15"
 numpy = "*"
 # dask.array.linalg.inv, .lu, and .solve require scipy.linalg
 scipy = "*"
@@ -364,6 +365,6 @@ py314t = ["py314t", "optional", "test", "distributed"]
 py315t = ["py315t", "test"]  # Many dependencies still missing
 nightly = ["nightly", "test", "distributed"]
 spark = ["spark", "test"]
-array-api-tests = ["py315", "array-api-tests"]
+array-api-tests = ["array-api-tests"]
 lint = { features = ["lint"], no-default-feature = true }
 build = { features = ["build"], no-default-feature = true }
