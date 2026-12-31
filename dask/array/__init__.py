@@ -201,7 +201,6 @@ __all__ = [
     "invert",
     "isclose",
     "iscomplex",
-    "isdtype",
     "isfinite",
     "isin",
     "isinf",
@@ -521,7 +520,6 @@ try:
         hstack,
         insert,
         isclose,
-        isdtype,
         isin,
         isnull,
         matmul,
@@ -984,6 +982,14 @@ if _array_expr_enabled():
         import dask.array as da  # type: ignore[no-redef]
 
         da = importlib.reload(da)
+
+# NumPy < 2.0 has no isdtype; skip importing it silently.
+try:
+    from numpy import isdtype
+except ImportError:
+    pass
+else:
+    __all__.append("isdtype")
 
 # Array API standard names that are aliases of other functions in this namespace.
 # Defined last so each alias points to the active implementation (including when
