@@ -231,6 +231,24 @@ def test_groupby_nunique(df, pdf):
     assert_eq(df.xx.groupby(df.xy).nunique(), pdf.xx.groupby(pdf.xy).nunique())
 
 
+@pytest.mark.parametrize("dropna", [True, False])
+@pytest.mark.parametrize("split_out", [1, 2])
+def test_groupby_nunique_dropna(dropna: bool, split_out: int) -> None:
+    pdf = pd.DataFrame(
+        {
+            "key": [1, np.nan, 1, np.nan, 2, np.nan, 2, np.nan],
+            "value": [1, 1, np.nan, 1, 2, 2, 2, np.nan],
+        }
+    )
+    df = from_pandas(pdf, npartitions=4)
+    expected = pdf.groupby("key", dropna=dropna).value.nunique()
+    for grouped in (
+        df.groupby("key", dropna=dropna).value,
+        df.value.groupby(df.key, dropna=dropna),
+    ):
+        assert_eq(grouped.nunique(split_every=2, split_out=split_out), expected)
+
+
 def test_groupby_series(pdf, df):
     pdf_result = pdf.groupby(pdf.x).sum()
     result = df.groupby(df.x).sum()
