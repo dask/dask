@@ -1234,11 +1234,15 @@ def _value_counts(x, **kwargs):
         return x.value_counts(**kwargs)
 
 
-def _value_counts_aggregate(series_gb):
+def _value_counts_aggregate(series_gb, normalize=False):
     data = {k: v.groupby(level=-1).sum() for k, v in series_gb}
+    if normalize:
+        data = {k: v / v.sum() for k, v in data.items()}
     if not data:
         data = [pd.Series(index=series_gb.obj.index[:0], dtype="float64")]
     res = pd.concat(data, names=series_gb.obj.index.names)
+    if normalize:
+        res = res.astype("float64").rename("proportion")
     typed_levels = {
         i: res.index.levels[i].astype(series_gb.obj.index.levels[i].dtype)
         for i in range(len(res.index.levels))
