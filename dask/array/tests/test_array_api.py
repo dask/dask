@@ -495,3 +495,59 @@ def test_like_device_updates_meta_device(func, expected):
     assert all(getattr(b, "device", None) == "cpu" for b in blocks)
     if expected is not None:
         np.testing.assert_array_equal(np.concatenate(blocks), expected(4))
+
+
+def test_astype_device_with_casting_uses_namespace():
+    """`casting` must not block namespace dispatch or reach `xp.astype`."""
+
+    class NamespaceArray:
+        def __init__(self, arr, device="cpu"):
+            self._arr = np.asarray(arr)
+            self._device = device
+
+        @property
+        def device(self):
+            return self._device
+
+        @property
+        def dtype(self):
+            return self._arr.dtype
+
+        @property
+        def shape(self):
+            return self._arr.shape
+
+        @property
+        def ndim(self):
+            return self._arr.ndim
+
+        def __len__(self):
+            return len(self._arr)
+
+        def __getitem__(self, idx):
+            return type(self)(self._arr[idx], device=self._device)
+
+        def astype(self, dtype, *, copy=True):
+            # Strict method without `casting` or `device` support
+            return type(self)(self._arr.astype(dtype, copy=copy), device=self._device)
+
+        def __array_namespace__(self, api_version=None):
+            class Namespace:
+                @staticmethod
+                def astype(x, dtype, /, *, copy=True, device=None):
+                    target = x._device if device is None else device
+                    return type(x)(x._arr.astype(dtype, copy=copy), device=target)
+
+            return Namespace
+
+    arr = NamespaceArray(np.arange(4))
+    x = da.from_array(arr, chunks=2, asarray=False, meta=arr[:0])
+    result = x.astype(np.float64, casting="safe", device="gpu")
+
+    assert result.device == "gpu"
+    assert result.dtype == np.dtype(np.float64)
+    blocks = dask.get(result.dask, list(result.__dask_keys__()), scheduler="sync")
+    assert all(b.device == "gpu" for b in blocks)
+    np.testing.assert_array_equal(
+        np.concatenate([b._arr for b in blocks]), np.arange(4, dtype=np.float64)
+    )
