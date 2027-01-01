@@ -2023,17 +2023,7 @@ class Array(DaskMethodsMixin):
         if isinstance(index, str) or (
             isinstance(index, list) and index and all(isinstance(i, str) for i in index)
         ):
-            if isinstance(index, str):
-                dt = self.dtype[index]
-            else:
-                dt = np.dtype(
-                    {
-                        "names": index,
-                        "formats": [self.dtype.fields[name][0] for name in index],
-                        "offsets": [self.dtype.fields[name][1] for name in index],
-                        "itemsize": self.dtype.itemsize,
-                    }
-                )
+            dt = self.dtype[index]
 
             if dt.shape:
                 new_axis = list(range(self.ndim, self.ndim + len(dt.shape)))
