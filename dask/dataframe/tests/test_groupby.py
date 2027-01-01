@@ -372,6 +372,14 @@ def test_dataframe_groupby_nunique():
     assert_eq(result, expected)
 
 
+def test_groupby_nunique_keeps_null_key_with_dropna_false():
+    pdf = pd.DataFrame({"c0": [1.0, np.nan, np.nan], "c1": [1, 2, 3]})
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    expected = pdf.groupby("c0", dropna=False)["c1"].nunique()
+    result = ddf.groupby("c0", dropna=False)["c1"].nunique()
+    assert_eq(result, expected)
+
+
 def test_dataframe_groupby_nunique_across_group_same_value():
     strings = list("aaabbccccdddeee")
     data = list(map(int, "123111223323412"))
