@@ -388,4 +388,4 @@ is available via the `Array API Comparison repository <https://github.com/data-a
 .. [#18] Dask implementation introduces an additional parameter ``method``.
 .. [#19] ``axis`` parameter not supported.
 .. [#20] ``casting`` parameter not supported.
-.. [#21] ``kind`` parameter not supported, and ``axis`` must be an integer. The target axis is rechunked to a single chunk automatically, which can be memory-intensive; see :obj:`dask.array.topk` and :obj:`dask.array.argtopk` for partial sorting.
+.. [#21] ``kind`` parameter not supported; see :obj:`dask.array.topk` and :obj:`dask.array.argtopk` for partial sorting.
