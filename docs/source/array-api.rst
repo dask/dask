@@ -31,6 +31,7 @@ Top level functions
    arctanh
    argmax
    argmin
+   argsort
    argtopk
    argwhere
    around
@@ -240,6 +241,7 @@ Top level functions
    sin
    sinc
    sinh
+   sort
    spacing
    sqrt
    square
