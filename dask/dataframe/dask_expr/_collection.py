@@ -3318,7 +3318,13 @@ class DataFrame(FrameBase):
             raise ValueError("Cannot rename index.")
         return new_collection(expr.RenameFrame(self, columns=columns))
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies=(
+            "Dask squeezes a single column to a Series. "
+            "It cannot squeeze rows (``axis=0``)."
+        ),
+    )
     def squeeze(self, axis=None):
         if axis in [None, 1]:
             if len(self.columns) == 1:
@@ -3339,7 +3345,13 @@ class DataFrame(FrameBase):
         column = _convert_to_list(column)
         return new_collection(expr.ExplodeFrame(self, column=column))
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies=(
+            "Dask can only drop columns. "
+            "Use ``columns=`` or pass labels with ``axis=1``."
+        ),
+    )
     def drop(self, labels=None, axis=0, columns=None, errors="raise"):
         if columns is None and labels is None:
             raise TypeError("must either specify 'columns' or 'labels'")
@@ -3366,7 +3378,13 @@ class DataFrame(FrameBase):
         )
         return new_collection(self.expr[columns])
 
-    @derived_from(pd.DataFrame)
+    @derived_from(
+        pd.DataFrame,
+        inconsistencies=(
+            "Omit ``inplace``. "
+            "Even ``inplace=False`` raises ``NotImplementedError``."
+        ),
+    )
     def eval(self, expr, **kwargs):
         if "inplace" in kwargs:
             raise NotImplementedError("inplace is not supported for eval")
