@@ -16,6 +16,7 @@ from dask.array.core import asarray
 from dask.array.core import concatenate as _concatenate
 from dask.array.creation import arange as _arange
 from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.utils import validate_axis
 from dask.utils import derived_from, skip_doctest
 
 chunk_error = (
@@ -182,10 +183,11 @@ def fft_wrap(fft_func, kind=None, dtype=None, allow_fftpack=False):
                             "if `s` is not `None` (Deprecated in NumPy 2.0)",
                             DeprecationWarning,
                         )
-                    axes = tuple(range(len(s)))
+                    axes = tuple(range(-len(s), 0))
             else:
                 axes = (-1,)
-        elif len(set(axes)) < len(axes):
+        axes = validate_axis(tuple(axes), a.ndim)
+        if len(set(axes)) < len(axes):
             raise ValueError("Duplicate axes not allowed.")
 
         _dtype = dtype
