@@ -1983,11 +1983,10 @@ class Drop(Elemwise):
     _preserves_partitioning_information = True
 
     def _simplify_down(self):
-        col_op = self.operand("columns")
-        if is_scalar(col_op):
-            col_op = [col_op]
-        columns = [col for col in self.frame.columns if col not in col_op]
-        return Projection(self.frame, columns)
+        if not self.frame._meta.columns.is_unique:
+            # Label projection repeats duplicate column names in pandas
+            return
+        return Projection(self.frame, list(self._meta.columns))
 
     @staticmethod
     def operation(df, columns, errors):

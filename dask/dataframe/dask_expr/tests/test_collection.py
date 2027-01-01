@@ -2634,6 +2634,49 @@ def test_drop_set(df, pdf):
     assert_eq(df.drop(columns={"x"}), pdf.drop(columns={"x"}))
 
 
+def test_drop_duplicate_columns():
+    pdf = pd.concat(
+        [pd.DataFrame({"c0": [1, 2, 3, 4]}), pd.DataFrame({"c0": [1, 2, 3, 4]})],
+        axis=1,
+    )
+    pdf["x"] = 1
+    ddf = from_pandas(pdf, npartitions=2)
+    result = ddf.drop(columns="x")
+    assert list(result.columns) == ["c0", "c0"]
+    assert_eq(result, pdf.drop(columns="x"))
+
+
+def test_drop_tuple_column():
+    pdf = pd.DataFrame(
+        [[1, 2, 3], [4, 5, 6]], columns=[("c0", "c1"), ("c2", "c3"), "c0"]
+    )
+    ddf = from_pandas(pdf, npartitions=2)
+    assert_eq(ddf.drop(("c0", "c1"), axis=1), pdf.drop(("c0", "c1"), axis=1))
+    assert_eq(ddf.drop(columns=("c0", "c1")), pdf.drop(columns=("c0", "c1")))
+    assert_eq(ddf.drop([("c0", "c1")], axis=1), pdf.drop([("c0", "c1")], axis=1))
+
+    plain_pdf = pd.DataFrame({"a": [1, 2], "b": [3, 4], "c": [5, 6]})
+    plain_ddf = from_pandas(plain_pdf, npartitions=2)
+    assert_eq(
+        plain_ddf.drop(columns=("a", "b"), errors="ignore"),
+        plain_pdf.drop(columns=("a", "b"), errors="ignore"),
+    )
+
+    mi_pdf = pd.DataFrame(
+        [[1, 2, 3], [4, 5, 6]],
+        columns=pd.MultiIndex.from_tuples([("a", 1), ("a", 2), ("b", 1)]),
+    )
+    mi_ddf = from_pandas(mi_pdf, npartitions=2)
+    assert_eq(mi_ddf.drop(("a", 1), axis=1), mi_pdf.drop(("a", 1), axis=1))
+    for dropped, expected in [
+        (mi_ddf.drop(columns=("a",)), mi_pdf.drop(columns=("a",))),
+        (mi_ddf.drop(("a",), axis=1), mi_pdf.drop(("a",), axis=1)),
+        (mi_ddf.drop(columns="a"), mi_pdf.drop(columns="a")),
+    ]:
+        assert_eq(dropped, expected)
+        assert list(dropped._meta.columns) == list(dropped.compute().columns)
+
+
 def test_shape_integer(df):
     result = df.shape[0].compute()
     assert isinstance(result, int)
