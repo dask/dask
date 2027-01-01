@@ -300,6 +300,10 @@ def astype(x, astype_dtype=None, *, copy=True, device=None, **kwargs):
     return x.astype(astype_dtype, copy=copy, **kwargs)
 
 
+def to_device(x, device, stream=None):
+    return x.to_device(device, stream=stream)
+
+
 def view(x, dtype, order="C"):
     if order == "C":
         try:

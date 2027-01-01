@@ -1291,10 +1291,6 @@ See the following documentation page for details:
 """.strip()
 
 
-def _to_device(x, device, stream=None):
-    return x.to_device(device, stream=stream)
-
-
 class Array(DaskMethodsMixin):
     """Parallel Dask Array
 
@@ -1981,7 +1977,7 @@ class Array(DaskMethodsMixin):
         >>> y = x.to_device("cpu")  # doctest: +SKIP
         """
         return self.map_blocks(
-            _to_device, device=device, stream=stream, dtype=self.dtype
+            chunk.to_device, device=device, stream=stream, dtype=self.dtype
         )
 
     def to_backend(self, backend: str | None = None, **kwargs):

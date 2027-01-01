@@ -262,10 +262,7 @@ def _fftfreq_block(i, n, d):
 def fftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
     n = int(n)
     d = float(d)
-    if dtype is None:
-        dtype = float
-    else:
-        dtype = np.dtype(dtype)
+    dtype = float if dtype is None else np.dtype(dtype)
 
     r = _arange(n, dtype=dtype, chunks=chunks, device=device)
 
@@ -276,10 +273,7 @@ def fftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
 def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
     n = int(n)
     d = float(d)
-    if dtype is None:
-        dtype = float
-    else:
-        dtype = np.dtype(dtype)
+    dtype = float if dtype is None else np.dtype(dtype)
 
     r = _arange(n // 2 + 1, dtype=dtype, chunks=chunks, device=device)
     r /= n * d

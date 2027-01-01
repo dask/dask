@@ -214,6 +214,13 @@ def test_fftfreq(n, d, c):
     assert_eq(r1, r2)
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_fftfreq_dtype(dtype):
+    result = da.fft.fftfreq(4, dtype=dtype)
+    assert result.dtype == np.dtype(dtype)
+    assert_eq(result.astype(np.float64), np.fft.fftfreq(4))
+
+
 @pytest.mark.parametrize("n", [1, 2, 3, 6, 7])
 @pytest.mark.parametrize("d", [1.0, 0.5, 2 * np.pi])
 @pytest.mark.parametrize("c", [lambda m: (m // 2 + 1,), lambda m: (1, m // 2)])
@@ -226,6 +233,13 @@ def test_rfftfreq(n, d, c):
     assert normalize_chunks(c, r2.shape) == r2.chunks
 
     assert_eq(r1, r2)
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_rfftfreq_dtype(dtype):
+    result = da.fft.rfftfreq(4, dtype=dtype)
+    assert result.dtype == np.dtype(dtype)
+    assert_eq(result.astype(np.float64), np.fft.rfftfreq(4))
 
 
 @pytest.mark.parametrize("funcname", ["fftshift", "ifftshift"])

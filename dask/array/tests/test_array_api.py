@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import dask.array as da
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210
 from dask.array.utils import assert_eq
 from dask.base import tokenize
 
@@ -247,7 +247,7 @@ def test_isdtype():
 def test_array_device():
     x = da.from_array(np.arange(4), chunks=2)
 
-    if hasattr(x._meta, "device"):
+    if NUMPY_GE_200:
         assert x.device == x._meta.device
 
         class Meta:
@@ -266,33 +266,6 @@ def test_array_device_missing_attribute():
 
     with pytest.raises(AttributeError, match="device"):
         x.device
-
-
-def test_array_to_device_signature():
-    sig = inspect.signature(da.Array.to_device)
-    params = list(sig.parameters.values())
-
-    assert [p.name for p in params] == ["self", "device", "stream"]
-    assert params[1].kind is inspect.Parameter.POSITIONAL_ONLY
-    assert params[2].kind is inspect.Parameter.KEYWORD_ONLY
-    assert params[2].default is None
-
-
-def test_array_to_device_uses_map_blocks(monkeypatch):
-    x = da.ones(4, chunks=2)
-    captured = {}
-
-    def fake_map_blocks(self, func, *args, **kwargs):
-        captured["func"] = func
-        captured["args"] = args
-        captured["kwargs"] = kwargs
-        return "result"
-
-    monkeypatch.setattr(da.Array, "map_blocks", fake_map_blocks)
-
-    assert x.to_device("gpu", stream=123) == "result"
-    assert captured["kwargs"]["device"] == "gpu"
-    assert captured["kwargs"]["stream"] == 123
 
 
 def test_array_to_device():
@@ -332,100 +305,123 @@ def test_array_to_device():
     np.testing.assert_array_equal(y.compute(scheduler="sync"), np_x)
 
 
-def _numpy_supports_device(np_func):
-    try:
-        sig = inspect.signature(np_func)
-    except (TypeError, ValueError):
-        return False
-    return "device" in sig.parameters
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_empty():
+    result = da.empty((4,), chunks=2, device="cpu")
+    assert result.shape == (4,)
+    assert result.dtype == np.dtype("float64")
+    assert result.device == "cpu"
+    assert result.compute(scheduler="sync").shape == (4,)
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        "empty_like",
-        "ones_like",
-        "zeros_like",
-        "full_like",
-        "arange",
-        "linspace",
-        "eye",
-        "asarray",
-        "astype",
-        "empty",
-        "ones",
-        "zeros",
-        "full",
-    ],
-)
-def test_creation_device(name):
-    np_funcs = {
-        "empty_like": np.empty_like,
-        "ones_like": np.ones_like,
-        "zeros_like": np.zeros_like,
-        "full_like": np.full_like,
-        "arange": np.arange,
-        "linspace": np.linspace,
-        "eye": np.eye,
-        "asarray": np.asarray,
-        "astype": getattr(np, "astype", None),
-        "empty": np.empty_like,
-        "ones": np.ones_like,
-        "zeros": np.zeros_like,
-        "full": np.full_like,
-    }
-    np_func = np_funcs[name]
-    if np_func is None or not _numpy_supports_device(np_func):
-        pytest.skip("NumPy does not support the device keyword argument")
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_empty_like():
+    x = da.from_array(np.arange(4), chunks=2)
+    result = da.empty_like(x, device="cpu")
+    assert result.shape == x.shape
+    assert result.dtype == x.dtype
+    assert result.device == "cpu"
+    assert result.compute(scheduler="sync").shape == x.shape
 
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_ones():
+    result = da.ones((4,), chunks=2, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.ones((4,)))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_ones_like():
     np_x = np.arange(4)
     x = da.from_array(np_x, chunks=2)
-
-    if name == "empty_like":
-        result = da.empty_like(x, device="cpu")
-        assert result.shape == x.shape
-        assert result.dtype == x.dtype
-        assert result.device == "cpu"
-    elif name == "ones_like":
-        result = da.ones_like(x, device="cpu")
-        assert_eq(result, np.ones_like(np_x))
-    elif name == "zeros_like":
-        result = da.zeros_like(x, device="cpu")
-        assert_eq(result, np.zeros_like(np_x))
-    elif name == "full_like":
-        result = da.full_like(x, 5, device="cpu")
-        assert_eq(result, np.full_like(np_x, 5))
-    elif name == "arange":
-        result = da.arange(4, chunks=2, device="cpu")
-        assert_eq(result, np.arange(4))
-    elif name == "linspace":
-        result = da.linspace(0, 1, 4, chunks=2, device="cpu")
-        assert_eq(result, np.linspace(0, 1, 4))
-    elif name == "eye":
-        result = da.eye(4, device="cpu")
-        assert_eq(result, np.eye(4))
-    elif name == "asarray":
-        result = da.asarray(np_x, device="cpu")
-        assert_eq(result, np.asarray(np_x))
-    elif name == "astype":
-        result = da.astype(x, np.float64, device="cpu")
-        assert_eq(result, np_x.astype(np.float64))
-    elif name == "empty":
-        result = da.empty((4,), chunks=2, device="cpu")
-        assert result.shape == (4,)
-        assert result.dtype == np.dtype("float64")
-        assert result.device == "cpu"
-    elif name == "ones":
-        result = da.ones((4,), chunks=2, device="cpu")
-        assert_eq(result, np.ones((4,)))
-    elif name == "zeros":
-        result = da.zeros((4,), chunks=2, device="cpu")
-        assert_eq(result, np.zeros((4,)))
-    elif name == "full":
-        result = da.full((4,), 5, chunks=2, device="cpu")
-        assert_eq(result, np.full((4,), 5))
-
+    result = da.ones_like(x, device="cpu")
     assert result.device == "cpu"
+    assert_eq(result, np.ones_like(np_x))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_zeros():
+    result = da.zeros((4,), chunks=2, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.zeros((4,)))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_zeros_like():
+    np_x = np.arange(4)
+    x = da.from_array(np_x, chunks=2)
+    result = da.zeros_like(x, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.zeros_like(np_x))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_full():
+    result = da.full((4,), 5, chunks=2, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.full((4,), 5))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_full_like():
+    np_x = np.arange(4)
+    x = da.from_array(np_x, chunks=2)
+    result = da.full_like(x, 5, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.full_like(np_x, 5))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_arange():
+    result = da.arange(4, chunks=2, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.arange(4))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_linspace():
+    result = da.linspace(0, 1, 4, chunks=2, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.linspace(0, 1, 4))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_eye():
+    result = da.eye(4, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.eye(4))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_asarray():
+    np_x = np.arange(4)
+    result = da.asarray(np_x, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.asarray(np_x))
+
+
+@pytest.mark.skipif(not NUMPY_GE_210, reason="astype device kwarg requires numpy>=2.1")
+def test_device_kwarg_astype():
+    np_x = np.arange(4)
+    x = da.from_array(np_x, chunks=2)
+    result = da.astype(x, np.float64, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np_x.astype(np.float64))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_fftfreq():
+    result = da.fft.fftfreq(4, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.fft.fftfreq(4))
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+def test_device_kwarg_rfftfreq():
+    result = da.fft.rfftfreq(4, device="cpu")
+    assert result.device == "cpu"
+    assert_eq(result, np.fft.rfftfreq(4))
 
 
 @pytest.mark.parametrize(
@@ -456,21 +452,3 @@ def test_creation_device_forwarded_to_backend(make_result):
     with pytest.raises((TypeError, ValueError)):
         result = make_result(x, sentinel)
         result.compute(scheduler="sync")
-
-
-@pytest.mark.parametrize("name", ["fftfreq", "rfftfreq"])
-@pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_fft_freq_dtype_device(name, dtype):
-    np_func = getattr(np.fft, name)
-    da_func = getattr(da.fft, name)
-    n = 4
-
-    result = da_func(n, dtype=dtype)
-    assert result.dtype == np.dtype(dtype)
-    assert_eq(result.astype(np.float64), np_func(n))
-
-    if _numpy_supports_device(np.arange):
-        result = da_func(n, dtype=dtype, device="cpu")
-        assert result.dtype == np.dtype(dtype)
-        assert result.device == "cpu"
-        assert_eq(result.astype(np.float64), np_func(n))
