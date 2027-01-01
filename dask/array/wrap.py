@@ -229,10 +229,7 @@ def full(shape, fill_value, *args, dtype=None, device=None, **kwargs):
             f"fill_value must be scalar. Received {type(fill_value).__name__} instead."
         )
     if dtype is None:
-        if hasattr(fill_value, "dtype"):
-            dtype = fill_value.dtype
-        else:
-            dtype = type(fill_value)
+        dtype = fill_value.dtype if hasattr(fill_value, "dtype") else type(fill_value)
     device_kwargs = {} if device is None else {"device": device}
     return _full(
         *args,
