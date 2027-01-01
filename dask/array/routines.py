@@ -29,7 +29,7 @@ from dask.array.core import (
     stack,
     tensordot_lookup,
 )
-from dask.array.creation import arange, diag, empty, indices, tri
+from dask.array.creation import arange, diag, empty, indices, ones_like, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
@@ -41,7 +41,6 @@ from dask.array.utils import (
     safe_wraps,
     validate_axis,
 )
-from dask.array.wrap import ones
 from dask.base import is_dask_collection, tokenize
 from dask.core import flatten
 from dask.delayed import Delayed, unpack_collections
@@ -1850,12 +1849,19 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
     args = [ar, "i"]
     out_dtype = [("values", ar.dtype)]
     if return_index:
-        args.extend([arange(ar.shape[0], dtype=np.intp, chunks=ar.chunks[0]), "i"])
+        if np.isnan(ar.shape[0]):
+            # After filtering, block lengths are only known at execution time.
+            positions = (
+                ones_like(ar, dtype=np.intp).cumsum(axis=0, method="blelloch") - 1
+            )
+        else:
+            positions = arange(ar.shape[0], dtype=np.intp, chunks=ar.chunks[0])
+        args.extend([positions, "i"])
         out_dtype.append(("indices", np.intp))
     else:
         args.extend([None, None])
     if return_counts:
-        args.extend([ones((ar.shape[0],), dtype=np.intp, chunks=ar.chunks[0]), "i"])
+        args.extend([ones_like(ar, dtype=np.intp), "i"])
         out_dtype.append(("counts", np.intp))
     else:
         args.extend([None, None])
@@ -1924,7 +1930,7 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
         # mapping of the original values.
         matches = (ar[:, None] == out["values"][None, :]).astype(np.intp)
         inverse = (matches * out["inverse"]).sum(axis=1)
-        if NUMPY_GE_200:
+        if NUMPY_GE_200 and len(orig_shape) != 1:
             inverse = inverse.reshape(orig_shape)
         result.append(inverse)
     if return_counts:
