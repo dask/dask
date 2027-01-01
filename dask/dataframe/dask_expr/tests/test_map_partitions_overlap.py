@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import warnings
 
 import numpy as np
 import pytest
@@ -35,6 +36,41 @@ def test_map_partitions(df):
 
     df2 = map_partitions(combine_x_y, df, df + 1, foo="bar")
     assert_eq(df2, df + (df + 1))
+
+
+@pytest.mark.parametrize("as_series", [False, True])
+@pytest.mark.parametrize("method", [False, True])
+def test_map_partitions_keyword_collection_broadcast(df, as_series, method):
+    other = df.x if as_series else df
+
+    def length(partition, other):
+        return len(other)
+
+    def apply(*args, **kwargs):
+        if method:
+            return df.map_partitions(length, *args, meta=("length", "int64"), **kwargs)
+        return map_partitions(length, df, *args, meta=("length", "int64"), **kwargs)
+
+    with pytest.warns(UserWarning, match="keyword argument 'other'.*whole collection"):
+        result = apply(other=other)
+    assert_eq(
+        result.compute(),
+        pd.Series([100] * 10, name="length"),
+        check_divisions=False,
+        check_index=False,
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        local = apply(other)
+        single = apply(other.repartition(npartitions=1))
+    assert_eq(
+        local,
+        pd.Series([10] * 10, name="length"),
+        check_divisions=False,
+        check_index=False,
+    )
+    assert_eq(single, result.compute(), check_divisions=False, check_index=False)
 
 
 def test_map_partitions_broadcast(df):

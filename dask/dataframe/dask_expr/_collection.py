@@ -1047,8 +1047,12 @@ Expr={expr}"""
             keywords may contain ``FrameBase`` or regular python objects.
             DataFrame-like args (both dask and pandas) must have the same
             number of partitions as ``self`` or comprise a single partition.
-            Key-word arguments, Single-partition arguments, and general
-            python-object arguments will be broadcasted to all partitions.
+            Keyword arguments, single-partition arguments, and general
+            Python objects are broadcast to all partitions. In particular,
+            Dask DataFrames and Series supplied as keyword arguments are
+            passed as whole collections, not as individual partitions.
+            Pass them positionally to
+            process them partition by partition.
         enforce_metadata : bool, default True
             Whether to enforce at runtime that the structure of the DataFrame
             produced by ``func`` actually matches the structure of ``meta``.
@@ -6257,9 +6261,11 @@ def map_partitions(
     args, kwargs :
         Arguments and keywords to pass to the function.  At least one of the
         args should be a Dask.dataframe. Arguments and keywords may contain
-        ``Scalar``, ``Delayed`` or regular python objects. DataFrame-like args
-        (both dask and pandas) will be repartitioned to align (if necessary)
-        before applying the function (see ``align_dataframes`` to control).
+        ``Scalar``, ``Delayed`` or regular Python objects. Positional
+        Dask DataFrame and Series arguments are passed partition by partition
+        (or broadcast if they have a single partition). Keyword Dask DataFrame
+        and Series arguments are passed as whole collections to each
+        partition, not aligned.
     enforce_metadata : bool, default True
         Whether to enforce at runtime that the structure of the DataFrame
         produced by ``func`` actually matches the structure of ``meta``.
@@ -6297,6 +6303,15 @@ def map_partitions(
     newkwargs = {}
     delayed_kwargs = []
     for k, v in kwargs.items():
+        if isinstance(v, FrameBase) and v.npartitions > 1:
+            warnings.warn(
+                f"map_partitions keyword argument {k!r} has multiple partitions "
+                "and will be passed as a whole collection, not partition-aligned. "
+                "Pass it positionally for partition-wise processing, or "
+                "use a single-partition positional argument for broadcasting.",
+                UserWarning,
+                stacklevel=2,
+            )
         if isinstance(v, Delayed):
             dexpr = _DelayedExpr(v)
             delayed_kwargs.append(dexpr)
