@@ -1108,3 +1108,37 @@ def test_merged_partitions_filtered():
     # Check result
     expect = a.compute().merge(b.compute(), left_on=["y"], right_on=["yy"], how="inner")
     assert_eq(result, expect, check_index=False)
+
+
+@pytest.mark.parametrize("how", ["left", "right", "inner", "outer"])
+def test_merge_named_series_operand(how):
+    pdf = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
+    pser = pd.Series([2, 3, 4], name="a")
+    df = from_pandas(pdf, npartitions=2)
+    ser = from_pandas(pser, npartitions=2)
+
+    assert_eq(
+        df.merge(ser, on="a", how=how),
+        pdf.merge(pser, on="a", how=how),
+        check_index=False,
+    )
+    assert_eq(
+        merge(ser, df, on="a", how=how),
+        pd.merge(pser, pdf, on="a", how=how),
+        check_index=False,
+    )
+    assert_eq(
+        df.merge(pser, on="a", how=how),
+        pdf.merge(pser, on="a", how=how),
+        check_index=False,
+    )
+
+
+def test_merge_unnamed_series_operand():
+    df = from_pandas(pd.DataFrame({"a": [1, 2, 3]}), npartitions=2)
+    ser = from_pandas(pd.Series([2, 3, 4]), npartitions=2)
+
+    with pytest.raises(ValueError, match="Cannot merge a Series without a name"):
+        df.merge(ser, left_on="a", right_index=True)
+    with pytest.raises(ValueError, match="Cannot merge a Series without a name"):
+        merge(ser, df, left_index=True, right_on="a")
