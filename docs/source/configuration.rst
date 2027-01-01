@@ -46,6 +46,12 @@ Note that the ``get`` function treats underscores and hyphens identically.
 For example, ``dask.config.get("temporary-directory")`` is equivalent to
 ``dask.config.get("temporary_directory")``.
 
+This equivalence applies to each part of a dotted key. For example,
+``dask.config.get("optimization.fuse.ave_width")`` looks up
+``ave-width``. If you retrieve the entire dictionary with
+``dask.config.get("optimization.fuse")``, use the stored spelling
+(``"ave-width"``) when indexing that dictionary.
+
 Values like ``"128 MiB"`` and ``"10s"`` are parsed using the functions in
 :ref:`api.utilities`.
 
