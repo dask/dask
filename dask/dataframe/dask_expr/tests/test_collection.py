@@ -2154,6 +2154,37 @@ def test_columns_setter(df, pdf):
         df.columns = [1, 2, 3]
 
 
+@pytest.mark.parametrize("axis", [1, "columns"])
+def test_set_axis_columns(df, pdf, axis):
+    result = df.set_axis(["a", "b"], axis=axis)
+    expected = pdf.set_axis(["a", "b"], axis=axis)
+    assert_eq(result, expected)
+    # Original frame should not be mutated
+    assert list(df.columns) == list(pdf.columns)
+
+
+def test_set_axis_index_types(df, pdf):
+    idx = pd.Index(["a", "b"], name="cols")
+    assert_eq(df.set_axis(idx, axis=1), pdf.set_axis(idx, axis=1))
+
+    midx = pd.MultiIndex.from_tuples([("a", 1), ("b", 2)])
+    assert_eq(df.set_axis(midx, axis=1), pdf.set_axis(midx, axis=1))
+
+    assert_eq(
+        df.set_axis((c for c in ["a", "b"]), axis=1),
+        pdf.set_axis((c for c in ["a", "b"]), axis=1),
+    )
+
+
+def test_set_axis_errors(df):
+    with pytest.raises(NotImplementedError, match="set_axis currently only works"):
+        df.set_axis(range(len(df)))
+    with pytest.raises(NotImplementedError, match="set_axis currently only works"):
+        df.set_axis(range(len(df)), axis="index")
+    with pytest.raises(ValueError, match="Length mismatch"):
+        df.set_axis(["a", "b", "c"], axis=1)
+
+
 def test_contains(df):
     assert "x" in df
     with pytest.raises(NotImplementedError, match="Using 'in' to test for membership"):

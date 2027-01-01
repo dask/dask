@@ -3318,6 +3318,20 @@ class DataFrame(FrameBase):
             raise ValueError("Cannot rename index.")
         return new_collection(expr.RenameFrame(self, columns=columns))
 
+    @derived_from(pd.DataFrame, ua_args=["copy"])
+    def set_axis(self, labels, *, axis=0):
+        axis = _validate_axis(axis)
+        if axis == 0:
+            raise NotImplementedError(
+                "set_axis currently only works for axis=1 or 'columns'"
+            )
+        if not isinstance(labels, (pd.Index, list, tuple)):
+            labels = list(labels)
+        if len(labels) != len(self.columns):
+            # surface pandas error
+            self._meta.set_axis(labels, axis=1)
+        return new_collection(expr.ColumnsSetter(self, labels))
+
     @derived_from(pd.DataFrame)
     def squeeze(self, axis=None):
         if axis in [None, 1]:
