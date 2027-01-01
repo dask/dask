@@ -9,6 +9,7 @@ import pickle
 import re
 import sys
 import traceback
+import types
 import uuid
 import warnings
 from bisect import bisect
@@ -1776,6 +1777,47 @@ class Array(DaskMethodsMixin):
 
         return da_func(*args, **kwargs)
 
+    def __array_namespace__(
+        self, /, *, api_version: str | None = None
+    ) -> types.ModuleType:
+        """Return the `Array API <https://data-apis.org/array-api/>`_ namespace for
+        dask.array.
+
+        Parameters
+        ----------
+        api_version : str, optional
+            The Array API specification version, in ``'YYYY.MM'`` format. If ``None``,
+            the namespace for the latest supported version is returned. Only
+            :data:`dask.array.__array_api_version__` is supported.
+
+        Returns
+        -------
+        module
+            The :mod:`dask.array` module.
+
+        Raises
+        ------
+        ValueError
+            If ``api_version`` is unsupported.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.__array_namespace__() is da
+        True
+        >>> x.__array_namespace__(api_version="2025.12") is da
+        True
+        """
+        import dask.array as da
+
+        if api_version not in (None, da.__array_api_version__):
+            raise ValueError(
+                f"Unsupported Array API version: {api_version!r}. "
+                f"Supported version is {da.__array_api_version__!r}."
+            )
+        return da
+
     @property
     def _elemwise(self):
         return elemwise
@@ -2197,7 +2239,49 @@ class Array(DaskMethodsMixin):
 
     @property
     def T(self):
+        """Shorthand for .transpose()"""
         return self.transpose()
+
+    @property
+    def mT(self):
+        """Transpose of a matrix (or a stack of matrices).
+
+        For an array of shape ``(..., M, N)``, the returned array has shape
+        ``(..., N, M)``, with the last two axes swapped. For a 2D array this
+        is equivalent to ``.T``.
+
+        Returns
+        -------
+        Array
+            Array whose last two axes are transposed.
+
+        Raises
+        ------
+        ValueError
+            If the array has fewer than two dimensions.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.arange(6, chunks=2).reshape((2, 3))
+        >>> x.mT.shape
+        (3, 2)
+        >>> x.mT.compute()
+        array([[0, 3],
+               [1, 4],
+               [2, 5]])
+        >>> y = da.arange(24, chunks=6).reshape((2, 3, 4))
+        >>> y.mT.shape
+        (2, 4, 3)
+
+        See Also
+        --------
+        dask.array.matrix_transpose : equivalent function
+        dask.array.Array.T : reverse the order of all axes
+        """
+        from dask.array.routines import matrix_transpose
+
+        return matrix_transpose(self)
 
     def transpose(self, *axes):
         """Reverse or permute the axes of an array. Return the modified array.

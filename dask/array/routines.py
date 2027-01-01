@@ -2064,11 +2064,13 @@ def ravel(array_like):
 
 @derived_from(np)
 def expand_dims(a, axis):
-    if type(axis) not in (tuple, list):
+    if not isinstance(axis, (tuple, list)):
         axis = (axis,)
 
     out_ndim = len(axis) + a.ndim
     axis = validate_axis(axis, out_ndim)
+    if len(axis) != len(set(axis)):
+        raise ValueError("duplicate axes not allowed")
 
     shape_it = iter(a.shape)
     shape = [1 if ax in axis else next(shape_it) for ax in range(out_ndim)]

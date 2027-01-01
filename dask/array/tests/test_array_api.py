@@ -1,13 +1,122 @@
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 import pytest
 
 import dask.array as da
+from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.utils import assert_eq
+from dask.base import tokenize
 
 
 def test_array_api_version():
     assert da.__array_api_version__ == "2025.12"
+
+
+@pytest.mark.parametrize("shape,chunks", [((2, 3), (1, 2)), ((2, 3, 4), (1, 2, 2))])
+def test_array_mT(shape, chunks):
+    np_x = np.arange(np.prod(shape)).reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+
+    result = x.mT
+    expected = np.swapaxes(np_x, -1, -2)
+
+    assert result.shape == expected.shape
+    assert result.chunks == (*x.chunks[:-2], x.chunks[-1], x.chunks[-2])
+    assert result.dtype == x.dtype
+    assert_eq(result, expected)
+    assert_eq(result.mT, x)
+
+
+def test_array_mT_2d_equivalent_to_T():
+    np_x = np.arange(12).reshape((3, 4))
+    x = da.from_array(np_x, chunks=(2, 2))
+
+    assert_eq(x.mT, x.T)
+    assert_eq(x.mT, np_x.T)
+
+
+def test_array_mT_keys_and_tokenization():
+    np_x = np.arange(24).reshape((2, 3, 4))
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    result = x.mT
+
+    assert result.numblocks == (2, 2, 2)
+    assert result.__dask_keys__() == [
+        [[(result.name, i, j, k) for k in range(2)] for j in range(2)] for i in range(2)
+    ]
+    assert result.name == x.mT.name
+    assert tokenize(result) == tokenize(x.mT)
+    assert result.compute(scheduler="sync").shape == (2, 4, 3)
+
+
+@pytest.mark.parametrize("shape", [(), (4,)])
+def test_array_mT_invalid_ndim(shape):
+    x = da.ones(shape, chunks=2)
+    with pytest.raises(ValueError, match="at least 2-dimensional"):
+        _ = x.mT
+
+
+def test_array_mT_preserves_meta():
+    np_x = np.ma.masked_array(
+        np.arange(12).reshape((3, 4)),
+        mask=np.arange(12).reshape((3, 4)) % 3 == 0,
+    )
+    x = da.from_array(np_x, chunks=(2, 2))
+
+    result = x.mT
+
+    assert isinstance(result._meta, np.ma.MaskedArray)
+    assert isinstance(result.compute(scheduler="sync"), np.ma.MaskedArray)
+    assert_eq(result, np.swapaxes(np_x, -1, -2))
+
+
+def test_array_mT_preserves_sparse_backend():
+    sparse = pytest.importorskip("sparse")
+    np_x = np.arange(12, dtype=float).reshape((3, 4))
+    x = da.from_array(sparse.COO.from_numpy(np_x), chunks=(2, 2))
+
+    result = x.mT
+
+    assert isinstance(result._meta, sparse.COO)
+    assert isinstance(result.compute(scheduler="sync"), sparse.COO)
+    assert_eq(result, np_x.T)
+
+
+def test_array_namespace():
+    x = da.ones(3, chunks=3)
+
+    assert x.__array_namespace__() is da
+    assert x.__array_namespace__(api_version=None) is da
+    assert x.__array_namespace__(api_version="2025.12") is da
+    assert x.__array_namespace__(api_version=da.__array_api_version__) is da
+
+
+def test_array_namespace_signature():
+    sig = inspect.signature(da.Array.__array_namespace__)
+    assert list(sig.parameters) == ["self", "api_version"]
+    assert sig.parameters["self"].kind is inspect.Parameter.POSITIONAL_ONLY
+    assert sig.parameters["api_version"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert sig.parameters["api_version"].default is None
+
+
+def test_array_namespace_api_version_keyword_only():
+    x = da.ones(3, chunks=3)
+
+    with pytest.raises(TypeError):
+        x.__array_namespace__("2025.12")
+
+
+@pytest.mark.parametrize(
+    "api_version", ["2024.12", "1999.01", "", "invalid", 2025, object()]
+)
+def test_array_namespace_invalid_version(api_version):
+    x = da.ones(3, chunks=3)
+
+    with pytest.raises(ValueError, match="Unsupported Array API version"):
+        x.__array_namespace__(api_version=api_version)
 
 
 def test_array_namespace_info_basic():
@@ -124,3 +233,12 @@ def test_array_namespace_info_dtypes_returns_copy():
     result = info.dtypes()
     result.pop("bool")
     assert "bool" in info.dtypes()
+
+
+def test_isdtype():
+    if NUMPY_GE_200:
+        assert da.isdtype is np.isdtype
+        assert "isdtype" in da.__all__
+    else:
+        assert not hasattr(da, "isdtype")
+        assert "isdtype" not in da.__all__
