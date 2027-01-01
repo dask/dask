@@ -938,6 +938,9 @@ def sort(x, /, *, axis=-1, descending=False, stable=True):
     oversized chunks. This can be very memory-intensive and may cause
     out-of-memory errors for large arrays.
 
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
+
     Examples
     --------
     >>> import dask.array as da
@@ -989,6 +992,9 @@ def argsort(x, /, *, axis=-1, descending=False, stable=True):
     single chunk; other axes may also be rechunked automatically to avoid
     oversized chunks. This can be very memory-intensive and may cause
     out-of-memory errors for large arrays.
+
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
 
     Examples
     --------

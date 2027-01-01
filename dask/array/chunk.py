@@ -444,6 +444,7 @@ def getitem(obj, index):
 
 
 def sort_chunk(a, descending, stable):
+    """Sort a single chunk along its last axis."""
     kind = "stable" if stable else None
     if descending:
         # Reverse before sorting stably so equal elements keep their original
@@ -455,6 +456,7 @@ def sort_chunk(a, descending, stable):
 
 
 def argsort_chunk(a, descending, stable):
+    """Return indices sorting a single chunk along its last axis."""
     kind = "stable" if stable else None
     if not descending:
         return np.argsort(a, axis=-1, kind=kind)
