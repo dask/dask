@@ -218,7 +218,8 @@ def _shuffle(chunks, indexer, axis, in_name, out_name, token):
 
     intermediates = {}
     merges = {}
-    dtype = np.min_scalar_type(max(*chunks[axis], chunk_size_limit))
+    # Takers index the input.
+    dtype = np.min_scalar_type(sum(chunks[axis]))
     split_name = f"shuffle-split-{token}"
     slices = [slice(None)] * len(chunks)
     split_name_suffixes = count()
@@ -231,7 +232,9 @@ def _shuffle(chunks, indexer, axis, in_name, out_name, token):
     }
     for new_chunk_idx, new_chunk_taker in enumerate(new_chunks):
         new_chunk_taker = np.array(new_chunk_taker)
-        sorter = np.argsort(new_chunk_taker).astype(dtype)
+        # Repeated indices can make an output chunk longer than the input.
+        sorter_dtype = np.min_scalar_type(len(new_chunk_taker) - 1)
+        sorter = np.argsort(new_chunk_taker).astype(sorter_dtype)
         sorter_key = None
 
         sorted_array = new_chunk_taker[sorter]
