@@ -1455,69 +1455,8 @@ def concatenate_array_chunks(x):
     return Array(graph, name, chunks=(chunks,), dtype=x.dtype)
 
 
-def setitem_array(out_name, array, indices, value):
-    """Master function for array assignment.
-
-    This function, that is intended to be called by
-    `Array.__setitem__`, creates a new dask that assigns values to
-    each block that is touched by the indices, leaving other blocks
-    unchanged.
-
-    Each block that overlaps the indices is assigned from the
-    appropriate part of the assignment value. The dasks of these value
-    parts are included in the output dask dictionary, as are the dasks
-    of any 1-d dask array indices. This ensures that the dask array
-    assignment value and any dask array indices are not computed until
-    the `Array.__setitem__` operation is computed.
-
-    The part of the assignment value applies to block is created as a
-    "getitem" slice of the full assignment value.
-
-    Parameters
-    ----------
-    out_name : `str`
-        The dask variable output name.
-    array : dask array
-        The dask array that is being assigned to.
-    indices : numpy-style indices
-        Indices to array defining the elements to be assigned.
-    value : dask array
-        The assignment value, i.e. the values which will be assigned
-        to elements of array.
-
-    Returns
-    -------
-    dsk : `dict`
-        A dictionary where the keys are new unique tokens for each
-        block of the form
-
-            (out_name, dim_index[, dim_index[, ...]])
-
-       and the values are either
-
-            (key,)
-
-        or
-
-            (setitem, key, v_key, block_indices)
-
-        where key is an existing top-level dask key of array.
-
-        The first case occurs when the block represented by key does
-        not overlap the indices.
-
-        The second case occurs when the block represented by key does
-        overlap the indices. setitem is the chunk assignment function;
-        v_key is the dask key of the part of the assignment value
-        that corresponds to the block; and block_indices are the
-        assignment indices that apply to the block.
-
-        The dictionary also includes any additional key/value pairs
-        needed to define v_key, as well as any any additional
-        key/value pairs needed to define dask keys contained in the
-        block_indices list as references to dask array indices.
-
-    """
+def _setitem_array(out_name, array, indices, value):
+    """Build the ``setitem`` layer dictionary and dependent collections."""
 
     @functools.lru_cache
     def block_index_from_1d_index(dim, loc0, loc1, is_bool):
@@ -1579,8 +1518,9 @@ def setitem_array(out_name, array, indices, value):
         if is_dask_collection(i):
             # Return dask key instead of dask array
             i = concatenate_array_chunks(i)
-            dsk.update(dict(i.dask))
-            i = next(flatten(i.__dask_keys__()))
+            key = next(flatten(i.__dask_keys__()))
+            key_collections[key] = i
+            return key
 
         return i
 
@@ -1833,6 +1773,8 @@ def setitem_array(out_name, array, indices, value):
 
     # Create a new "setitem" dask entry for each block in the array
     dsk = {}
+    deps = []
+    key_collections = {}
     out_name = (out_name,)
     for in_key, locations in zip(in_keys, array_locations):
         # Now loop round each block dimension.
@@ -2002,10 +1944,12 @@ def setitem_array(out_name, array, indices, value):
         v = concatenate_array_chunks(v)
         v_key = next(flatten(v.__dask_keys__()))
 
-        # Insert into the output dask dictionary the dask of the part
-        # of assignment value for this block (not minding when we
-        # overwrite any existing keys as the values will be the same).
-        dsk = merge(dict(v.dask), dsk)
+        # Record the collections referenced by this block so HighLevelGraph
+        # can declare layer dependencies without inlining existing layers.
+        deps.append(v)
+        for bi in block_indices:
+            if isinstance(bi, tuple) and bi in key_collections:
+                deps.append(key_collections[bi])
 
         # Define the assignment function for this block.
         dsk[out_key] = (setitem, in_key, v_key, block_indices)
@@ -2015,6 +1959,77 @@ def setitem_array(out_name, array, indices, value):
     n_preceding_from_1d_bool_index.cache_clear()
     value_indices_from_1d_int_index.cache_clear()
 
+    if dsk:
+        deps.insert(0, array)
+    return dsk, deps
+
+
+def setitem_array(out_name, array, indices, value):
+    """Master function for array assignment.
+
+    This function, that is intended to be called by
+    `Array.__setitem__`, creates a new dask that assigns values to
+    each block that is touched by the indices, leaving other blocks
+    unchanged.
+
+    Each block that overlaps the indices is assigned from the
+    appropriate part of the assignment value. The dasks of these value
+    parts are included in the output dask dictionary, as are the dasks
+    of any 1-d dask array indices. This ensures that the dask array
+    assignment value and any dask array indices are not computed until
+    the `Array.__setitem__` operation is computed.
+
+    The part of the assignment value applies to block is created as a
+    "getitem" slice of the full assignment value.
+
+    Parameters
+    ----------
+    out_name : `str`
+        The dask variable output name.
+    array : dask array
+        The dask array that is being assigned to.
+    indices : numpy-style indices
+        Indices to array defining the elements to be assigned.
+    value : dask array
+        The assignment value, i.e. the values which will be assigned
+        to elements of array.
+
+    Returns
+    -------
+    dsk : `dict`
+        A dictionary where the keys are new unique tokens for each
+        block of the form
+
+            (out_name, dim_index[, dim_index[, ...]])
+
+       and the values are either
+
+            (key,)
+
+        or
+
+            (setitem, key, v_key, block_indices)
+
+        where key is an existing top-level dask key of array.
+
+        The first case occurs when the block represented by key does
+        not overlap the indices.
+
+        The second case occurs when the block represented by key does
+        overlap the indices. setitem is the chunk assignment function;
+        v_key is the dask key of the part of the assignment value
+        that corresponds to the block; and block_indices are the
+        assignment indices that apply to the block.
+
+        The dictionary also includes any additional key/value pairs
+        needed to define v_key, as well as any any additional
+        key/value pairs needed to define dask keys contained in the
+        block_indices list as references to dask array indices.
+
+    """
+    dsk, deps = _setitem_array(out_name, array, indices, value)
+    if len(deps) > 1:
+        return merge(*(dict(dep.dask) for dep in deps[1:]), dsk)
     return dsk
 
 
