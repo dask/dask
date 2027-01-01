@@ -31,7 +31,13 @@ import dask.bag as db
 from dask import compute, delayed, persist
 from dask.base import compute_as_if_collection, get_scheduler
 from dask.delayed import Delayed
-from dask.utils import get_named_args, get_scheduler_lock, tmpdir, tmpfile
+from dask.utils import (
+    SerializableLock,
+    get_named_args,
+    get_scheduler_lock,
+    tmpdir,
+    tmpfile,
+)
 from dask.utils_test import inc
 
 if "should_check_state" in get_named_args(gen_cluster):
@@ -365,6 +371,37 @@ def test_zarr_distributed_roundtrip(c, zarr):
         a2 = da.from_zarr(d)
         da.assert_eq(a, a2, scheduler=c)
         assert a2.chunks == a.chunks
+
+
+def test_zarr_store_serializable_lock_distributed(c, zarr):
+    np = pytest.importorskip("numpy")
+    da = pytest.importorskip("dask.array")
+
+    with tmpdir() as d:
+        data = da.random.random((3, 4), chunks=(2, 2))[np.array([0, 2]), :]
+        if Version(zarr.__version__) < Version("3.0.0.a0"):
+            store = zarr.storage.DirectoryStore(d)
+        else:
+            store = zarr.storage.LocalStore(d, read_only=False)
+        arr = zarr.open_array(
+            store=store,
+            shape=data.shape,
+            chunks=(2, 4),
+            dtype=data.dtype,
+            mode="w",
+        )
+        lock = SerializableLock()
+        result = da.store(data, arr, lock=lock, compute=False)
+        locks = [
+            task.kwargs["lock"]
+            for task in result.dask.values()
+            if "lock" in getattr(task, "kwargs", {})
+        ]
+        assert locks
+        assert all(isinstance(lock, distributed.lock.Lock) for lock in locks)
+        assert locks[0].name == f"SerializableLock-{lock.token}"
+        result.compute(scheduler=c)
+        da.assert_eq(data, da.from_zarr(store), scheduler=c)
 
 
 def test_zarr_distributed_with_explicit_directory_store(c, zarr):
