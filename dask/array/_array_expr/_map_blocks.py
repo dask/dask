@@ -8,7 +8,12 @@ from numbers import Number
 from toolz import concat
 
 from dask.array._array_expr._collection import Array, blockwise
-from dask.array.core import _pass_extra_kwargs, apply_and_enforce, apply_infer_dtype
+from dask.array.core import (
+    _map_blocks_indices,
+    _pass_extra_kwargs,
+    apply_and_enforce,
+    apply_infer_dtype,
+)
 from dask.array.utils import compute_meta
 from dask.layers import ArrayBlockIdDep, ArrayValuesDep
 from dask.utils import cached_cumsum, funcname, has_keyword
@@ -319,6 +324,17 @@ def map_blocks(
                 f"but output is {ndim_out}d)."
             )
         drop_axis = [i % ndim_out for i in drop_axis]
+        argpairs = [
+            (
+                arr,
+                (
+                    _map_blocks_indices(arr.ndim, ndim_out, drop_axis)
+                    if isinstance(arr, Array)
+                    else ind
+                ),
+            )
+            for arr, ind in argpairs
+        ]
         out_ind = tuple(x for i, x in enumerate(out_ind) if i not in drop_axis)
     if new_axis is None and chunks is not None and len(out_ind) < len(chunks):
         new_axis = range(len(chunks) - len(out_ind))
