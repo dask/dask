@@ -32,6 +32,7 @@ from dask.array.core import (
     Array,
     BlockView,
     PerformanceWarning,
+    _iter_slices_from_chunks,
     blockdims_from_blockshape,
     broadcast_chunks,
     broadcast_shapes,
@@ -50,6 +51,7 @@ from dask.array.core import (
     normalize_chunks,
     normalize_chunks_cached,
     optimize,
+    slices_from_chunks,
     stack,
     store,
 )
@@ -315,6 +317,21 @@ def test_blockwise_1_in_shape_III():
         concatenate=True,
         dtype=float,
     ).compute()
+
+
+def test_slices_from_chunks() -> None:
+    chunks = ((2, 1), (0, 3))
+    expected = [
+        (slice(0, 2), slice(0, 0)),
+        (slice(0, 2), slice(0, 3)),
+        (slice(2, 3), slice(0, 0)),
+        (slice(2, 3), slice(0, 3)),
+    ]
+    slices = _iter_slices_from_chunks(chunks)
+    assert iter(slices) is slices
+    assert list(slices) == expected
+    assert slices_from_chunks(chunks) == expected
+    assert slices_from_chunks(()) == [()]
 
 
 def test_concatenate3_on_scalars():
