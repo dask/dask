@@ -712,7 +712,9 @@ def test_sort_argsort_stable(descending):
     x = np.array([1, 1, 0, 2, 2, 0])
     d = da.from_array(x, chunks=2)
 
-    expected_order = np.array([3, 4, 0, 1, 2, 5] if descending else [2, 5, 0, 1, 3, 4])
+    expected_order = np.array(
+        [3, 4, 0, 1, 2, 5] if descending else [2, 5, 0, 1, 3, 4], dtype=np.intp
+    )
     assert_eq(da.argsort(d, descending=descending, stable=True), expected_order)
     expected_values = x[expected_order]
     assert_eq(da.sort(d, descending=descending, stable=True), expected_values)
