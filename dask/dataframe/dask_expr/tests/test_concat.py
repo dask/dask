@@ -13,6 +13,7 @@ from dask.dataframe.dask_expr import (
     from_dict,
     from_pandas,
 )
+from dask.dataframe.dask_expr._describe import DescribeNumeric
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq
 
 # Set DataFrame backend for this module
@@ -403,3 +404,210 @@ def test_concat_optimize_project(axis, interleave_partitions):
     assert (
         optimized_project.optimize()._name == concatenated[["a", "c"]].optimize()._name
     )
+
+
+@pytest.fixture(params=[1, 2, 4])
+def misaligned(request):
+    # The two indexes only overlap partially
+    pdf1 = pd.DataFrame({"a": [1, 2, 3, 4], "b": 1}, index=[0, 1, 2, 3])
+    pdf2 = pd.DataFrame({"c": [1.0, 2.0, 3.0, 4.0], "d": 1}, index=[2, 3, 4, 5])
+    npartitions = request.param
+    return (
+        pdf1,
+        pdf2,
+        from_pandas(pdf1, npartitions=npartitions),
+        from_pandas(pdf2, npartitions=npartitions),
+    )
+
+
+@pytest.mark.parametrize("join", ["inner", "outer"])
+@pytest.mark.parametrize(
+    "select",
+    [
+        lambda x, y: [x[[]], y],
+        lambda x, y: [x, y[[]]],
+        lambda x, y: [x[[]], y[[]]],
+        lambda x, y: [x[[]], y.c],
+        lambda x, y: [x.a, y[[]]],
+    ],
+)
+def test_concat_axis_one_no_columns_keeps_index(misaligned, join, select):
+    # https://github.com/dask/dask/issues/12935
+    pdf1, pdf2, df1, df2 = misaligned
+    result = concat(select(df1, df2), axis=1, join=join)
+    expected = pd.concat(select(pdf1, pdf2), axis=1, join=join)
+    assert_eq(result, expected)
+
+
+@pytest.mark.parametrize("join", ["inner", "outer"])
+@pytest.mark.parametrize("columns", ["a", "c", ["a"], ["c"], ["b", "a"], []])
+@pytest.mark.parametrize("series", [True, False])
+def test_concat_axis_one_projection_keeps_index(misaligned, join, columns, series):
+    pdf1, pdf2, df1, df2 = misaligned
+    if series:
+        pdf2, df2 = pdf2.c, df2.c
+    result = concat([df1, df2], axis=1, join=join)[columns]
+    expected = pd.concat([pdf1, pdf2], axis=1, join=join)[columns]
+    assert_eq(result, expected)
+
+
+@pytest.mark.parametrize("join", ["inner", "outer"])
+@pytest.mark.parametrize(
+    "func",
+    [
+        lambda df: df[df.a > 2],
+        lambda df: df.rename_axis(index="other"),
+        lambda df: df.loc[1:2],
+    ],
+)
+def test_concat_axis_one_projection_same_parent(misaligned, join, func):
+    # Both inputs come from the same frame but have a different index
+    pdf, _, df, _ = misaligned
+    result = concat([func(df)[["a"]], df[["b"]]], axis=1, join=join)
+    expected = pd.concat([func(pdf)[["a"]], pdf[["b"]]], axis=1, join=join)
+    assert_eq(result["a"], expected["a"])
+    assert_eq(result["b"], expected["b"])
+
+
+def test_concat_axis_one_projection_new_index():
+    pdf = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}, index=[2, 3, 4])
+    df = from_pandas(pdf, npartitions=1)
+    for func in [
+        lambda df: df.a.reset_index(drop=True),
+        lambda df: (df.index + 1).to_frame(name="a"),
+        lambda df: df.a.rename(lambda x: x + 1),
+        # The union of two different indexes
+        lambda df: (df.a[df.a > 2] + df.a[df.a < 2]).rename("a"),
+        lambda df: (df.a[df.a < 2] + df.a[df.a > 2]).rename("a"),
+    ]:
+        result = concat([func(df), df[["b"]]], axis=1)
+        expected = pd.concat([func(pdf), pdf[["b"]]], axis=1)
+        assert_eq(result["a"], expected["a"])
+        assert_eq(result["b"], expected["b"])
+
+
+def test_concat_axis_one_projection_add_prefix():
+    pdf = pd.DataFrame({"a": [1, 2], "b": [3, 4]}, index=["p", "q"])
+    df = from_pandas(pdf, npartitions=2)
+    result = concat([df.a.add_prefix("x"), df[["b"]]], axis=1)["b"]
+    expected = pd.concat([pdf.a.add_prefix("x"), pdf[["b"]]], axis=1)["b"]
+    assert_eq(result, expected)
+
+
+def test_concat_axis_one_projection_drops_shared_index(misaligned):
+    _, _, df1, df2 = misaligned
+    unused = [
+        df1[["b"]] * 2,
+        df1[["b"]].cumsum(),
+        (df1.b + df1.b.sum()).rename("e"),
+        df1[["b"]].optimize(fuse=False),
+    ]
+    for frame in unused:
+        result = concat([df1.a + 1, frame, df2], axis=1)[["a", "c", "d"]]
+        expected = concat([df1.a + 1, df2], axis=1)
+        assert result.simplify()._name == expected.simplify()._name
+
+    # A single frame is enough to keep the index
+    result = concat([df1[["a"]], df1[["b"]], df2], axis=1)[["c", "d"]]
+    expected = concat([df1[[]], df2], axis=1)
+    assert result.simplify()._name == expected.simplify()._name
+
+
+def test_projection_describe_mode():
+    pdf = pd.DataFrame(
+        {
+            "x": [1, 1, 2, 3],
+            "y": [1.0, 2.0, 3.0, 4.0],
+            "t": pd.date_range("2020-01-01", periods=4),
+        }
+    )
+    df = from_pandas(pdf, npartitions=2)
+
+    # Only compute what was selected if the statistics are the same
+    result = df[["x", "y"]].describe()["x"].simplify()
+    assert len(list(result.expr.find_operations(DescribeNumeric))) == 1
+    # There is no std for datetimes
+    assert "std" in df.describe()["t"].compute().index
+
+    # Every value of y is a mode
+    assert_eq(df[["x", "y"]].mode()["x"], pdf[["x", "y"]].mode()["x"])
+
+
+def test_concat_axis_one_series_with_empty_partitions():
+    pser = pd.Series([1, 2, 3, 4], index=[0, 1, 8, 9], name="s")
+    pdf = pd.DataFrame({"x": [1, 2, 3, 4]}, index=[0, 1, 8, 9])
+    ser, df = from_pandas(pser, npartitions=2), from_pandas(pdf, npartitions=2)
+    result = concat([ser, df[df.x > 3]], axis=1)["s"]
+    expected = pd.concat([pser, pdf[pdf.x > 3]], axis=1)["s"]
+    assert_eq(result, expected)
+
+
+def test_concat_axis_one_single_partition_divisions():
+    pdf1 = pd.DataFrame({"a": [1, 2]}, index=[1, 2])
+    pdf2 = pd.DataFrame({"b": range(6)})
+    pdf3 = pd.DataFrame({"c": range(6)})
+    df1, df2 = from_pandas(pdf1, npartitions=1), from_pandas(pdf2, npartitions=1)
+    df3 = from_pandas(pdf3, npartitions=2)
+    result = concat([df1, df2], axis=1)
+    assert result.divisions == result.optimize().divisions == (0, 5)
+    # The outer concat repartitions based on the divisions of the inner one
+    expected = pd.concat([pd.concat([pdf1, pdf2], axis=1), pdf3], axis=1)
+    assert_eq(concat([result, df3], axis=1), expected)
+
+
+@pytest.mark.parametrize("npartitions", [1, 2])
+def test_concat_axis_one_empty_pandas(npartitions):
+    pdf = pd.DataFrame({"a": [1, 2, 3]})
+    df = from_pandas(pdf, npartitions=npartitions)
+    assert_eq(concat([pd.DataFrame(), df], axis=1), pdf)
+    assert_eq(concat([df, pd.DataFrame()], axis=1), pdf)
+
+
+def test_concat_axis_one_all_empty_pandas():
+    result = concat([pd.DataFrame(), pd.DataFrame()], axis=1)
+    assert_eq(result, pd.DataFrame(), check_index_type=False)
+
+
+@pytest.mark.filterwarnings("ignore:Sorting by default")
+def test_concat_axis_one_projection_to_timestamp():
+    pdf = pd.DataFrame(
+        {"a": [1, 2], "b": [3, 4]}, index=pd.period_range("2020", periods=2, freq="D")
+    )
+    df = from_pandas(pdf, npartitions=1)
+
+    def func(df, m):
+        frames = [df[["a"]].to_timestamp(), df[["b"]].to_timestamp(how="end")]
+        return m(frames, axis=1)["a"]
+
+    assert_eq(func(df, concat), func(pdf, pd.concat))
+
+
+def test_concat_axis_one_projection_assigned_index():
+    pdf = pd.DataFrame({"a": [1, 2], "b": [3, 4], "i": [7, 8]})
+    df = from_pandas(pdf, npartitions=1)
+
+    def func(df, m):
+        renamed = df[["a"]].copy()
+        renamed.index = df.i
+        return m([renamed, df[["b"]]], axis=1)["b"]
+
+    # Assigning an index doesn't update the divisions
+    assert_eq(func(df, concat), func(pdf, pd.concat), check_divisions=False)
+
+
+def test_concat_axis_one_projection_combined_index():
+    pdf = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}, index=[2, 3, 4])
+    df = from_pandas(pdf, npartitions=1)
+
+    def func(df, m, left, right):
+        combined = (left(df).a + right(df).a).rename("c")
+        return m([left(df)[["b"]], combined], axis=1)["b"]
+
+    def low(df):
+        return df[df.a < 2]
+
+    def high(df):
+        return df[df.a > 2]
+
+    assert_eq(func(df, concat, low, high), func(pdf, pd.concat, low, high))
+    assert_eq(func(df, concat, high, low), func(pdf, pd.concat, high, low))

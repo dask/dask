@@ -17,12 +17,20 @@ from dask.dataframe.dask_expr._expr import (
     ToFrame,
     are_co_aligned,
     determine_column_projection,
+    index_source,
 )
 from dask.dataframe.dask_expr._util import _convert_to_list
 from dask.dataframe.dispatch import make_meta, meta_nonempty
 from dask.dataframe.multi import concat_and_check
 from dask.dataframe.utils import check_meta, strip_unknown_categories
 from dask.utils import apply, is_dataframe_like, is_series_like
+
+
+def _single_partition_divisions(dfs):
+    if not all(df.known_divisions for df in dfs):
+        return (None, None)
+    divisions = set(flatten([df.divisions for df in dfs], container=tuple))
+    return min(divisions), max(divisions)
 
 
 class Concat(Expr):
@@ -58,11 +66,11 @@ class Concat(Expr):
 
     @functools.cached_property
     def _meta(self):
-        # ignore DataFrame without columns to avoid dtype upcasting
+        # ignore DataFrame without columns to avoid dtype upcasting along axis 0
         filtered = [
             meta_nonempty(df._meta)
             for df in self._frames
-            if df.ndim < 2 or len(df._meta.columns) > 0
+            if self.axis == 1 or df.ndim < 2 or len(df._meta.columns) > 0
         ]
         if len(filtered) == 0:
             return make_meta(meta_nonempty(self._frames[0]._meta))
@@ -84,10 +92,7 @@ class Concat(Expr):
         if self.axis == 1:
             if self._are_co_aligned_or_single_partition:
                 if {df.npartitions for df in self._frames} == {1}:
-                    divisions = set(
-                        flatten([e.divisions for e in dfs], container=tuple)
-                    )
-                    return min(divisions), max(divisions)
+                    return _single_partition_divisions(dfs)
                 return dfs[0].divisions
             elif self._all_known_divisions:
                 divisions = list(unique(merge_sorted(*[df.divisions for df in dfs])))
@@ -135,9 +140,13 @@ class Concat(Expr):
 
     @functools.cached_property
     def _are_co_aligned_or_single_partition(self):
-        return are_co_aligned(*self._frames) or {
-            df.npartitions for df in self._frames
-        } == {1}
+        if {df.npartitions for df in self._frames} == {1}:
+            return True
+        # Co-aligned frames can have different partitions, e.g. after ``loc``
+        return (
+            are_co_aligned(*self._frames)
+            and len({tuple(df.divisions) for df in self._frames}) == 1
+        )
 
     def _lower(self):
         dfs = self._frames
@@ -262,16 +271,28 @@ class Concat(Expr):
             ):
                 return
 
-            frames = [
-                (
-                    frame[cols]
-                    if set(cols) != set(get_columns_or_name(frame))
-                    or len(cols) != len(get_columns_or_name(frame))
-                    else frame
-                )
-                for frame, cols in zip(self._frames, columns_frame)
-                if len(cols) > 0
-            ]
+            index_sources = set()
+            if self.axis == 1:
+                index_sources = {
+                    index_source(frame)
+                    for frame, cols in zip(self._frames, columns_frame)
+                    if len(cols) > 0
+                }
+
+            frames = []
+            for frame, cols in zip(self._frames, columns_frame):
+                if len(cols) == 0:
+                    if self.axis != 1 or index_source(frame) in index_sources:
+                        continue
+                    # The index still takes part in the alignment
+                    index_sources.add(index_source(frame))
+                    if frame.ndim == 1:
+                        frame = ToFrame(frame)
+                if set(cols) != set(get_columns_or_name(frame)) or len(cols) != len(
+                    get_columns_or_name(frame)
+                ):
+                    frame = frame[cols]
+                frames.append(frame)
             result = type(self)(
                 self.join,
                 self.ignore_order,
@@ -381,6 +402,12 @@ class ConcatUnindexed(Blockwise):
 
 
 class ConcatIndexed(ConcatUnindexed):
+    def _divisions(self):
+        dfs = self.dependencies()
+        if {df.npartitions for df in dfs} == {1}:
+            return _single_partition_divisions(dfs)
+        return super()._divisions()
+
     @staticmethod
     def operation(*args, ignore_order, _kwargs, axis, join):
         return methods.concat(args, ignore_order=ignore_order, axis=axis, join=join)

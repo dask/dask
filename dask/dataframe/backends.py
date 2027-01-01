@@ -624,6 +624,10 @@ def concat_pandas(
     ignore_order = kwargs.pop("ignore_order", False)
 
     if axis == 1:
+        if "keys" not in kwargs:
+            # pandas can't concatenate a Series and a DataFrame without rows and
+            # columns unless the DataFrame comes first
+            dfs = sorted(dfs, key=lambda df: df.ndim == 1 or sum(df.shape) > 0)
         return pd.concat(dfs, axis=axis, join=join, **kwargs)
 
     # Support concatenating indices along axis 0

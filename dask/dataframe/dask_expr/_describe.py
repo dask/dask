@@ -41,6 +41,18 @@ class DescribeNumeric(Reduction):
     def _meta(self):
         return make_meta(meta_nonempty(self.frame._meta).describe())
 
+    @property
+    def _index_source(self):
+        # There is no std for datetimes
+        percentiles = getattr(self, "percentiles", None)
+        if percentiles is not None:
+            percentiles = tuple(percentiles)
+        return (
+            type(self),
+            is_datetime64_any_dtype(self.frame._meta.dtype),
+            percentiles,
+        )
+
     def _divisions(self):
         return (None, None)
 
