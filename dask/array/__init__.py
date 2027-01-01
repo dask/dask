@@ -71,6 +71,7 @@ __all__ = [
     "arctanh",
     "argmax",
     "argmin",
+    "argsort",
     "argtopk",
     "argwhere",
     "around",
@@ -313,6 +314,7 @@ __all__ = [
     "sin",
     "sinc",
     "sinh",
+    "sort",
     "spacing",
     "sqrt",
     "square",
@@ -484,6 +486,7 @@ try:
         append,
         apply_along_axis,
         apply_over_axes,
+        argsort,
         argwhere,
         around,
         array,
@@ -540,6 +543,7 @@ try:
         searchsorted,
         select,
         shape,
+        sort,
         squeeze,
         swapaxes,
         take,
@@ -878,6 +882,7 @@ if _array_expr_enabled():
         percentile = raise_not_implemented_error("percentile")
         argmax = raise_not_implemented_error("argmax")
         argmin = raise_not_implemented_error("argmin")
+        argsort = raise_not_implemented_error("argsort")
         argtopk = raise_not_implemented_error("argtopk")
         cumprod = raise_not_implemented_error("cumprod")
         cumulative_prod = raise_not_implemented_error("cumulative_prod")
@@ -949,6 +954,7 @@ if _array_expr_enabled():
         searchsorted = raise_not_implemented_error("searchsorted")
         select = raise_not_implemented_error("select")
         shape = raise_not_implemented_error("shape")
+        sort = raise_not_implemented_error("sort")
         squeeze = raise_not_implemented_error("squeeze")
         swapaxes = raise_not_implemented_error("swapaxes")
         take = raise_not_implemented_error("take")
