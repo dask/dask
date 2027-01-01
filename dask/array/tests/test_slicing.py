@@ -864,6 +864,19 @@ def test_take_semi_sorted():
     assert y.chunks == ((5, 5, 5),)
 
 
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize("value", [("a", 0), (3,), (), [1, 2], [3], []])
+def test_getitem_sequence_in_object_array(value: tuple | list) -> None:
+    data = np.empty(2, dtype=object)
+    data[1] = value
+    item = da.from_array(data, chunks=1)[1]
+    assert item.compute() == value
+
+    # Array expressions may bypass the collection's postcompute hook for scalars.
+    finalize, args = item.__dask_postcompute__()
+    assert finalize([value], *args) == value
+
+
 def test_getitem_avoids_large_chunks():
     with dask.config.set({"array.chunk-size": "0.1Mb"}):
         a = np.arange(2 * 128 * 128, dtype="int64").reshape(2, 128, 128)

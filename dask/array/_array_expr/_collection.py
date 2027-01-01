@@ -50,7 +50,7 @@ class Array(DaskMethodsMixin):
         return self.expr._name
 
     def __dask_postcompute__(self):
-        return finalize, ()
+        return finalize, (self.ndim == 0,)
 
     def __dask_postpersist__(self):
         state = self.expr.lower_completely()
