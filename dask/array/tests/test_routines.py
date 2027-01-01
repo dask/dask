@@ -3179,6 +3179,25 @@ def test_average_keepdims(a):
     assert_eq(np_avg, da_avg)
 
 
+@pytest.mark.parametrize(
+    ("axis", "keepdims"),
+    [(None, False), (None, True), (0, False), (0, True), (1, False)],
+)
+def test_masked_average_returned(axis, keepdims):
+    x = np.ma.masked_array(
+        [[1.0, 99.0], [2.0, 3.0]], mask=[[False, True], [False, False]]
+    )
+    d_x = da.from_array(x, chunks=1)
+    np_avg, np_wgt = np.ma.average(
+        x, axis=axis, returned=True, keepdims=keepdims
+    )
+    da_avg, da_wgt = da.ma.average(
+        d_x, axis=axis, returned=True, keepdims=keepdims
+    )
+    assert_eq(np_avg, da_avg)
+    assert_eq(np_wgt, da_wgt)
+
+
 @pytest.mark.parametrize("keepdims", [False, True])
 def test_average_weights(keepdims):
     a = np.arange(6).reshape((3, 2))
