@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import functools
 import pickle
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pytest
 
@@ -33,6 +33,44 @@ def test_setattr2():
     assert e.bar == 3
     with pytest.raises(AttributeError):
         e.baz = 4
+
+
+@pytest.mark.parametrize("replace_expr", [False, True])
+def test_substitute_shared_dag(
+    monkeypatch: pytest.MonkeyPatch, replace_expr: bool
+) -> None:
+    leaf = MyExpr(1, 2)
+    replacement = MyExpr(3, 2)
+    expr = leaf
+    expected = replacement
+    depth = 8
+    for _ in range(depth):
+        expr = MyExpr(expr, expr)
+        expected = MyExpr(expected, expected)
+
+    original_substitute = Expr._substitute
+    calls = 0
+
+    def counting_substitute(self: Expr, *args: Any, **kwargs: Any) -> Expr:
+        nonlocal calls
+        calls += 1
+        return original_substitute(self, *args, **kwargs)
+
+    monkeypatch.setattr(Expr, "_substitute", counting_substitute)
+    old, new = (leaf, replacement) if replace_expr else (1, 3)
+    result = expr.substitute(old, new)
+    assert result._name == expected._name
+    # Visit each edge once rather than traversing every path in the DAG.
+    assert calls <= 2 * depth + 1
+
+    # A subsequent substitution must not reuse the previous call's results.
+    other = MyExpr(4, 2)
+    for _ in range(depth):
+        other = MyExpr(other, other)
+    result = (
+        expr.substitute(leaf, MyExpr(4, 2)) if replace_expr else expr.substitute(1, 4)
+    )
+    assert result._name == other._name
 
 
 class MyExprCachedProperty(Expr):
