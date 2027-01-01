@@ -44,6 +44,32 @@ def test_median(pdf, df):
         df.x.median()
 
 
+@pytest.mark.parametrize("dtype", ["bool", "boolean"])
+def test_median_bool(dtype):
+    values = [True, False, True, False]
+    if dtype == "boolean":
+        values += [None]
+    pdf = pd.DataFrame({"x": pd.Series(values, dtype=dtype), "y": range(len(values))})
+    df = from_pandas(pdf, npartitions=1)
+
+    assert_eq(df.x.median(), pdf.x.median())
+    # dask returns float64 where pandas returns Float64 for nullable booleans
+    check_dtype = dtype == "bool"
+    assert_eq(df.median(), pdf.median(), check_dtype=check_dtype)
+    assert_eq(
+        df.median(numeric_only=True),
+        pdf.median(numeric_only=True),
+        check_dtype=check_dtype,
+    )
+
+
+def test_median_bool_axis_1():
+    pdf = pd.DataFrame({"x": [True, False, True], "y": [False, False, True]})
+    df = from_pandas(pdf, npartitions=1)
+
+    assert_eq(df.median(axis=1), pdf.median(axis=1))
+
+
 def test_min_dt(pdf):
     pdf["dt"] = "a"
     df = from_pandas(pdf, npartitions=10)
