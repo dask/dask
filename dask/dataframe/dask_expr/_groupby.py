@@ -29,6 +29,7 @@ from dask.dataframe.dask_expr._collection import (
 from dask.dataframe.dask_expr._expr import (
     Assign,
     Blockwise,
+    ClearDivisions,
     Expr,
     MapPartitions,
     Projection,
@@ -42,6 +43,7 @@ from dask.dataframe.dask_expr._expr import (
     no_default,
 )
 from dask.dataframe.dask_expr._reductions import ApplyConcatApply, Chunk, Reduction
+from dask.dataframe.dask_expr._repartition import Repartition
 from dask.dataframe.dask_expr._shuffle import RearrangeByColumn
 from dask.dataframe.dask_expr._util import _convert_to_list, get_specified_shuffle
 from dask.dataframe.dispatch import concat, make_meta, meta_nonempty
@@ -1092,6 +1094,22 @@ class Median(GroupByShift):
         return npartitions
 
 
+class GroupByQuantile(GroupByApply):
+    @functools.cached_property
+    def grp_func(self):
+        return _quantile_groupby_aggregate
+
+    @functools.cached_property
+    def need_to_shuffle(self):
+        return self.frame.npartitions > 1 and super().need_to_shuffle
+
+    def _divisions(self):
+        return (None,) * (self.frame.npartitions + 1)
+
+    def _lower(self):
+        return ClearDivisions(super()._lower())
+
+
 def groupby_get_group(df, *by_key, get_key=None, columns=None):
     if PANDAS_GE_220 and is_scalar(get_key):
         get_key = (get_key,)
@@ -1134,6 +1152,15 @@ def _median_groupby_aggregate(
     if key is not None:
         g = g[key]
     return g.median(numeric_only=numeric_only)
+
+
+def _quantile_groupby_aggregate(
+    df, by, key=None, args=None, *, q, interpolation, numeric_only, sort, **kwargs
+):
+    grouped = df.groupby(by=by, sort=sort, **kwargs)
+    if key is not None:
+        grouped = grouped[key]
+    return grouped.quantile(q=q, interpolation=interpolation, numeric_only=numeric_only)
 
 
 class GroupByUDFBlockwise(Blockwise, GroupByBase):
@@ -2139,6 +2166,77 @@ Please provide `meta` if the result is unexpected.
         if split_out is not True:
             result = result.repartition(npartitions=split_out)
         return result
+
+    def _has_categorical_grouper(self):
+        meta = self.obj._meta
+        for grouper in self.by:
+            if isinstance(grouper, Expr):
+                dtype = grouper._meta.dtype
+            elif callable(grouper):
+                continue
+            elif meta.ndim == 2 and grouper in meta.columns:
+                dtype = meta[grouper].dtype
+            elif grouper == meta.index.name:
+                dtype = meta.index.dtype
+            else:
+                continue
+            if isinstance(dtype, pd.CategoricalDtype):
+                return True
+        return False
+
+    @derived_from(pd.core.groupby.GroupBy)
+    def quantile(
+        self, q=0.5, interpolation="linear", numeric_only=False, *, shuffle_method=None
+    ):
+        """Return exact quantiles within each group.
+
+        All rows in a group must fit in one partition. This may require a
+        shuffle. With the default ``sort=None``, or with ``sort=False``, the
+        global order of groups is unspecified. With ``sort=True``, a callable
+        grouper, or a categorical grouper with ``observed=False``, all input
+        rows are collected in one partition. This allows global sorting and
+        returns each unobserved group once. For an array-like ``q``, each
+        group's quantiles are returned in the requested order.
+
+        ``shuffle_method`` selects the Dask shuffle implementation, if needed.
+        """
+        frame = self.obj.expr
+        by = self.by
+        if (
+            self.sort
+            or any(callable(grouper) for grouper in by)
+            or (not self.observed and self._has_categorical_grouper())
+        ):
+            frame = Repartition(frame, new_partitions=1)
+            by = [
+                (
+                    Repartition(grouper, new_partitions=1)
+                    if isinstance(grouper, Expr)
+                    else grouper
+                )
+                for grouper in by
+            ]
+
+        return new_collection(
+            GroupByQuantile(
+                frame,
+                self.observed,
+                self.dropna,
+                self._slice,
+                self.group_keys,
+                None,
+                no_default,
+                (),
+                {
+                    "q": q,
+                    "interpolation": interpolation,
+                    "numeric_only": numeric_only,
+                    "sort": self.sort,
+                },
+                get_specified_shuffle(shuffle_method),
+                *by,
+            )
+        )
 
     def rolling(self, window, min_periods=None, center=False, win_type=None, axis=0):
         """Provides rolling transformations.
