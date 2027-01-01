@@ -338,7 +338,7 @@ def reshape(x, shape, merge_chunks=True, limit=None):
 
     meta = meta_from_array(x, len(shape))
 
-    name = "reshape-" + tokenize(x, shape)
+    name = "reshape-" + tokenize(x, shape, merge_chunks)
 
     if x.npartitions == 1:
         key = next(flatten(x.__dask_keys__()))
@@ -476,7 +476,7 @@ def reshape_blockwise(
     if len(shape) == x.ndim and shape == x.shape:
         return Array(x.dask, x.name, x.chunks, meta=x)
 
-    outname = "reshape-blockwise-" + tokenize(x, shape)
+    outname = "reshape-blockwise-" + tokenize(x, shape, chunks)
     chunk_tuples = list(product(*(range(len(c)) for i, c in enumerate(x.chunks))))
 
     if len(shape) > x.ndim:
