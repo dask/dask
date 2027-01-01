@@ -34,7 +34,11 @@ from dask.dataframe.io.parquet.utils import (
     _sort_and_analyze_paths,
 )
 from dask.dataframe.io.utils import _get_pyarrow_dtypes, _is_local_fs, _open_input_files
-from dask.dataframe.utils import clear_known_categories, pyarrow_strings_enabled
+from dask.dataframe.utils import (
+    clear_known_categories,
+    has_known_categories,
+    pyarrow_strings_enabled,
+)
 from dask.delayed import Delayed
 from dask.tokenize import normalize_token, tokenize
 from dask.utils import getargspec, natural_sort_key
@@ -651,6 +655,7 @@ class ArrowDatasetEngine(Engine):
         index_cols=None,
         **kwargs,
     ):
+        unknown_categories = []
         if schema == "infer" or isinstance(schema, dict):
             # Start with schema from _meta_nonempty
             inferred_schema = pyarrow_schema_dispatch(
@@ -658,6 +663,15 @@ class ArrowDatasetEngine(Engine):
                 if index_cols
                 else df._meta_nonempty
             ).remove_metadata()
+
+            for i, field in enumerate(inferred_schema):
+                if (
+                    pa.types.is_dictionary(field.type)
+                    and not (isinstance(schema, dict) and field.name in schema)
+                    and isinstance(df._meta[field.name].dtype, pd.CategoricalDtype)
+                    and not has_known_categories(df._meta[field.name])
+                ):
+                    unknown_categories.append(i)
 
             # Use dict to update our inferred schema
             if isinstance(schema, dict):
@@ -760,6 +774,20 @@ class ArrowDatasetEngine(Engine):
                         f"- End of last written partition: {old_end}\n"
                         f"- Start of first new partition: {divisions[0]}"
                     )
+
+        # The single placeholder for unknown categories only needs int8, but
+        # real partitions can have many more labels. Respect existing files.
+        for i in unknown_categories:
+            field = schema.field(i)
+            index_type = pa.int32()
+            if append and field.name in ds.schema.names:
+                existing = ds.schema.field(field.name).type
+                if pa.types.is_dictionary(existing):
+                    index_type = existing.index_type
+            dtype = pa.dictionary(
+                index_type, field.type.value_type, ordered=field.type.ordered
+            )
+            schema = schema.set(i, field.with_type(dtype))
 
         extra_write_kwargs = {"schema": schema, "index_cols": index_cols}
         return i_offset, full_metadata, metadata_file_exists, extra_write_kwargs
