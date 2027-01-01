@@ -5,7 +5,7 @@ from datetime import datetime
 import numpy as np
 import pytest
 
-from dask.dataframe.dask_expr import from_pandas
+from dask.dataframe.dask_expr import concat, from_pandas
 from dask.dataframe.dask_expr.tests._util import _backend_library, assert_eq, xfail_gpu
 from dask.utils import M
 
@@ -99,6 +99,44 @@ def test_series_reduction_name():
     ser = from_pandas(pd.Series(range(10)), npartitions=2)
     df = ser.drop_duplicates().to_frame()
     assert_eq(df, df)
+
+
+@pytest.mark.parametrize("npartitions", [1, 2])
+def test_drop_duplicates_duplicate_columns(npartitions):
+    pdf0 = pd.DataFrame({"c0": [1, 2, 1, 3]})
+    pdf1 = pd.DataFrame({"c0": [1, 4, 1, 5]})
+    ddf0 = from_pandas(pdf0, npartitions=npartitions)
+    ddf1 = from_pandas(pdf1, npartitions=npartitions)
+
+    pdf = pd.concat([pdf0, pdf0], axis=1)
+    ddf = concat([ddf0, ddf0], axis=1)
+    assert_eq(ddf.drop_duplicates(), pdf.drop_duplicates())
+
+    pdf_diff = pd.concat([pdf0, pdf1], axis=1)
+    ddf_diff = concat([ddf0, ddf1], axis=1)
+    assert_eq(ddf_diff.drop_duplicates(), pdf_diff.drop_duplicates())
+
+
+def test_sort_values_duplicate_columns():
+    pdf0 = pd.DataFrame({"c0": [1, 2, 1, 3], "c1": [1, 2, 1, 3]})
+    pdf1 = pd.DataFrame({"c0": [1, 4, 1, 5]})
+    ddf0 = from_pandas(pdf0, npartitions=2)
+    ddf1 = from_pandas(pdf1, npartitions=2)
+
+    pdf = pd.concat([pdf0, pdf1], axis=1)
+    ddf = concat([ddf0, ddf1], axis=1)
+    assert_eq(ddf.sort_values("c1"), pdf.sort_values("c1"))
+
+
+def test_set_index_duplicate_columns():
+    pdf0 = pd.DataFrame({"c0": [1, 2, 1, 3], "c1": [1, 2, 1, 3]})
+    pdf1 = pd.DataFrame({"c0": [1, 4, 1, 5]})
+    ddf0 = from_pandas(pdf0, npartitions=2)
+    ddf1 = from_pandas(pdf1, npartitions=2)
+
+    pdf = pd.concat([pdf0, pdf1], axis=1)
+    ddf = concat([ddf0, ddf1], axis=1)
+    assert_eq(ddf.set_index("c1"), pdf.set_index("c1"))
 
 
 @pytest.mark.parametrize("split_every", [False, None, 5])
