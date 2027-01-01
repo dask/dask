@@ -3860,6 +3860,11 @@ def from_zarr(
     """
     import zarr
 
+    if storage_options is not None and not isinstance(url, (str, os.PathLike)):
+        raise ValueError(
+            "Cannot specify `storage_options` when `url` is not a string or "
+            f"path-like object (got {type(url).__name__})."
+        )
     storage_options = storage_options or {}
     if isinstance(url, zarr.Array):
         z = url
@@ -3976,7 +3981,7 @@ def _write_dask_to_existing_zarr(
 
 
 def _setup_zarr_store(
-    url: str, storage_options: dict[str, object] | None = None, **kwargs: object
+    url: Any, storage_options: dict[str, object] | None = None, **kwargs: object
 ):
     """
     Set up a Zarr store for reading or writing, handling both Zarr v2 and v3.
@@ -3987,7 +3992,7 @@ def _setup_zarr_store(
 
     Parameters
     ----------
-    url: Zarr Array or str or MutableMapping
+    url: Zarr Array or str or os.PathLike or MutableMapping
         Location of the data. A URL can include a protocol specifier like s3://
         for remote data. Can also be any MutableMapping instance, which should
         be serializable if used in multiple processes.
@@ -4010,6 +4015,12 @@ def _setup_zarr_store(
     from zarr import storage
 
     if storage_options is not None:
+        if not isinstance(url, (str, os.PathLike)):
+            raise ValueError(
+                "Cannot specify `storage_options` when `url` is not a string or "
+                f"path-like object (got {type(url).__name__})."
+            )
+        url = os.fspath(url)
         if _zarr_v3():
             read_only = kwargs.pop("read_only", kwargs.pop("mode", "a") == "r")
             store = storage.FsspecStore.from_url(
@@ -4105,6 +4116,7 @@ def to_zarr(
         If ``arr`` has unknown chunk sizes, which is not supported by Zarr.
         If ``region`` is specified and ``url`` is not a zarr.Array
         If ``mode`` is specified as `r`.
+        If ``storage_options`` is specified and ``url`` is not a string or path-like object.
 
     See Also
     --------
@@ -4153,6 +4165,11 @@ def to_zarr(
         zarr_mem_store_types = (dict, zarr.storage.MemoryStore, zarr.storage.KVStore)
 
     if isinstance(url, zarr.Array):
+        if storage_options is not None:
+            raise ValueError(
+                "Cannot specify `storage_options` when `url` is not a string or "
+                f"path-like object (got {type(url).__name__})."
+            )
         return _write_dask_to_existing_zarr(
             url, arr, region, zarr_mem_store_types, compute, return_stored
         )
