@@ -109,6 +109,9 @@ def empty_like(
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
     device_kwargs = {} if device is None else {"device": device}
+    # When device is given, let meta be inferred from the blocks on that device
+    # instead of reusing a._meta, which still lives on a's device.
+    meta_kwargs = {} if device is not None else {"meta": a._meta}
 
     # if shape is nan we cannot rely on regular empty function, we use
     # generic map_blocks.
@@ -123,7 +126,7 @@ def empty_like(
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        **meta_kwargs,
         **device_kwargs,
     )
 
@@ -173,6 +176,7 @@ def ones_like(
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
     device_kwargs = {} if device is None else {"device": device}
+    meta_kwargs = {} if device is not None else {"meta": a._meta}
 
     # if shape is nan we cannot rely on regular ones function, we use
     # generic map_blocks.
@@ -187,7 +191,7 @@ def ones_like(
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        **meta_kwargs,
         **device_kwargs,
     )
 
@@ -237,6 +241,7 @@ def zeros_like(
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
     device_kwargs = {} if device is None else {"device": device}
+    meta_kwargs = {} if device is not None else {"meta": a._meta}
 
     # if shape is nan we cannot rely on regular zeros function, we use
     # generic map_blocks.
@@ -251,7 +256,7 @@ def zeros_like(
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        **meta_kwargs,
         **device_kwargs,
     )
 
@@ -313,6 +318,7 @@ def full_like(
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
     device_kwargs = {} if device is None else {"device": device}
+    meta_kwargs = {} if device is not None else {"meta": a._meta}
 
     # if shape is nan we cannot rely on regular full function, we use
     # generic map_blocks.
@@ -329,7 +335,7 @@ def full_like(
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        **meta_kwargs,
         **device_kwargs,
     )
 

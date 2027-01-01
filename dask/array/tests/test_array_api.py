@@ -5,6 +5,7 @@ import inspect
 import numpy as np
 import pytest
 
+import dask
 import dask.array as da
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210
 from dask.array.utils import assert_eq
@@ -452,3 +453,45 @@ def test_creation_device_forwarded_to_backend(make_result):
     with pytest.raises((TypeError, ValueError)):
         result = make_result(x, sentinel)
         result.compute(scheduler="sync")
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="device kwarg requires numpy>=2.0")
+@pytest.mark.parametrize(
+    "func,expected",
+    [
+        (lambda x, device: da.empty_like(x, device=device), None),
+        (lambda x, device: da.ones_like(x, device=device), np.ones),
+        (lambda x, device: da.zeros_like(x, device=device), np.zeros),
+        (lambda x, device: da.full_like(x, 2, device=device), lambda s: np.full(s, 2)),
+    ],
+    ids=["empty_like", "ones_like", "zeros_like", "full_like"],
+)
+def test_like_device_updates_meta_device(func, expected):
+    """result.device must reflect `device`, not the input array's device."""
+
+    class DeviceArray(np.ndarray):
+        def __new__(cls, arr, device="dev0"):
+            obj = np.asarray(arr).view(cls)
+            obj._device = device
+            return obj
+
+        def __array_finalize__(self, obj):
+            if obj is None:
+                return
+            self._device = getattr(obj, "_device", "dev0")
+
+        @property
+        def device(self):
+            return self._device
+
+    np_a = np.arange(4).view(DeviceArray)
+    x = da.from_array(np_a, chunks=2, asarray=False, meta=np_a[:0])
+    assert x.device == "dev0"
+
+    result = func(x, "cpu")
+    blocks = dask.get(result.dask, list(result.__dask_keys__()), scheduler="sync")
+
+    assert result.device == "cpu"
+    assert all(getattr(b, "device", None) == "cpu" for b in blocks)
+    if expected is not None:
+        np.testing.assert_array_equal(np.concatenate(blocks), expected(4))
