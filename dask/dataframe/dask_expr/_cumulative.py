@@ -5,8 +5,6 @@ import math
 from collections.abc import Callable
 from typing import Any, ClassVar
 
-import pandas as pd
-
 from dask.dataframe import methods
 from dask.dataframe.dask_expr._expr import (
     Blockwise,
@@ -14,6 +12,7 @@ from dask.dataframe.dask_expr._expr import (
     Projection,
     plain_column_projection,
 )
+from dask.dataframe.utils import is_dataframe_like, is_series_like
 from dask.utils import M
 
 
@@ -120,15 +119,22 @@ class CumulativeFinalize(Expr):
         return dsk
 
 
+def _is_empty_carry(x):
+    # The last value of an empty partition is None or an empty Series/DataFrame
+    return x is None or ((is_series_like(x) or is_dataframe_like(x)) and len(x) == 0)
+
+
 def cumulative_wrapper(func, x, y, neutral_element):
-    if isinstance(y, pd.Series) and len(y) == 0:
-        y = neutral_element
+    if _is_empty_carry(y):
+        return x
     return func(x, y)
 
 
 def cumulative_wrapper_intermediate(func, x, y, neutral_element):
-    if isinstance(y, pd.Series) and len(y) == 0:
-        y = neutral_element
+    if _is_empty_carry(y):
+        return x
+    if _is_empty_carry(x):
+        return y
     return methods._cum_aggregate_apply(func, x, y)
 
 
