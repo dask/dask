@@ -441,3 +441,21 @@ def getitem(obj, index):
         pass
 
     return result
+
+
+def sort_chunk(a, descending, stable):
+    kind = "stable" if stable else None
+    if descending:
+        a = np.flip(a, axis=-1)
+        out = np.sort(a, axis=-1, kind=kind)
+        return np.flip(out, axis=-1)
+    return np.sort(a, axis=-1, kind=kind)
+
+
+def argsort_chunk(a, descending, stable):
+    kind = "stable" if stable else None
+    if not descending:
+        return np.argsort(a, axis=-1, kind=kind)
+    idx = np.argsort(np.flip(a, axis=-1), axis=-1, kind=kind)
+    idx = np.flip(idx, axis=-1)
+    return a.shape[-1] - 1 - idx

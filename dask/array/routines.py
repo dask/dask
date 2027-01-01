@@ -31,12 +31,11 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
+from dask.array.gufunc import apply_gufunc
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
-    _argsort_chunk,
-    _sort_chunk,
     array_safe,
     asarray_safe,
     meta_from_array,
@@ -946,12 +945,10 @@ def sort(x, /, *, axis=-1, descending=False, stable=True):
     >>> da.sort(x, axis=-1).compute().tolist()
     [[1, 2, 3], [0, 1, 1]]
     """
-    import dask.array as da
-
-    x = da.asarray(x)
+    x = asarray(x)
     axis = validate_axis(axis, x.ndim)
-    return da.apply_gufunc(
-        partial(_sort_chunk, descending=descending, stable=stable),
+    return apply_gufunc(
+        partial(chunk.sort_chunk, descending=descending, stable=stable),
         "(i)->(i)",
         x,
         axis=axis,
@@ -998,12 +995,10 @@ def argsort(x, /, *, axis=-1, descending=False, stable=True):
     >>> da.argsort(x, axis=-1).compute().tolist()
     [[1, 2, 0], [2, 0, 1]]
     """
-    import dask.array as da
-
-    x = da.asarray(x)
+    x = asarray(x)
     axis = validate_axis(axis, x.ndim)
-    return da.apply_gufunc(
-        partial(_argsort_chunk, descending=descending, stable=stable),
+    return apply_gufunc(
+        partial(chunk.argsort_chunk, descending=descending, stable=stable),
         "(i)->(i)",
         x,
         axis=axis,
