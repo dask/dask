@@ -841,6 +841,32 @@ def test_gradient(shape, varargs, axis, edge_order):
         )
 
 
+@pytest.mark.parametrize("length", [5, 7])
+def test_gradient_coordinate_length(length):
+    a = da.ones((4, 6), chunks=(2, 3))
+    with pytest.raises(ValueError, match="distances must match"):
+        da.gradient(a, np.arange(length), axis=-1)
+
+
+@pytest.mark.parametrize("axis", [None, (1, 0)])
+def test_gradient_single_coordinate_multiple_axes(axis):
+    a = da.ones((6, 6), chunks=(3, 3))
+    with pytest.raises(TypeError, match="Spacing"):
+        da.gradient(a, np.arange(6), axis=axis)
+
+
+def test_gradient_coordinate_dimensions():
+    with pytest.raises(ValueError, match="scalars or 1d"):
+        da.gradient(da.ones(6, chunks=3), np.ones((6, 1)), axis=0)
+
+
+def test_gradient_scalar_array_spacing():
+    a = np.arange(12).reshape(3, 4)
+    spacing = np.array(2.0)
+    actual = da.gradient(da.from_array(a, chunks=(3, 2)), spacing, axis=1)
+    assert_eq(actual, np.gradient(a, spacing, axis=1))
+
+
 def test_bincount():
     x = np.array([2, 1, 5, 2, 1])
     d = da.from_array(x, chunks=2)

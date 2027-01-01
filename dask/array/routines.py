@@ -725,7 +725,7 @@ def gradient(f, *varargs, axis=None, **kwargs):
 
     if varargs == ():
         varargs = (1,)
-    if len(varargs) == 1:
+    if len(varargs) == 1 and np.ndim(varargs[0]) == 0:
         varargs = len(axis) * varargs
     if len(varargs) != len(axis):
         raise TypeError(
@@ -749,11 +749,19 @@ def gradient(f, *varargs, axis=None, **kwargs):
                     "proceed."
                 )
 
-        if np.isscalar(varargs[i]):
+        coord = varargs[i]
+        if isinstance(coord, Array):
+            raise NotImplementedError("dask array coordinated is not supported.")
+        if np.ndim(coord) == 0:
             array_locs = None
         else:
-            if isinstance(varargs[i], Array):
-                raise NotImplementedError("dask array coordinated is not supported.")
+            if np.ndim(coord) != 1:
+                raise ValueError("distances must be either scalars or 1d")
+            if not np.isnan(f.shape[ax]) and len(coord) != f.shape[ax]:
+                raise ValueError(
+                    "when 1d, distances must match the length of the corresponding dimension"
+                )
+
             # coordinate position for each block taking overlap into account
             chunk = np.array(f.chunks[ax])
             array_loc_stop = np.cumsum(chunk) + 1
@@ -768,7 +776,7 @@ def gradient(f, *varargs, axis=None, **kwargs):
                 dtype=f.dtype,
                 depth={j: 1 if j == ax else 0 for j in range(f.ndim)},
                 boundary="none",
-                coord=varargs[i],
+                coord=coord,
                 axis=ax,
                 array_locs=array_locs,
                 grad_kwargs=kwargs,
