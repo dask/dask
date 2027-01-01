@@ -15,6 +15,7 @@ from dask.core import (
     subs,
     toposort,
 )
+from dask.tokenize import tokenize
 
 
 def cull(dsk, keys):
@@ -416,13 +417,13 @@ def default_fused_keys_renamer(keys, max_fused_key_length=120):
     first_key = next(it)
     typ = type(first_key)
 
-    if max_fused_key_length:  # Take into account size of hash suffix
-        max_fused_key_length -= 5
-
     def _enforce_max_key_limit(key_name):
         if max_fused_key_length and len(key_name) > max_fused_key_length:
-            name_hash = f"{hash(key_name):x}"[:4]
-            key_name = f"{key_name[:max_fused_key_length]}-{name_hash}"
+            name_hash = tokenize(key_name)
+            prefix_length = max_fused_key_length - len(name_hash) - 1
+            if prefix_length <= 0:
+                return name_hash[:max_fused_key_length]
+            key_name = f"{key_name[:prefix_length]}-{name_hash}"
         return key_name
 
     if typ is str:

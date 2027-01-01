@@ -9,12 +9,14 @@ from dask._task_spec import Alias, Task, TaskRef, convert_legacy_graph
 from dask.core import get_dependencies
 from dask.optimization import (
     cull,
+    default_fused_keys_renamer,
     functions_of,
     fuse,
     fuse_linear,
     inline,
     inline_functions,
 )
+from dask.tokenize import tokenize
 from dask.utils_test import add, inc
 
 
@@ -1188,6 +1190,26 @@ def test_fused_keys_max_length():  # generic fix for gh-5999
     fused, _deps = fuse(d, rename_keys=True)
     for key in fused:
         assert len(key) < 150
+
+
+def test_fused_keys_renamer_full_hash():
+    keys = ["x" * 200, "y" * 200]
+    concatenated_name = f"{keys[0]}-{keys[1]}"
+    renamed = default_fused_keys_renamer(keys, max_fused_key_length=50)
+
+    assert len(renamed) == 50
+    assert renamed.endswith(tokenize(concatenated_name))
+
+
+def test_fused_keys_renamer_unique_tokens():
+    max_fused_key_length = 50
+    a = "a" * max_fused_key_length * 2
+    b = "b" * max_fused_key_length * 2
+    c = "c" * max_fused_key_length * 2
+
+    assert default_fused_keys_renamer(
+        [a, b, c], max_fused_key_length=max_fused_key_length
+    ) != default_fused_keys_renamer([b, c], max_fused_key_length=max_fused_key_length)
 
 
 def func(*args):
