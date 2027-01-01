@@ -4680,6 +4680,47 @@ def test_setitem_bool_index_errs(idx_namespace):
         y[array([[True], [False]])] = 1  # da.where would broadcast to ndim=2
 
 
+@pytest.mark.parametrize("shape", [(6,), (2, 3), (2, 3, 4)])
+@pytest.mark.parametrize("hard_mask", [False, True])
+@pytest.mark.parametrize("value_kind", ["plain", "masked", "lazy", "lazy_masked"])
+@pytest.mark.parametrize("select", ["mixed", "none"])
+def test_setitem_boolean_mask_preserves_masked_array(
+    shape, hard_mask, value_kind, select
+):
+    data = np.arange(np.prod(shape)).reshape(shape)
+    # The mask covers selected and unselected elements.
+    a = np.ma.array(data.copy(), mask=data % 4 == 0, hard_mask=hard_mask)
+    mask = data % 3 == 0 if select == "mixed" else np.zeros(shape, dtype=bool)
+    dx = da.from_array(a.copy(), chunks=2)
+    di = da.from_array(mask, chunks=1)
+    original = dx.copy()
+    value = np.ma.masked if value_kind in ("masked", "lazy_masked") else 9
+    a[mask] = value
+    if value_kind == "lazy_masked":
+        dx[di] = da.from_array(np.ma.masked_all((), dtype=data.dtype))
+    elif value_kind == "lazy":
+        dx[di] = da.asarray(value)
+    else:
+        dx[di] = value
+
+    assert_eq(a, dx)
+    assert_eq(np.ma.getmaskarray(a), da.ma.getmaskarray(dx))
+    assert_eq(np.ma.getmaskarray(original.compute()), data % 4 == 0)
+    assert_eq(np.ma.getdata(original.compute()), data)
+
+
+@pytest.mark.parametrize("shape", [(6,), (2, 3), (2, 3, 4)])
+def test_setitem_boolean_mask_with_masked_scalar(shape):
+    data = np.arange(np.prod(shape)).reshape(shape)
+    mask = data % 3 == 0
+    a = np.ma.array(data)
+    a[mask] = np.ma.masked
+    dx = da.from_array(data, chunks=2)
+    dx[da.from_array(mask, chunks=1)] = np.ma.masked
+    assert_eq(a, dx)
+    assert_eq(np.ma.getmaskarray(a), da.ma.getmaskarray(dx))
+
+
 def test_zero_slice_dtypes():
     x = da.arange(5, chunks=1)
     y = x[[]]
