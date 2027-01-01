@@ -49,6 +49,11 @@ def wrap_func_shape_as_first_arg(func, *args, **kwargs):
     """
     Transform np creation function into blocked version
     """
+    # `device=None` is the default and must not be forwarded to libraries
+    # (e.g. NumPy < 2.0) whose creation functions lack the keyword.
+    if kwargs.get("device") is None:
+        kwargs.pop("device", None)
+
     if "shape" not in kwargs:
         shape, args = args[0], args[1:]
     else:

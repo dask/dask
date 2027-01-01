@@ -90,3 +90,10 @@ def test_wrap_consistent_names():
     assert sorted(da.full((3, 3), 100, chunks=(2, 2), dtype="i2").dask) != sorted(
         da.full((3, 3), 100, chunks=(2, 2)).dask
     )
+
+
+def test_device_none_matches_default():
+    assert da.ones(4, device=None).dask == da.ones(4).dask
+    assert da.zeros(4, device=None).dask == da.zeros(4).dask
+    assert da.empty(4, device=None).dask == da.empty(4).dask
+    assert da.full(4, 1, device=None).dask == da.full(4, 1).dask
