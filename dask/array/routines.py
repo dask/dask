@@ -31,6 +31,7 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
+from dask.array.gufunc import apply_gufunc
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
@@ -906,6 +907,125 @@ def searchsorted(a, v, side="left", sorter=None):
     out[out == -1] = 0
 
     return out
+
+
+def sort(x, /, *, axis=-1, descending=False, stable=True):
+    """
+    Returns a sorted copy of an input array.
+
+    Parameters
+    ----------
+    x : array_like
+        Input array.
+    axis : int, default: -1
+        Axis along which to sort. Negative values count backward from the
+        last axis.
+    descending : bool, default: False
+        If ``True``, sort in descending order.
+    stable : bool, default: True
+        If ``True``, preserve the relative order of elements that compare
+        equal.
+
+    Returns
+    -------
+    dask.array.Array
+        Sorted array with the same shape and dtype as ``x``.
+
+    Notes
+    -----
+    Dask requires the entire target axis to be held in a single chunk. This
+    function automatically rechunks ``x`` so that ``axis`` consists of a
+    single chunk; other axes may also be rechunked automatically to avoid
+    oversized chunks. This can be very memory-intensive and may cause
+    out-of-memory errors for large arrays.
+
+    If you only need a few elements from the start or end of the sorted
+    result, prefer :func:`dask.array.topk`, which avoids holding the whole
+    array in a single chunk along the sorted axis and allows for better
+    parallelism.
+
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([[3, 1, 2], [1, 1, 0]], chunks=(1, 1))
+    >>> da.sort(x, axis=-1).compute().tolist()
+    [[1, 2, 3], [0, 1, 1]]
+    """
+    x = asarray(x)
+    axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x
+    return apply_gufunc(
+        partial(chunk.sort_chunk, descending=descending, stable=stable),
+        "(i)->(i)",
+        x,
+        axis=axis,
+        output_dtypes=x.dtype,
+        allow_rechunk=True,
+    )
+
+
+def argsort(x, /, *, axis=-1, descending=False, stable=True):
+    """
+    Returns the indices that sort an array along a specified axis.
+
+    Parameters
+    ----------
+    x : array_like
+        Input array.
+    axis : int, default: -1
+        Axis along which to sort. Negative values count backward from the
+        last axis.
+    descending : bool, default: False
+        If ``True``, sort in descending order.
+    stable : bool, default: True
+        If ``True``, preserve the relative order of elements that compare
+        equal.
+
+    Returns
+    -------
+    dask.array.Array
+        Array of indices with the same shape as ``x`` and the default array
+        index dtype.
+
+    Notes
+    -----
+    Dask requires the entire target axis to be held in a single chunk. This
+    function automatically rechunks ``x`` so that ``axis`` consists of a
+    single chunk; other axes may also be rechunked automatically to avoid
+    oversized chunks. This can be very memory-intensive and may cause
+    out-of-memory errors for large arrays.
+
+    If you only need indices of a few elements from the start or end of
+    the sorted result, prefer :func:`dask.array.argtopk`, which avoids
+    holding the whole array in a single chunk along the sorted axis and
+    allows for better parallelism.
+
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([[3, 1, 2], [1, 1, 0]], chunks=(1, 1))
+    >>> da.argsort(x, axis=-1).compute().tolist()
+    [[1, 2, 0], [2, 0, 1]]
+    """
+    x = asarray(x)
+    axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x.astype(np.intp)
+    return apply_gufunc(
+        partial(chunk.argsort_chunk, descending=descending, stable=stable),
+        "(i)->(i)",
+        x,
+        axis=axis,
+        output_dtypes=np.intp,
+        allow_rechunk=True,
+    )
 
 
 def _linspace(bins_range):

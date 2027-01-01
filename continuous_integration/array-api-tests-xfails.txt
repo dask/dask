@@ -84,18 +84,6 @@ array_api_tests/test_indexing_functions.py::test_take_along_axis
 array_api_tests/test_has_names.py::test_has_names[indexing-take_along_axis]
 array_api_tests/test_signatures.py::test_func_signature[take_along_axis]
 
-# [MAJOR] No distributed sort/argsort in dask
-array_api_tests/test_sorting_functions.py::test_sort
-array_api_tests/test_sorting_functions.py::test_argsort
-array_api_tests/test_has_names.py::test_has_names[sorting-sort]
-array_api_tests/test_has_names.py::test_has_names[sorting-argsort]
-array_api_tests/test_signatures.py::test_func_signature[sort]
-array_api_tests/test_signatures.py::test_func_signature[argsort]
-
-# Upstream: array-api-tests test case for searchsorted uses sort/argsort
-array_api_tests/test_searching_functions.py::test_searchsorted
-array_api_tests/test_searching_functions.py::test_searchsorted_with_scalars
-
 # [MAJOR] No DLPack protocol (from_dlpack, __dlpack__, __dlpack_device__).
 array_api_tests/test_dlpack.py::test_dlpack_device
 array_api_tests/test_dlpack.py::test_dunder_dlpack

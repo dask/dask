@@ -459,3 +459,25 @@ def getitem(obj, index):
         pass
 
     return result
+
+
+def sort_chunk(a, descending, stable):
+    """Sort a single chunk along its last axis."""
+    kind = "stable" if stable else None
+    if descending:
+        # Reverse before sorting stably so equal elements keep their original
+        # relative order. Copy after reversing back to return a C-contiguous
+        # array rather than a negative-stride view.
+        out = np.sort(np.flip(a, axis=-1), axis=-1, kind=kind)
+        return np.flip(out, axis=-1).copy()
+    return np.sort(a, axis=-1, kind=kind)
+
+
+def argsort_chunk(a, descending, stable):
+    """Return indices sorting a single chunk along its last axis."""
+    kind = "stable" if stable else None
+    if not descending:
+        return np.argsort(a, axis=-1, kind=kind)
+    idx = np.argsort(np.flip(a, axis=-1), axis=-1, kind=kind)
+    idx = np.flip(idx, axis=-1)
+    return a.shape[-1] - 1 - idx
