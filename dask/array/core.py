@@ -1966,8 +1966,23 @@ class Array(DaskMethodsMixin):
         if isinstance(key, Array):
             from dask.array.routines import where
 
+            # A lower-dimensional Boolean mask indexes leading dimensions,
+            # not trailing dimensions as in ordinary NumPy broadcasting.
+            # Non-scalar assignment to such a mask requires knowing the
+            # number of true entries and is not supported here.
+            # The where path does not preserve masked-array state; leave
+            # lower-rank masked-array assignment unsupported too.
+            prefix_mask = (
+                key.dtype == bool
+                and 1 < key.ndim < self.ndim
+                and value.ndim == 0
+                and not np.ma.isMaskedArray(self._meta)
+                and not np.ma.isMaskedArray(value._meta)
+            )
             left_shape = np.array(key.shape)
-            right_shape = np.array(self.shape)
+            right_shape = np.array(
+                self.shape[: key.ndim] if prefix_mask else self.shape
+            )
 
             # We want to treat unknown shape on *either* sides as a match
             match = left_shape == right_shape
@@ -1987,6 +2002,8 @@ class Array(DaskMethodsMixin):
             if value.ndim:
                 value = broadcast_to(value, self[key].shape)
 
+            if prefix_mask:
+                key = key[(...,) + (None,) * (self.ndim - key.ndim)]
             y = where(key, value, self)
             # FIXME does any backend allow mixed ops vs. numpy?
             # If yes, is it wise to let them change the meta?

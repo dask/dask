@@ -4680,6 +4680,45 @@ def test_setitem_bool_index_errs(idx_namespace):
         y[array([[True], [False]])] = 1  # da.where would broadcast to ndim=2
 
 
+@pytest.mark.parametrize(
+    "shape, mask_ndim",
+    [
+        ((2, 3, 4), 2),
+        ((2, 2, 2), 2),
+        ((3, 2, 4, 2), 2),
+        ((3, 2, 4, 2), 3),
+        ((0, 3, 4), 2),
+    ],
+)
+@pytest.mark.parametrize("mask_kind", ["mixed", "all", "none"])
+@pytest.mark.parametrize("lazy_value", [False, True])
+def test_setitem_bool_prefix_mask(shape, mask_ndim, mask_kind, lazy_value):
+    x = np.arange(np.prod(shape)).reshape(shape)
+    index = np.arange(np.prod(shape[:mask_ndim])).reshape(shape[:mask_ndim]) % 3 == 0
+    if mask_kind == "all":
+        index[:] = True
+    elif mask_kind == "none":
+        index[:] = False
+    dx = da.from_array(x.copy(), chunks=2)
+    di = da.from_array(index, chunks=1)
+    x[index] = -17
+    dx[di] = da.asarray(-17) if lazy_value else -17
+    assert_eq(x, dx)
+
+
+@pytest.mark.parametrize(
+    "shape, mask_shape",
+    [
+        ((2, 3, 4), (3, 4)),
+        ((2, 3, 4), (1, 3)),
+    ],
+)
+def test_setitem_bool_prefix_mask_shape_mismatch(shape, mask_shape):
+    x = da.ones(shape, chunks=2)
+    with pytest.raises(IndexError, match="boolean index shape"):
+        x[da.ones(mask_shape, chunks=1, dtype=bool)] = 1
+
+
 def test_zero_slice_dtypes():
     x = da.arange(5, chunks=1)
     y = x[[]]
