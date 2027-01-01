@@ -79,6 +79,7 @@ from dask.dataframe.groupby import (
     _var_agg,
     _var_chunk,
 )
+from dask.dataframe.methods import mean_aggregate
 from dask.dataframe.utils import insert_meta_param_description, is_scalar
 from dask.typing import Key
 from dask.utils import M, derived_from, is_index_like
@@ -809,7 +810,7 @@ def _mean_agg(g, levels, sort=False, observed=False, dropna=True):
     s = result[result.columns[: len(result.columns) // 2]]
     c = result[result.columns[len(result.columns) // 2 :]]
     c.columns = s.columns
-    return s / c
+    return mean_aggregate(s, c)
 
 
 class Mean(GroupByReduction):

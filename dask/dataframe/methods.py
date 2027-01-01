@@ -137,10 +137,47 @@ def index_count(x):
     return pd.notnull(x).sum()
 
 
+def _is_arrow_float(dtype):
+    if not isinstance(dtype, pd.ArrowDtype):
+        return False
+    import pyarrow as pa
+
+    return pa.types.is_floating(dtype.pyarrow_dtype)
+
+
+def _divide_arrow_float(s, n):
+    import pyarrow as pa
+
+    pa_f64 = pd.ArrowDtype(pa.float64())
+    # Cast count to float64 to avoid PyArrow safe-cast bounds errors.
+    n_f64 = n.astype("float64") if hasattr(n, "astype") else float(n)
+    out = (s.astype(pa_f64) / n_f64).astype(s.dtype)
+    if hasattr(n, "__len__"):
+        return out.where(n != 0)
+    if n == 0:
+        return pd.Series(pd.NA, index=out.index, dtype=s.dtype)
+    return out
+
+
 def mean_aggregate(s, n):
     try:
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
+            if is_series_like(s) and _is_arrow_float(s.dtype):
+                return _divide_arrow_float(s, n)
+            if is_dataframe_like(s) and any(_is_arrow_float(dt) for dt in s.dtypes):
+                cols = [
+                    (
+                        _divide_arrow_float(s.iloc[:, i], n.iloc[:, i])
+                        if _is_arrow_float(s.dtypes.iloc[i])
+                        else s.iloc[:, i] / n.iloc[:, i]
+                    )
+                    for i in range(len(s.columns))
+                ]
+                out = pd.concat(cols, axis=1)
+                out.columns = s.columns
+                out.index = s.index
+                return out
             return s / n
     except ZeroDivisionError:
         return np.float64(np.nan)
