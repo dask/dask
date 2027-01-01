@@ -21,7 +21,12 @@ description: Maintain dask.array's compliance with the Python Array API standard
 - Dask runs `array-api-tests` directly against `dask.array` (`ARRAY_API_TESTS_MODULE=dask.array`), without `array-api-compat`.
 - The CI job is in `.github/workflows/tests.yml` (`environment: array-api-tests`, `task: array-api-tests`).
 - Run the full suite with `pixi run -e array-api-tests array-api-tests` (the `array-api-tests` task in `pixi.toml`; `pixi r` is the short alias).
-- The pinned `array-api-tests` version lives in `continuous_integration/pixi-recipes/array-api-tests/recipe.yaml`. Known failures live in `continuous_integration/array-api-tests-xfails.txt`.
+- The pinned `array-api-tests` version lives in `continuous_integration/pixi-recipes/array-api-tests/recipe.yaml` and may be obsolete. When investigating a test failure or suspected test bug, check whether a newer release or the git tip fixes the issue, and check open issues and PRs in `array-api-tests`:
+  - repository: https://github.com/data-apis/array-api-tests
+  - latest release: https://github.com/data-apis/array-api-tests/releases/latest
+  - open issues: https://github.com/data-apis/array-api-tests/issues
+  - open PRs: https://github.com/data-apis/array-api-tests/pulls
+- Known failures live in `continuous_integration/array-api-tests-xfails.txt`.
 - For focused runs, reuse the pytest invocation from the `array-api-tests` task in `pixi.toml` with the relevant test file or node ID(s), keeping the same `ARRAY_API_TESTS_MODULE`, pytest config, and `--xfails-file` option.
 - Implement tests in Dask's own test suite first (`dask/array/tests/`, typically `test_array_api.py` or the relevant module test). The exception is checks that exist purely for compliance, such as exact signature format, which belong exclusively in `array-api-tests`.
 - After fixing Array API compliance for a function or feature, amend `continuous_integration/array-api-tests-xfails.txt` to match: remove the corresponding entries for that function/feature, including related signature and `has_names` entries.
