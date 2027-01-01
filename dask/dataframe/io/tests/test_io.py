@@ -368,6 +368,17 @@ def test_from_dask_array_index(as_frame):
     assert_eq(s, result)
 
 
+def test_from_dask_array_lowered_index():
+    # https://github.com/dask/dask/issues/12938
+    pdf = pd.DataFrame({"c0": [1, 2]})
+    ddf = dd.from_pandas(pdf, npartitions=1)
+    merged_pd = pdf.merge(pdf, on="c0")
+    merged_dd = ddf.merge(ddf, on="c0")
+    arr = da.ones(len(merged_pd), chunks=len(merged_pd))
+    result = dd.from_dask_array(arr, index=merged_dd.index)
+    assert_eq(result, pd.Series([1.0, 1.0], index=merged_pd.index))
+
+
 def test_from_dask_array_index_raises():
     x = da.random.uniform(size=(10,), chunks=(5,))
     with pytest.raises(ValueError, match="must be an instance"):
