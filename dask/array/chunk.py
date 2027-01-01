@@ -446,9 +446,11 @@ def getitem(obj, index):
 def sort_chunk(a, descending, stable):
     kind = "stable" if stable else None
     if descending:
-        a = np.flip(a, axis=-1)
-        out = np.sort(a, axis=-1, kind=kind)
-        return np.flip(out, axis=-1)
+        # Reverse before sorting stably so equal elements keep their original
+        # relative order. Copy after reversing back to return a C-contiguous
+        # array rather than a negative-stride view.
+        out = np.sort(np.flip(a, axis=-1), axis=-1, kind=kind)
+        return np.flip(out, axis=-1).copy()
     return np.sort(a, axis=-1, kind=kind)
 
 
