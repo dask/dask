@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from functools import partial, reduce, wraps
 from random import Random
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 import tlz as toolz
@@ -1813,8 +1814,16 @@ def from_sequence(seq, partition_size=None, npartitions=None):
     return Bag(d, name, len(d))
 
 
+# urlopen also serves file: and data:, which read from the machine running the
+# task instead of fetching anything, so only the network schemes are accepted.
+_URL_SCHEMES = frozenset({"http", "https", "ftp"})
+
+
 def from_url(urls):
     """Create a dask Bag from a url.
+
+    Only ``http``, ``https`` and ``ftp`` urls are read; anything else raises
+    ``ValueError``. Use :func:`dask.bag.read_text` to read files.
 
     Examples
     --------
@@ -1838,6 +1847,14 @@ def from_url(urls):
     """
     if isinstance(urls, str):
         urls = [urls]
+    for u in urls:
+        scheme = urlsplit(u).scheme.lower()
+        if scheme not in _URL_SCHEMES:
+            raise ValueError(
+                f"from_url got url scheme {scheme!r} in {u!r}; only "
+                f"{sorted(_URL_SCHEMES)} are read. Use dask.bag.read_text "
+                "to read files."
+            )
     name = f"from_url-{uuid.uuid4().hex}"
     dsk = {}
     for i, u in enumerate(urls):

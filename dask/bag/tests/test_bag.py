@@ -692,6 +692,19 @@ def test_from_url():
     assert b"Dask\n" in b.take(10)
 
 
+def test_from_url_rejects_non_fetch_schemes(tmp_path):
+    local = tmp_path / "secret.txt"
+    local.write_text("secret\n")
+
+    for url in [local.as_uri(), "data:,secret", "gopher://example.com"]:
+        with pytest.raises(ValueError, match="url scheme"):
+            db.from_url(url)
+        with pytest.raises(ValueError, match="url scheme"):
+            db.from_url(["http://example.com/a", url])
+
+    assert db.from_url("http://example.com/a").npartitions == 1
+
+
 def test_read_text():
     with filetexts({"a1.log": "A\nB", "a2.log": "C\nD"}) as fns:
         assert {line.strip() for line in db.read_text(fns)} == set("ABCD")
