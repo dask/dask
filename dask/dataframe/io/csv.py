@@ -21,6 +21,7 @@ from fsspec.core import open as open_file
 from fsspec.utils import infer_compression
 from pandas.api.types import (
     CategoricalDtype,
+    infer_dtype,
     is_datetime64_any_dtype,
     is_float_dtype,
     is_integer_dtype,
@@ -100,6 +101,7 @@ def coerce_dtypes(df, dtypes):
     """
     bad_dtypes = []
     bad_dates = []
+    suggested = {}
     errors = []
     for c in df.columns:
         if c in dtypes and df.dtypes[c] != dtypes[c]:
@@ -113,6 +115,14 @@ def coerce_dtypes(df, dtypes):
                 # to object dtype. Since `object_array.astype(datetime)` will
                 # silently overflow, error here and report.
                 bad_dates.append(c)
+            elif desired == np.dtype(bool) and len(df):
+                # `astype(bool)` never fails: it silently turns missing values and
+                # any non-empty string, including "false", into True.
+                bad_dtypes.append((c, actual, desired))
+                if df[c].isna().all() or infer_dtype(df[c]) == "boolean":
+                    suggested[c] = "boolean"
+                else:
+                    suggested[c] = "object"
             else:
                 try:
                     df[c] = df[c].astype(dtypes[c])
@@ -130,6 +140,9 @@ def coerce_dtypes(df, dtypes):
                 f"conversion:\n\n{ex}\n\n"
             )
             extra = ""
+        elif suggested:
+            exceptions = ""
+            extra = ""
         else:
             exceptions = ""
             # All mismatches are int->float, also suggest `assume_missing=True`
@@ -142,7 +155,9 @@ def coerce_dtypes(df, dtypes):
         bad_dtypes = sorted(bad_dtypes, key=lambda x: str(x[0]))
         table = asciitable(["Column", "Found", "Expected"], bad_dtypes)
         dtype_kw = "dtype={{{}}}".format(
-            ",\n       ".join(f"{k!r}: '{v}'" for (k, v, _) in bad_dtypes)
+            ",\n       ".join(
+                f"{k!r}: '{suggested.get(k, v)}'" for (k, v, _) in bad_dtypes
+            )
         )
 
         dtype_msg = (
