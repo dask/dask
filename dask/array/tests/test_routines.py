@@ -2265,6 +2265,15 @@ def test_select_return_dtype():
     assert_eq(np.select([m], [d]), da.select([d_m], [d_d]), equal_nan=True)
 
 
+def test_select_unique_names():
+    x = np.arange(8)
+    d = da.from_array(x, chunks=4)
+    a = da.select([d > 3], [d], default=0)
+    b = da.select([d > 3], [d], default=-1)
+    assert a.name != b.name
+    assert_eq(a + b, np.select([x > 3], [x], 0) + np.select([x > 3], [x], -1))
+
+
 @pytest.mark.xfail(reason="broadcasting in da.select() not implemented yet")
 def test_select_broadcasting():
     conditions = [np.array(True), np.array([False, True, False])]
@@ -2656,6 +2665,15 @@ def test_coarsen():
         da.chunk.coarsen(np.mean, x, {0: 2, 1: 4}, dtype="float32"),
         da.coarsen(da.mean, d, {0: 2, 1: 4}, dtype="float32"),
     )
+
+
+def test_coarsen_kwargs_in_name():
+    x = np.arange(8)
+    d = da.from_array(x, chunks=4)
+    lo = da.coarsen(np.percentile, d, {0: 4}, q=0)
+    hi = da.coarsen(np.percentile, d, {0: 4}, q=100)
+    assert lo.name != hi.name
+    assert_eq(hi - lo, np.array([3.0, 3.0]))
 
 
 def test_coarsen_with_excess():
