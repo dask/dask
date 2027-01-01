@@ -914,6 +914,26 @@ def test_cumulative(func, key, sel):
     assert_eq(getattr(g, func)(), getattr(dg, func)())
 
 
+@pytest.mark.parametrize("func", ["cumsum", "cumprod", "cumcount"])
+def test_cumulative_expression_grouper(func: str) -> None:
+    df = pd.DataFrame({"a": [1, 2, 1] * 2, "b": [1, 1, 2] * 2, "c": range(1, 7)})
+    ddf = from_pandas(df, npartitions=3)
+
+    g, dg = (d.c.groupby(d.a) for d in (df, ddf))
+    assert_eq(getattr(g, func)(), getattr(dg, func)())
+
+    g, dg = (d.groupby(["a", d.b > 1])[["c"]] for d in (df, ddf))
+    assert_eq(getattr(g, func)(), getattr(dg, func)())
+
+
+def test_cumcount_filtered_expression_grouper() -> None:
+    df = pd.DataFrame({"a": [1, 2] * 3, "v": [6, 2, 3, 7, 8, 9]})
+    ddf = from_pandas(df, npartitions=3)
+    df = df[df.v > 5]
+    ddf = ddf[ddf.v > 5]
+    assert_eq(df.groupby(df.a + 1).cumcount(), ddf.groupby(ddf.a + 1).cumcount())
+
+
 @pytest.mark.parametrize("by", ["key1", ["key1", "key2"]])
 @pytest.mark.parametrize(
     "slice_key",
