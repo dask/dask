@@ -189,6 +189,20 @@ def test_map_method():
     assert b.map(myadd, b.sum(), c=10).compute() == [myadd(i, x_sum, 10) for i in x]
 
 
+@pytest.mark.parametrize("as_keyword", [False, True])
+def test_map_stop_iteration(as_keyword: bool) -> None:
+    def f(x: int) -> int:
+        if x == 1:
+            raise StopIteration
+        return x
+
+    bag = db.from_sequence(range(3), npartitions=1)
+    result = db.map(f, x=bag) if as_keyword else bag.map(f)
+    with pytest.raises(RuntimeError, match="StopIteration") as exc:
+        result.compute(scheduler="sync")
+    assert isinstance(exc.value.__cause__, StopIteration)
+
+
 def test_starmap():
     data = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10)]
     b = db.from_sequence(data, npartitions=2)
