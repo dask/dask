@@ -1522,6 +1522,19 @@ def test_cov():
         da.cov(d, ddof=1.5)
 
 
+@pytest.mark.parametrize("dtype", ["f4", "f8", "c8"])
+def test_cov_dtype(dtype):
+    x = np.arange(56).reshape((7, 8))
+    y = np.arange(8)
+    w = np.arange(1, 9)
+    d = da.from_array(x, chunks=(4, 4))
+    e = da.from_array(y, chunks=4)
+
+    assert_eq(da.cov(d, dtype=dtype), np.cov(x, dtype=dtype))
+    assert_eq(da.cov(d, e, dtype=dtype), np.cov(x, y, dtype=dtype))
+    assert_eq(da.cov(d, aweights=w, dtype=dtype), np.cov(x, aweights=w, dtype=dtype))
+
+
 @pytest.mark.skipif(
     not NUMPY_GE_220, reason="fweights is not an kwarg prior to numpy 2.2"
 )

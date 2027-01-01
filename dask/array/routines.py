@@ -1598,11 +1598,14 @@ def cov(
     # Handles complex arrays too
     m = asarray(m)
 
-    if y is None:
-        dtype = result_type(m, np.float64)
-    else:
+    if y is not None:
         y = asarray(y)
-        dtype = result_type(m, y, np.float64)
+
+    if dtype is None:
+        if y is None:
+            dtype = result_type(m, np.float64)
+        else:
+            dtype = result_type(m, y, np.float64)
 
     if m.ndim > 2:
         raise ValueError("m has more than 2 dimensions")
@@ -1670,7 +1673,7 @@ def cov(
     else:
         X_T = (X * w).T
     c = dot(X, X_T.conj())
-    c *= true_divide(1, fact)
+    c = (c * true_divide(1, fact)).astype(c.dtype)
     return c.squeeze()
 
 
