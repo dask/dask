@@ -2348,6 +2348,10 @@ Expr={expr}"""
     def isnull(self):
         return ~self.notnull()
 
+    @derived_from(pd.DataFrame)
+    def notna(self):
+        return self.notnull()
+
     def compute_current_divisions(self, col=None, set_divisions: bool = False):
         """Compute the current divisions of the DataFrame.
 

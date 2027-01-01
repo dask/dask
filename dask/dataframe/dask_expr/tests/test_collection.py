@@ -2410,6 +2410,8 @@ def test_isnull():
     )
     df = from_pandas(pdf, npartitions=2)
     assert_eq(df.notnull(), pdf.notnull())
+    assert_eq(df.notna(), pdf.notna())
+    assert_eq(df.C.notna(), pdf.C.notna())
     assert_eq(df.isnull(), pdf.isnull())
     for c in pdf.columns:
         assert_eq(df[c].isnull(), pdf[c].isnull())
