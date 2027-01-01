@@ -274,6 +274,8 @@ def read_json(
             **storage_options,
         )
         path_dtype = pd.CategoricalDtype(path_converter(f.path) for f in files)
+        if meta is not None:
+            meta = make_meta(meta)
         parts = [
             delayed(read_json_file)(
                 f,
@@ -284,6 +286,7 @@ def read_json(
                 path_converter(f.path),
                 path_dtype,
                 kwargs,
+                meta=meta,
             )
             for f in files
         ]
@@ -303,14 +306,30 @@ def read_json_chunk(
     if column_name:
         df = add_path_column(df, column_name, path, path_dtype)
 
-    return df
+    return _align_json_columns(df, meta)
 
 
-def read_json_file(f, orient, lines, engine, column_name, path, path_dtype, kwargs):
+def read_json_file(
+    f, orient, lines, engine, column_name, path, path_dtype, kwargs, meta=None
+):
     with f as open_file:
         df = engine(open_file, orient=orient, lines=lines, **kwargs)
     if column_name:
         df = add_path_column(df, column_name, path, path_dtype)
+    return _align_json_columns(df, meta)
+
+
+def _align_json_columns(df: pd.DataFrame, meta: pd.DataFrame | None) -> pd.DataFrame:
+    # JSON keys can first appear in any order. Leave schema mismatches to from_delayed.
+    if (
+        isinstance(meta, pd.DataFrame)
+        and isinstance(df, pd.DataFrame)
+        and not df.columns.equals(meta.columns)
+        and df.columns.is_unique
+        and meta.columns.is_unique
+        and df.columns.symmetric_difference(meta.columns, sort=False).empty
+    ):
+        return df[meta.columns]
     return df
 
 
