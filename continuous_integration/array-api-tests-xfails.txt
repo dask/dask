@@ -144,9 +144,7 @@ array_api_tests/test_creation_functions.py::test_linspace
 array_api_tests/test_data_type_functions.py::test_finfo[float32]
 array_api_tests/test_data_type_functions.py::test_finfo[complex64]
 
-# [MINOR] fft.fftfreq / rfftfreq lack the `dtype` and `device` kwargs
-array_api_tests/test_fft.py::test_fftfreq
-array_api_tests/test_fft.py::test_rfftfreq
+# [MINOR] fft.fftfreq / rfftfreq lack the `device` kwarg
 array_api_tests/test_signatures.py::test_extension_func_signature[fft.fftfreq]
 array_api_tests/test_signatures.py::test_extension_func_signature[fft.rfftfreq]
 
