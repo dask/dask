@@ -4531,6 +4531,60 @@ def test_map_partition_array(func):
         assert x.chunks[0] == (np.nan, np.nan)
 
 
+@pytest.mark.parametrize("tz", [None, "US/Eastern"])
+def test_map_partitions_index_datetime_divisions(tz: str | None) -> None:
+    pdf = pd.DataFrame({"value": range(6)}, index=pd.Index(range(6), name="seconds"))
+    ddf = dd.from_pandas(pdf, npartitions=2)
+
+    def convert(index: pd.Index) -> pd.DatetimeIndex:
+        result = pd.to_datetime(index, unit="s", utc=tz is not None)
+        return result if tz is None else result.tz_convert(tz)
+
+    expected = pdf.copy()
+    expected.index = convert(pdf.index)
+    ddf.index = ddf.index.map_partitions(convert)
+    start, end = expected.index[1], expected.index[4]
+    assert_eq(ddf.loc[start:end], expected.loc[start:end])
+    assert ddf.divisions == tuple(expected.index[[0, 3, 5]])
+
+
+def test_map_partitions_index_named_divisions() -> None:
+    pdf = pd.DataFrame(
+        {"value": [10, 20, 30, 40, 50, 60]}, index=pd.Index(range(6), name="offset")
+    )
+    ddf = dd.from_pandas(pdf, npartitions=2)
+
+    def shift(index: pd.Index) -> pd.Index:
+        return index + 100 if index.name == "offset" else index
+
+    expected = pdf.copy()
+    expected.index = shift(pdf.index)
+    ddf.index = ddf.index.map_partitions(shift)
+    assert_eq(ddf.loc[101:104], expected.loc[101:104])
+    assert ddf.divisions == (100, 103, 105)
+
+
+def test_map_partitions_index_division_options() -> None:
+    pdf = pd.DataFrame({"value": range(6)}, index=pd.Index(range(6), name="offset"))
+    ddf = dd.from_pandas(pdf, npartitions=2)
+    mapped = ddf.index.map_partitions(
+        lambda index: index + 100, transform_divisions=False
+    )
+    assert mapped.divisions == ddf.divisions
+    assert_eq(mapped.compute(), pdf.index + 100)
+    cleared = ddf.index.map_partitions(lambda index: index + 100, clear_divisions=True)
+    assert cleared.divisions == (None, None, None)
+    assert_eq(cleared, pdf.index + 100)
+
+    unknown = ddf.clear_divisions().index.map_partitions(lambda index: index + 100)
+    assert unknown.divisions == (None, None, None)
+    assert_eq(unknown, pdf.index + 100)
+
+    series = ddf.value.map_partitions(lambda value: value + 100)
+    assert series.divisions == ddf.divisions
+    assert_eq(series, pdf.value + 100)
+
+
 def test_transform_divisions_unexpected_user_error():
     from dask.dataframe.dask_expr._collection import elemwise
 
