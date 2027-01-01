@@ -62,7 +62,7 @@ def pandas_read_text(
     dtypes : dict
         dtypes to assign to columns
     path : tuple
-        A tuple containing path column name, path to file, and an ordered list of paths.
+        A tuple containing the path column name, category code, and categorical dtype.
 
     See Also
     --------
@@ -80,10 +80,9 @@ def pandas_read_text(
     if enforce and columns and (list(df.columns) != list(columns)):
         raise ValueError("Columns do not match", df.columns, columns)
     if path:
-        colname, path, paths = path
-        code = paths.index(path)
+        colname, code, dtype = path
         df = df.assign(
-            **{colname: pd.Categorical.from_codes(np.full(len(df), code), paths)}
+            **{colname: pd.Categorical.from_codes(np.full(len(df), code), dtype=dtype)}
         )
     return df
 
@@ -245,36 +244,40 @@ def text_blocks_to_pandas(
     is_first = tuple(block_mask(block_lists))
     is_last = tuple(block_mask_last(block_lists))
 
+    colname = path_dtype = path_codes = None
     if path:
         colname, path_converter = path
         paths = [b.args[0].path for b in blocks]
         if path_converter:
             paths = [path_converter(p) for p in paths]
+        # Encode once so metadata and every partition share the same category
+        # order without sorting and searching all paths for each block.
+        encoded = pd.Categorical(paths, categories=sorted(set(paths)))
+        path_dtype = encoded.dtype
+        path_codes = encoded.codes.tolist()
         head = head.assign(
             **{
                 colname: pd.Categorical.from_codes(
-                    np.zeros(len(head), dtype=int), set(paths)
+                    np.zeros(len(head), dtype=int), dtype=path_dtype
                 )
             }
         )
-        path = (colname, paths)
 
     if len(unknown_categoricals):
         head = clear_known_categories(head, cols=unknown_categoricals)
 
     # Define parts
     parts = []
-    colname, paths = path or (None, None)
-
     for i in range(len(blocks)):
-        parts.append([paths[i] if paths else None, is_first[i], is_last[i]])
+        code = path_codes[i] if path_codes is not None else None
+        parts.append([code, is_first[i], is_last[i]])
 
     return dd.from_map(
         partial(
             _read_csv,
             full_columns=columns,
             colname=colname,
-            head=head,
+            path_dtype=path_dtype,
             header=header,
             reader=reader,
             dtypes=dtypes,
@@ -298,7 +301,7 @@ def _read_csv(
     reader,
     header,
     dtypes,
-    head,
+    path_dtype,
     colname,
     full_columns,
     enforce,
@@ -306,17 +309,8 @@ def _read_csv(
     blocksize,
 ):
     # Part will be a 3-element tuple
-    path, is_first, is_last = part
-
-    # Construct `path_info`
-    if path is not None:
-        path_info = (
-            colname,
-            path,
-            sorted(head[colname].cat.categories),
-        )
-    else:
-        path_info = None
+    code, is_first, is_last = part
+    path_info = (colname, code, path_dtype) if code is not None else None
 
     # Deal with arguments that are special
     # for the first block of each file
