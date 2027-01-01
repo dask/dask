@@ -1468,12 +1468,16 @@ class NLargest(ReductionConstantDim):
         return self.chunk_kwargs
 
 
-def _nfirst(df, columns, n, ascending):
-    return df.sort_values(by=columns, ascending=ascending).head(n)
+def _nfirst(df, columns, n, ascending, na_position):
+    return df.sort_values(
+        by=columns, ascending=ascending, na_position=na_position
+    ).head(n)
 
 
-def _nlast(df, columns, n, ascending):
-    return df.sort_values(by=columns, ascending=ascending).tail(n)
+def _nlast(df, columns, n, ascending, na_position):
+    return df.sort_values(
+        by=columns, ascending=ascending, na_position=na_position
+    ).tail(n)
 
 
 class NFirst(NLargest):
@@ -1482,12 +1486,14 @@ class NFirst(NLargest):
         "n",
         "_columns",
         "ascending",
+        "na_position",
         "split_every",
     ]
     _defaults: ClassVar[dict[str, AnyT]] = {
         "n": 5,
         "_columns": None,
         "ascending": None,
+        "na_position": "last",
         "split_every": None,
     }
     reduction_chunk = staticmethod(_nfirst)
@@ -1495,7 +1501,11 @@ class NFirst(NLargest):
 
     @property
     def chunk_kwargs(self):
-        return {"ascending": self.ascending, **super().chunk_kwargs}
+        return {
+            "ascending": self.ascending,
+            "na_position": self.na_position,
+            **super().chunk_kwargs,
+        }
 
 
 class NLast(NFirst):

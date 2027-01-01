@@ -475,6 +475,19 @@ def test_sort_tail_nsmallest(df, pdf):
     assert a.optimize()._name == b.optimize()._name
 
 
+@pytest.mark.parametrize("na_position", ["first", "last"])
+@pytest.mark.parametrize("ascending", [True, False])
+@pytest.mark.parametrize("npartitions", [1, 2])
+def test_sort_values_head_tail_na_position(na_position, ascending, npartitions):
+    pdf = pd.DataFrame({"a": [1.0, np.nan, 3.0, 2.0, np.nan, 0.5]})
+    df = from_pandas(pdf, npartitions=npartitions)
+    sorted_pdf = pdf.sort_values("a", na_position=na_position, ascending=ascending)
+    sorted_df = df.sort_values("a", na_position=na_position, ascending=ascending)
+
+    assert_eq(sorted_df.head(2, compute=False), sorted_pdf.head(2))
+    assert_eq(sorted_df.tail(2, compute=False), sorted_pdf.tail(2))
+
+
 @pytest.mark.parametrize(
     "ascending",
     [
