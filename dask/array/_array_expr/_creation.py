@@ -201,6 +201,12 @@ def wrap_func_shape_as_first_arg(*args, klass, **kwargs):
             "Please use tuple, list, or a 1D numpy array instead."
         )
 
+    # The chunk functions take ``meta`` rather than ``like``. Keep only the
+    # meta of ``like``, so the graph doesn't hold ``like`` itself.
+    like = kwargs.pop("like", None)
+    if like is not None and "meta" not in kwargs:
+        kwargs["meta"] = meta_from_array(like)
+
     parsed = _parse_wrap_args(klass.func, args, kwargs, shape)
     return new_collection(
         klass(
