@@ -686,6 +686,25 @@ def test_array_cumreduction_dtype(func, method, target_dtype):
     assert_eq(a_r, d_r)
 
 
+@pytest.mark.parametrize("func", ["cumsum", "cumprod", "nancumsum", "nancumprod"])
+@pytest.mark.parametrize("chunks", [1, 2, 3])
+@pytest.mark.parametrize("axis", [None, 0, 1])
+def test_blelloch_cumreduction_dtype_cast(func, chunks, axis):
+    # Regression test for gh-12977: the Blelloch scan computed the total of each
+    # block in the input dtype, so float input with an integer dtype gave
+    # later blocks the wrong prefix.
+    np_func = getattr(np, func)
+    da_func = getattr(da, func)
+
+    a = np.array([1.5, 2.5, 3.5, 1.5, 0.5, 2.2, 4.9, 1.1]).reshape(2, 4)
+    d = da.from_array(a, chunks=chunks)
+
+    assert_eq(
+        np_func(a, axis=axis, dtype="int64"),
+        da_func(d, axis=axis, dtype="int64", method="blelloch"),
+    )
+
+
 @pytest.mark.parametrize("ufunc", ["add", "multiply", "maximum"])
 @pytest.mark.parametrize("target_dtype", [None, int, float])
 def test_array_cumreduction_ufunc(ufunc, target_dtype):
