@@ -718,6 +718,42 @@ def test_sort_argsort_stable(descending):
     assert_eq(da.sort(d, descending=descending, stable=True), expected_values)
 
 
+def test_sort_descending_contiguous():
+    x = np.arange(24).reshape(4, 6)
+    d = da.from_array(x, chunks=(2, 2))
+    result = da.sort(d, axis=1, descending=True)
+
+    expected = np.sort(x, axis=1)[:, ::-1]
+    assert_eq(result, expected)
+
+    for block in da.compute(*result.to_delayed().ravel()):
+        assert block.flags.c_contiguous
+
+
+@pytest.mark.parametrize(
+    "shape, axis",
+    [
+        ((0,), 0),
+        ((0, 3), 0),
+        ((0, 3), 1),
+        ((3, 0), 1),
+        ((2, 0, 4), 1),
+        ((2, 0, 4), -1),
+    ],
+)
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort_empty(shape, axis, descending):
+    x = np.empty(shape, dtype=np.float32)
+    d = da.from_array(x, chunks=1)
+
+    result_sort = da.sort(d, axis=axis, descending=descending)
+    assert_eq(result_sort, np.sort(x, axis=axis))
+
+    result_argsort = da.argsort(d, axis=axis, descending=descending)
+    assert result_argsort.dtype == np.intp
+    assert_eq(result_argsort, np.argsort(x, axis=axis))
+
+
 @pytest.mark.parametrize("func", [da.sort, da.argsort])
 @pytest.mark.parametrize("axis", [2, -3])
 def test_sort_invalid_axis(func, axis):

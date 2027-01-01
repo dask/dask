@@ -947,6 +947,8 @@ def sort(x, /, *, axis=-1, descending=False, stable=True):
     """
     x = asarray(x)
     axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x
     return apply_gufunc(
         partial(chunk.sort_chunk, descending=descending, stable=stable),
         "(i)->(i)",
@@ -997,6 +999,8 @@ def argsort(x, /, *, axis=-1, descending=False, stable=True):
     """
     x = asarray(x)
     axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x.astype(np.intp)
     return apply_gufunc(
         partial(chunk.argsort_chunk, descending=descending, stable=stable),
         "(i)->(i)",
