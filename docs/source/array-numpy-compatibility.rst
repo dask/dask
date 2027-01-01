@@ -372,7 +372,7 @@ is available via the `Array API Comparison repository <https://github.com/data-a
 .. [#2] ``initial`` parameter not supported.
 .. [#3] Input must be a dask array.
 .. [#4] ``order`` parameter not supported.
-.. [#5] Sort operations are notoriously difficult to do in parallel. Parallel-friendly alternatives sort the k largest elements.
+.. [#5] Sort operations are notoriously difficult to do in parallel. Parallel-friendly alternatives sort the k largest elements. See :obj:`dask.array.topk` and :obj:`dask.array.argtopk` for partial sorting.
 .. [#6] ``out`` parameter not supported.
 .. [#7] Use of numpy.matrix is discouraged in NumPy and thus there is no need to add it.
 .. [#8] ``mode`` parameter not supported.
@@ -388,4 +388,4 @@ is available via the `Array API Comparison repository <https://github.com/data-a
 .. [#18] Dask implementation introduces an additional parameter ``method``.
 .. [#19] ``axis`` parameter not supported.
 .. [#20] ``casting`` parameter not supported.
-.. [#21] ``kind`` parameter not supported; see :obj:`dask.array.topk` and :obj:`dask.array.argtopk` for partial sorting.
+.. [#21] ``kind`` parameter not supported.
