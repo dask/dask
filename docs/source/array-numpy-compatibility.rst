@@ -43,7 +43,7 @@ is available via the `Array API Comparison repository <https://github.com/data-a
    :obj:`numpy.argmax`, :obj:`dask.array.argmax`, dask equivalent
    :obj:`numpy.argmin`, :obj:`dask.array.argmin`, dask equivalent
    :obj:`numpy.argpartition`, \-
-   :obj:`numpy.argsort`, :obj:`dask.array.argsort` [#4]_ [#21]_, dask equivalent
+   :obj:`numpy.argsort`, :obj:`dask.array.argsort` [#4]_ [#5]_ [#21]_, dask equivalent
    :obj:`numpy.argwhere`, :obj:`dask.array.argwhere`, dask equivalent
    :obj:`numpy.around`, :obj:`dask.array.around` [#3]_ [#6]_ or :obj:`dask.array.round`, dask equivalent
    :obj:`numpy.array`, :obj:`dask.array.array`, dask equivalent
@@ -320,7 +320,7 @@ is available via the `Array API Comparison repository <https://github.com/data-a
    :obj:`numpy.sin`, :obj:`dask.array.sin`, direct (ufunc)
    :obj:`numpy.sinc`, :obj:`dask.array.sinc`, direct (non-ufunc elementwise)
    :obj:`numpy.sinh`, :obj:`dask.array.sinh`, direct (ufunc)
-   :obj:`numpy.sort`, :obj:`dask.array.sort` [#4]_ [#21]_, dask equivalent
+   :obj:`numpy.sort`, :obj:`dask.array.sort` [#4]_ [#5]_ [#21]_, dask equivalent
    :obj:`numpy.sort_complex`, \-
    :obj:`numpy.source`, \-
    :obj:`numpy.spacing`, :obj:`dask.array.spacing`, direct (ufunc)
@@ -372,6 +372,7 @@ is available via the `Array API Comparison repository <https://github.com/data-a
 .. [#2] ``initial`` parameter not supported.
 .. [#3] Input must be a dask array.
 .. [#4] ``order`` parameter not supported.
+.. [#5] Sort operations are notoriously difficult to do in parallel. Parallel-friendly alternatives sort the k largest elements.
 .. [#6] ``out`` parameter not supported.
 .. [#7] Use of numpy.matrix is discouraged in NumPy and thus there is no need to add it.
 .. [#8] ``mode`` parameter not supported.
