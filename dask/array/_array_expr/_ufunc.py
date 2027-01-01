@@ -301,7 +301,18 @@ def _clip_bound(bound, dtype):
 
 
 @derived_from(np)
-def clip(x, /, min=None, max=None):
+def clip(
+    x,
+    /,
+    min=None,
+    max=None,
+    *,
+    a_min=None,
+    a_max=None,
+    amin=None,
+    amax=None,
+    dtype=None,
+):
     """Clamp each element of an array to the interval ``[min, max]``.
 
     Parameters
@@ -312,25 +323,47 @@ def clip(x, /, min=None, max=None):
         Lower bound. If ``None``, no lower bound is applied.
     max : int, float, array-like, optional
         Upper bound. If ``None``, no upper bound is applied.
+    dtype : dtype, optional
+        Output dtype. Defaults to the dtype of ``x``.
     """
+    if a_min is not None:
+        if min is not None:
+            raise TypeError("clip() got multiple values for argument 'min'")
+        min = a_min
+    if amin is not None:
+        if min is not None:
+            raise TypeError("clip() got multiple values for argument 'min'")
+        min = amin
+    if a_max is not None:
+        if max is not None:
+            raise TypeError("clip() got multiple values for argument 'max'")
+        max = a_max
+    if amax is not None:
+        if max is not None:
+            raise TypeError("clip() got multiple values for argument 'max'")
+        max = amax
+
     if not isinstance(x, Array):
         x = asarray(x)
 
     if min is None and max is None:
-        return positive(x)
-
-    dtype = x.dtype
-    min = _clip_bound(min, dtype)
-    max = _clip_bound(max, dtype)
-
-    if min is None:
-        result = minimum(x, max)
-    elif max is None:
-        result = maximum(x, min)
+        result = positive(x)
     else:
-        result = minimum(maximum(x, min), max)
+        x_dtype = x.dtype
+        min = _clip_bound(min, x_dtype)
+        max = _clip_bound(max, x_dtype)
 
-    if result.dtype != dtype:
+        if min is None:
+            result = minimum(x, max)
+        elif max is None:
+            result = maximum(x, min)
+        else:
+            result = minimum(maximum(x, min), max)
+
+        if result.dtype != x_dtype:
+            result = result.astype(x_dtype)
+
+    if dtype is not None and result.dtype != np.dtype(dtype):
         result = result.astype(dtype)
     return result
 

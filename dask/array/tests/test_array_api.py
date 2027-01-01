@@ -161,6 +161,22 @@ def test_clip_no_compute():
         da.clip(x)
 
 
+def test_clip_numpy_compat_kwargs():
+    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
+    x = da.from_array(np_x, chunks=2)
+
+    assert_eq(da.clip(x, a_min=0, a_max=2), np.clip(np_x, 0, 2))
+    assert_eq(da.clip(x, amin=0, amax=2), np.clip(np_x, 0, 2))
+    result = da.clip(x, 0, 2, dtype=np.float32)
+    assert result.dtype == np.dtype(np.float32)
+    assert_eq(result, np.clip(np_x, 0, 2).astype(np.float32))
+
+    with pytest.raises(TypeError, match="multiple values for argument 'min'"):
+        da.clip(x, 0, a_min=1)
+    with pytest.raises(TypeError, match="multiple values for argument 'max'"):
+        da.clip(x, 0, 1, amax=2)
+
+
 def test_array_namespace():
     x = da.ones(3, chunks=3)
 
