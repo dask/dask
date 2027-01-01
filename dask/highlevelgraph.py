@@ -241,7 +241,17 @@ class Layer(Graph):
             nonlocal is_leaf
 
             typ = type(o)
-            if typ is tuple and o and callable(o[0]):
+            if isinstance(o, GraphNode):
+                subs = {}
+                for dep in o.dependencies:
+                    if dep in keys:
+                        is_leaf = False
+                        subs[dep] = clone_key(dep, seed)
+                new_key = clone_key(o.key, seed) if o.key in keys else None
+                if subs or new_key is not None:
+                    return o.substitute(subs, key=new_key)
+                return o
+            elif typ is tuple and o and callable(o[0]):
                 return (o[0],) + tuple(clone_value(i) for i in o[1:])
             elif typ is list:
                 return [clone_value(i) for i in o]
