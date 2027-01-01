@@ -665,14 +665,7 @@ def test_split_apply_combine_on_series(empty):
 
 
 @pytest.mark.parametrize("keyword", ["split_every", "split_out"])
-def test_groupby_reduction_split(xfail, keyword, agg_func, shuffle_method):
-    if (
-        agg_func in {"first", "last"}
-        and shuffle_method == "disk"
-        and keyword == "split_out"
-    ):
-        xfail(reason="https://github.com/dask/dask/issues/10034")
-
+def test_groupby_reduction_split(keyword, agg_func, shuffle_method):
     pdf = pd.DataFrame(
         {"a": [1, 2, 6, 4, 4, 6, 4, 3, 7] * 100, "b": [4, 2, 7, 3, 3, 1, 1, 1, 2] * 100}
     )
@@ -1081,6 +1074,36 @@ def test_bfill(group_keys, limit):
     assert_eq(
         df.groupby(["A", "B"], group_keys=group_keys).bfill(limit=limit),
         ddf.groupby(["A", "B"], group_keys=group_keys).bfill(limit=limit),
+    )
+
+
+def test_groupby_order_dependent_ops_after_shuffle(shuffle_method):
+    # Order-dependent groupby operations shuffle the data first; the shuffle
+    # must keep the original row order within each group.
+    # See https://github.com/dask/dask/issues/10034
+    rng = np.random.default_rng(0)
+    n = 300
+    pdf = pd.DataFrame(
+        {
+            "g": rng.integers(0, 5, n),
+            "x": np.where(rng.random(n) < 0.5, np.nan, rng.normal(size=n)),
+        }
+    )
+    ddf = dd.from_pandas(pdf, npartitions=7)
+
+    assert_eq(ddf.groupby("g").x.ffill(), pdf.groupby("g").x.ffill())
+    assert_eq(ddf.groupby("g").x.bfill(), pdf.groupby("g").x.bfill())
+    assert_eq(
+        ddf.groupby("g").x.transform("cumsum", meta=("x", "f8")),
+        pdf.groupby("g").x.transform("cumsum"),
+    )
+    assert_eq(
+        ddf.groupby("g").x.first(split_out=3),
+        pdf.groupby("g").x.first(),
+    )
+    assert_eq(
+        ddf.groupby("g").x.last(split_out=3),
+        pdf.groupby("g").x.last(),
     )
 
 
