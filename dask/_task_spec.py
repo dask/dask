@@ -138,7 +138,7 @@ def parse_input(obj: Any) -> object:
     if _is_dask_future(obj):
         return Alias(obj.key)
 
-    if isinstance(obj, dict):
+    if type(obj) is dict:
         parsed_dict = {k: parse_input(v) for k, v in obj.items()}
         if any(isinstance(v, GraphNode) for v in parsed_dict.values()):
             return Dict(parsed_dict)
@@ -214,7 +214,7 @@ def convert_legacy_task(
         new_args = []
         new: object
         for a in args:
-            if isinstance(a, dict):
+            if type(a) is dict:
                 new = Dict(a)
             else:
                 new = convert_legacy_task(None, a, all_keys)
