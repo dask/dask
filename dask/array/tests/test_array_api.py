@@ -557,3 +557,10 @@ def test_astype_device_with_casting_uses_namespace():
     np.testing.assert_array_equal(
         np.concatenate([b._arr for b in blocks]), np.arange(4, dtype=np.float64)
     )
+
+
+def test_device_none_matches_default():
+    assert da.ones(4, device=None).dask == da.ones(4).dask
+    assert da.zeros(4, device=None).dask == da.zeros(4).dask
+    assert da.empty(4, device=None).dask == da.empty(4).dask
+    assert da.full(4, 1, device=None).dask == da.full(4, 1).dask

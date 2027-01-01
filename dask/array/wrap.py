@@ -233,10 +233,15 @@ def full(shape, fill_value, *args, dtype=None, device=None, **kwargs):
             dtype = fill_value.dtype
         else:
             dtype = type(fill_value)
-    kwargs["dtype"] = dtype
-    if device is not None:
-        kwargs["device"] = device
-    return _full(*args, shape=shape, fill_value=fill_value, **kwargs)
+    device_kwargs = {} if device is None else {"device": device}
+    return _full(
+        *args,
+        shape=shape,
+        fill_value=fill_value,
+        dtype=dtype,
+        **device_kwargs,
+        **kwargs,
+    )
 
 
 def full_like(a, fill_value, *args, **kwargs):

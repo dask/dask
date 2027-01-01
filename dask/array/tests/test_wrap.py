@@ -105,10 +105,3 @@ def test_broadcast_trick_tasks_stdlib_picklable():
         graph = pickle.loads(pickle.dumps(dict(arr.dask)))
         blocks = dask.get(graph, list(arr.__dask_keys__()), scheduler="sync")
         np.testing.assert_array_equal(np.concatenate(blocks), expected)
-
-
-def test_device_none_matches_default():
-    assert da.ones(4, device=None).dask == da.ones(4).dask
-    assert da.zeros(4, device=None).dask == da.zeros(4).dask
-    assert da.empty(4, device=None).dask == da.empty(4).dask
-    assert da.full(4, 1, device=None).dask == da.full(4, 1).dask
