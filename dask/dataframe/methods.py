@@ -151,7 +151,12 @@ def _divide_arrow_float(s, n):
     pa_f64 = pd.ArrowDtype(pa.float64())
     # Cast count to float64 to avoid PyArrow safe-cast bounds errors.
     n_f64 = n.astype("float64") if hasattr(n, "astype") else float(n)
-    return (s.astype(pa_f64) / n_f64).astype(s.dtype)
+    out = (s.astype(pa_f64) / n_f64).astype(s.dtype)
+    if hasattr(n, "__len__"):
+        return out.where(n != 0)
+    if n == 0:
+        return pd.Series(pd.NA, index=out.index, dtype=s.dtype)
+    return out
 
 
 def mean_aggregate(s, n):
