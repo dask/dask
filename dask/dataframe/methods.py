@@ -5,7 +5,7 @@ from functools import partial
 
 import numpy as np
 import pandas as pd
-from pandas.api.types import is_extension_array_dtype
+from pandas.api.types import is_extension_array_dtype, is_string_dtype
 from pandas.errors import PerformanceWarning
 from tlz import partition
 
@@ -34,6 +34,42 @@ from dask.utils import _deprecated_kwarg
 # cuDF may try to import old dispatch functions
 hash_df = hash_object_dispatch
 group_split = group_split_dispatch
+
+
+def _convert_string_dtype_for_any_all(df):
+    """Convert extension string columns to object dtype for any/all.
+
+    Pandas' extension string arrays do not implement the ``any`` and ``all``
+    reductions, although the equivalent object/string columns do.  Missing
+    values are represented as ``np.nan`` so that ``skipna`` retains the
+    semantics of those columns.
+    """
+    if is_series_like(df):
+        if is_extension_array_dtype(df.dtype) and is_string_dtype(df.dtype):
+            return df.astype(object).mask(df.isna(), np.nan)
+        return df
+
+    if is_dataframe_like(df):
+        string_columns = [
+            column
+            for column, dtype in df.dtypes.items()
+            if is_extension_array_dtype(dtype) and is_string_dtype(dtype)
+        ]
+        if string_columns:
+            df = df.copy()
+            for column in string_columns:
+                series = df[column]
+                df[column] = series.astype(object).mask(series.isna(), np.nan)
+    return df
+
+
+def any(df, skipna=True, axis=0):
+    return _convert_string_dtype_for_any_all(df).any(skipna=skipna, axis=axis)
+
+
+def all(df, skipna=True, axis=0):
+    return _convert_string_dtype_for_any_all(df).all(skipna=skipna, axis=axis)
+
 
 # ---------------------------------
 # indexing

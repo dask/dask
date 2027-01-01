@@ -1021,7 +1021,7 @@ class Min(Max):
 class Any(Reduction):
     _parameters: ClassVar[list[str]] = ["frame", "skipna", "split_every"]
     _defaults: ClassVar[dict[str, AnyT]] = {"skipna": True, "split_every": False}
-    reduction_chunk = M.any
+    reduction_chunk = methods.any
 
     @property
     def chunk_kwargs(self):
@@ -1033,7 +1033,7 @@ class Any(Reduction):
 class All(Reduction):
     _parameters: ClassVar[list[str]] = ["frame", "skipna", "split_every"]
     _defaults: ClassVar[dict[str, AnyT]] = {"split_every": False}
-    reduction_chunk = M.all
+    reduction_chunk = methods.all
 
     @property
     def chunk_kwargs(self):

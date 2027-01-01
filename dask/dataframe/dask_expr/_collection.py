@@ -1898,14 +1898,14 @@ Expr={expr}"""
     def any(self, axis=0, skipna=True, split_every=False, **kwargs):
         axis = self._validate_axis(axis)
         if axis == 1:
-            return self.map_partitions(M.any, skipna=skipna, axis=axis)
+            return self.map_partitions(methods.any, skipna=skipna, axis=axis)
         return new_collection(self.expr.any(skipna, split_every))
 
     @derived_from(pd.DataFrame)
     def all(self, axis=0, skipna=True, split_every=False, **kwargs):
         axis = self._validate_axis(axis)
         if axis == 1:
-            return self.map_partitions(M.all, skipna=skipna, axis=axis)
+            return self.map_partitions(methods.all, skipna=skipna, axis=axis)
         return new_collection(self.expr.all(skipna, split_every))
 
     @derived_from(pd.DataFrame)
