@@ -132,3 +132,60 @@ def test_stack_promote_type():
     df = da.from_array(f, chunks=5)
     res = da.stack([di, df])
     assert_eq(res, np.stack([i, f]))
+
+
+def test_rechunk_expr_avoids_nested_identity_cast():
+    import itertools
+
+    from dask import get as dask_get
+    from dask._task_spec import Alias, Task, convert_legacy_graph
+    from dask.array._array_expr._rechunk import _compute_rechunk
+
+    def _task_funcs(obj):
+        out = []
+        if isinstance(obj, Task):
+            out.append(getattr(obj.func, "__name__", repr(obj.func)))
+            for a in obj.args:
+                out.extend(_task_funcs(a))
+        elif isinstance(obj, (list, tuple)):
+            for a in obj:
+                out.extend(_task_funcs(a))
+        return out
+
+    arr = np.arange(4**5).reshape((4,) * 5)
+    _, _, layer = _compute_rechunk(
+        "x", ((2, 2),) * 5, ((4,),) * 5, 0, "rechunk-merge-x"
+    )
+    for idx in itertools.product((0, 1), repeat=5):
+        slc = tuple(slice(i * 2, (i + 1) * 2) for i in idx)
+        layer[("x",) + idx] = arr[slc]
+
+    key = ("rechunk-merge-x", 0, 0, 0, 0, 0)
+    spec = convert_legacy_graph(layer)
+    task = spec[key]
+    funcs = _task_funcs(task)
+    assert "_identity_cast" not in funcs
+    assert funcs == ["concatenate_shaped", "to_container"]
+    assert len(task.dependencies) == 32
+    np.testing.assert_array_equal(dask_get(layer, key), arr)
+
+    # Partial slicing (creates operator.getitem intermediate Tasks)
+    arr2 = np.arange(36).reshape((6, 6))
+    _, _, layer2 = _compute_rechunk(
+        "x", ((3, 3), (3, 3)), ((2, 2, 2), (2, 2, 2)), 0, "rechunk-merge-x2"
+    )
+    for i in range(2):
+        for j in range(2):
+            layer2[("x", i, j)] = arr2[i * 3 : (i + 1) * 3, j * 3 : (j + 1) * 3]
+    for i in range(3):
+        for j in range(3):
+            got = dask_get(layer2, ("rechunk-merge-x2", i, j))
+            np.testing.assert_array_equal(
+                got, arr2[i * 2 : (i + 1) * 2, j * 2 : (j + 1) * 2]
+            )
+
+    # 1-to-1 chunk mapping uses Alias
+    _, _, layer3 = _compute_rechunk(
+        "x", ((3, 3), (3, 3)), ((3, 3), (3, 3)), 0, "rechunk-merge-x3"
+    )
+    assert isinstance(layer3[("rechunk-merge-x3", 0, 0)], Alias)

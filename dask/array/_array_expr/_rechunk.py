@@ -7,8 +7,9 @@ from typing import Any, ClassVar
 import numpy as np
 import toolz
 
+from dask._task_spec import Alias, Task, TaskRef, parse_input
 from dask.array._array_expr._expr import ArrayExpr
-from dask.array.core import concatenate3
+from dask.array.core import concatenate_shaped
 from dask.array.rechunk import (
     _balance_chunksizes,
     _choose_rechunk_method,
@@ -182,22 +183,28 @@ def _compute_rechunk(old_name, old_chunks, chunks, level, name):
                 slc.start == 0 and slc.stop == old_chunks[i][ind]
                 for i, (slc, ind) in enumerate(zip(slices, old_index))
             ):
-                rec_cat_arg_flat[rec_cat_index] = old_blocks[old_block_index]
+                rec_cat_arg_flat[rec_cat_index] = TaskRef(old_blocks[old_block_index])
             else:
-                intermediates[name] = (
+                intermediates[name] = Task(
+                    name,
                     operator.getitem,
-                    old_blocks[old_block_index],
+                    TaskRef(old_blocks[old_block_index]),
                     slices,
                 )
-                rec_cat_arg_flat[rec_cat_index] = name
+                rec_cat_arg_flat[rec_cat_index] = TaskRef(name)
 
         assert rec_cat_index == rec_cat_arg.size - 1
 
         # New block is formed by concatenation of sliced old blocks
         if all(d == 1 for d in rec_cat_arg.shape):
-            x2[key] = rec_cat_arg.flat[0]
+            x2[key] = Alias(key, rec_cat_arg.flat[0])
         else:
-            x2[key] = (concatenate3, rec_cat_arg.tolist())
+            x2[key] = Task(
+                key,
+                concatenate_shaped,
+                parse_input(list(rec_cat_arg.flatten())),
+                subdims1,
+            )
 
     del old_blocks, new_index
 
