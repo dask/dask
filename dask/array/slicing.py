@@ -7,6 +7,7 @@ import warnings
 from itertools import product
 from numbers import Integral, Number
 from operator import itemgetter
+from typing import Any
 
 import numpy as np
 from tlz import concat, memoize, merge, pluck
@@ -19,6 +20,36 @@ from dask.highlevelgraph import HighLevelGraph
 from dask.utils import _deprecated, cached_cumsum, disable_gc, is_arraylike
 
 colon = slice(None, None, None)
+
+
+def _separated_fancy_index(
+    index: tuple[Any, ...], normalized: tuple[Any, ...]
+) -> tuple[int, int] | None:
+    """Locate a single fancy axis separated from integer indices.
+
+    NumPy moves advanced dimensions to the front when a slice, newaxis, or
+    ellipsis separates the integer indices. Inspect the original key as even
+    a zero-width ellipsis separates indices, but normalization removes it.
+    """
+    fancy = [
+        pos for pos, ind in enumerate(normalized) if is_arraylike(ind) and ind.ndim == 1
+    ]
+    if len(fancy) != 1:
+        return None
+    integer_positions = [
+        pos
+        for pos, ind in enumerate(index)
+        if isinstance(ind, (Number, list, tuple))
+        or (is_arraylike(ind) and ind.ndim <= 1)
+    ]
+    if not integer_positions or not any(
+        ind is None or ind is Ellipsis or isinstance(ind, slice)
+        for ind in index[integer_positions[0] : integer_positions[-1]]
+    ):
+        return None
+    pos = fancy[0]
+    axis = sum(ind is None or isinstance(ind, slice) for ind in normalized[:pos])
+    return pos, axis
 
 
 def _sanitize_index_element(ind):
