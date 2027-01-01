@@ -95,6 +95,29 @@ def test_persist_nested(c):
     assert res[2:] == (4, [5])
 
 
+@pytest.mark.parametrize("placement", range(6))
+@pytest.mark.parametrize("traverse", [True, False])
+def test_persist_future_literal(c: Client, placement: int, traverse: bool):
+    future = c.submit(inc, 1)
+    inputs = [future, [future], (future,), {"x": future}, {future: "x"}, {future}]
+    literal = inputs[placement]
+    result, persisted = persist(literal, delayed(inc)(2), traverse=traverse)
+
+    assert result == literal
+    assert persisted.compute() == 3
+    if placement == 0:
+        assert result is future
+    elif placement in (1, 2):
+        assert result[0] is future
+    elif placement == 3:
+        assert result["x"] is future
+    else:
+        assert next(iter(result)) is future
+    assert future.result() == 2
+    # A Future used as an actual delayed dependency must still be resolved.
+    assert delayed(inc)(future).compute() == 3
+
+
 def test_futures_to_delayed_dataframe(c):
     pd = pytest.importorskip("pandas")
     dd = pytest.importorskip("dask.dataframe")
