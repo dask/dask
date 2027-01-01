@@ -529,6 +529,18 @@ def test_conditionals(func, pdf, df):
     assert_eq(func(pdf), func(df), check_names=False)
 
 
+@pytest.mark.parametrize(
+    "func",
+    [
+        lambda df: df.x.eq(df.x.values),
+        lambda df: df.x.ne(df.x.values),
+        lambda df: df.x.lt(df.x.values),
+    ],
+)
+def test_conditionals_with_dask_array(func, pdf, df):
+    assert_eq(func(pdf), func(df), check_names=False)
+
+
 @pytest.mark.parametrize("axis", ("index", 0, "columns", 1, None))
 @pytest.mark.parametrize("periods", (1, 2, None))
 def test_diff(pdf, df, axis, periods):
