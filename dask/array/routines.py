@@ -857,10 +857,24 @@ def searchsorted(a, v, side="left", sorter=None):
     if a.ndim != 1:
         raise ValueError("Input array a must be one dimensional")
 
+    if isinstance(v, (int, float)):
+        # Use Array API weak-scalar promotion rules for Python scalars
+        v = asarray(v, dtype=result_type(a, v), like=meta_from_array(a))
+    elif not isinstance(v, Array):
+        v = asarray(v, like=meta_from_array(a))
+
+    if v.ndim == 0:
+        # Dask arrays don't support 0-d broadcasting against blockwise outputs
+        return searchsorted(a, v[None], side=side, sorter=sorter)[0]
+
     if sorter is not None:
-        raise NotImplementedError(
-            "da.searchsorted with a sorter argument is not supported"
-        )
+        if not isinstance(sorter, Array):
+            sorter = asarray(sorter, like=meta_from_array(a))
+        if sorter.ndim != 1:
+            raise ValueError("sorter must be one dimensional")
+        if sorter.shape != a.shape:
+            raise ValueError("sorter and a must have the same shape")
+        a = a[sorter]
 
     # call np.searchsorted for each pair of blocks in a and v
     meta = np.searchsorted(a._meta, v._meta)

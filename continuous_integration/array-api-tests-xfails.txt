@@ -92,8 +92,7 @@ array_api_tests/test_has_names.py::test_has_names[sorting-argsort]
 array_api_tests/test_signatures.py::test_func_signature[sort]
 array_api_tests/test_signatures.py::test_func_signature[argsort]
 
-# [MAJOR] searchsorted input generation needs sort/argsort
-# [MINOR] sorter kwarg and scalar v are also unsupported.
+# Upstream: array-api-tests test case for searchsorted uses sort/argsort
 array_api_tests/test_searching_functions.py::test_searchsorted
 array_api_tests/test_searching_functions.py::test_searchsorted_with_scalars
 

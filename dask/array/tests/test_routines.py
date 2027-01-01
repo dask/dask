@@ -930,9 +930,113 @@ def test_searchsorted(a, a_chunks, v, v_chunks, side):
     assert_eq(out, np.searchsorted(a, v, side))
 
 
-def test_searchsorted_sorter_not_implemented():
-    with pytest.raises(NotImplementedError):
-        da.searchsorted(da.asarray([1, 0]), da.asarray([1]), sorter=da.asarray([1, 0]))
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize(
+    "scalar_kind", ["python_int", "python_float", "numpy_scalar", "zero_dim"]
+)
+@pytest.mark.parametrize("value", [-1, 2, 7])
+def test_searchsorted_scalar(side, scalar_kind, value):
+    a = np.array([0, 2, 2, 4, 6], dtype=np.float32)
+    ad = da.from_array(a, chunks=2)
+    if scalar_kind == "python_int":
+        v = value
+        np_v = value
+    elif scalar_kind == "python_float":
+        v = float(value)
+        np_v = float(value)
+    elif scalar_kind == "numpy_scalar":
+        v = np.float32(value)
+        np_v = v
+    else:
+        v = da.from_array(np.array(value, dtype=np.float32), chunks=())
+        np_v = np.float32(value)
+
+    out = da.searchsorted(ad, v, side=side)
+
+    assert isinstance(out, da.Array)
+    assert out.shape == ()
+    assert out.chunks == ()
+    assert_eq(out, np.searchsorted(a, np_v, side=side))
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("as_array", [False, True])
+def test_searchsorted_scalar_dtype(side, as_array):
+    # A Python float is converted to the array's dtype, so it rounds to 1.0
+    # in float32. An explicitly typed float64 array retains higher precision.
+    a = da.from_array(np.array([1.0], dtype=np.float32), chunks=1)
+    value = 1.0 + 2**-26
+    if as_array:
+        v = da.asarray(value, dtype=np.float64)
+    else:
+        v = value
+
+    out = da.searchsorted(a, v, side=side)
+
+    assert out.shape == ()
+    assert out.compute() == (1 if as_array or side == "right" else 0)
+
+
+def test_searchsorted_scalar_uint64_precision():
+    value = 2**63
+    a_np = np.array([value, value + 1], dtype=np.uint64)
+    a = da.from_array(a_np, chunks=1)
+
+    out = da.searchsorted(a, value + 1)
+
+    assert_eq(out, np.searchsorted(a_np, value + 1))
+
+
+def test_searchsorted_scalar_no_compute():
+    a = da.from_array(np.array([0, 2, 2, 4, 6], dtype=np.float32), chunks=2)
+    v = da.from_array(np.array(3.0, dtype=np.float32), chunks=())
+
+    def fail(*args, **kwargs):
+        raise AssertionError("compute() was called during graph construction")
+
+    with dask.config.set(scheduler=fail):
+        out_array = da.searchsorted(a, v)
+        out_scalar = da.searchsorted(a, 3.0, side="right")
+
+    assert out_array.shape == out_scalar.shape == ()
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("sorter_kind", ["numpy", "dask"])
+@pytest.mark.parametrize("scalar_v", [False, True])
+def test_searchsorted_sorter(side, sorter_kind, scalar_v):
+    a_np = np.array([30, -10, 20, 0, 10], dtype=np.int64)
+    sorter_np = np.argsort(a_np)
+    a = da.from_array(a_np, chunks=2)
+    sorter = sorter_np if sorter_kind == "numpy" else da.from_array(sorter_np, chunks=2)
+    if scalar_v:
+        v = 15
+        np_v = 15
+    else:
+        np_v = np.array([-20, 0, 10, 15, 30, 40])
+        v = da.from_array(np_v, chunks=2)
+
+    out = da.searchsorted(a, v, side=side, sorter=sorter)
+
+    assert_eq(out, np.searchsorted(a_np, np_v, side=side, sorter=sorter_np))
+
+
+def test_searchsorted_sorter_performance_warning():
+    a_np = np.arange(10)[::-1]
+    sorter_np = np.argsort(a_np)
+    a = da.from_array(a_np, chunks=1)
+    sorter = da.from_array(sorter_np, chunks=1)
+
+    with pytest.warns(da.PerformanceWarning, match="Increasing number of chunks"):
+        da.searchsorted(a, da.asarray([1]), sorter=sorter)
+
+
+def test_searchsorted_sorter_invalid():
+    a = da.asarray([1, 0], chunks=1)
+    with pytest.raises(ValueError, match="one dimensional"):
+        da.searchsorted(a, da.asarray([1]), sorter=da.asarray([[1, 0]]))
+    with pytest.raises(ValueError, match="same shape"):
+        da.searchsorted(a, da.asarray([1]), sorter=da.asarray([0]))
 
 
 def test_histogram():
