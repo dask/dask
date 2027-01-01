@@ -1358,6 +1358,35 @@ def test_partition_on_string(tmpdir, partition_on):
         assert set(df.bb[df.aa == val]) == set(out.bb[out.aa == val])
 
 
+@PYARROW_MARK
+def test_partition_on_escapes_values(tmpdir):
+    tmpdir = str(tmpdir)
+    root = os.path.join(tmpdir, "data", "dataset")
+    df = pd.DataFrame(
+        {
+            "aa": ["../../../../escaped", "a/b", "p%41", "ok"],
+            "bb": [1, 2, 3, 4],
+        }
+    )
+    dd.from_pandas(df, npartitions=1).to_parquet(
+        root, partition_on=["aa"], write_index=False
+    )
+
+    # No partition value may place a file outside the dataset root
+    prefix = os.path.realpath(root) + os.sep
+    written = [
+        os.path.join(dirpath, file)
+        for dirpath, _, files in os.walk(tmpdir)
+        for file in files
+    ]
+    assert sum(path.endswith(".parquet") for path in written) == 4
+    for path in written:
+        assert os.path.realpath(path).startswith(prefix)
+
+    out = dd.read_parquet(root, index=False, calculate_divisions=False).compute()
+    assert set(map(str, out.aa)) == set(df.aa)
+
+
 def test_filters_categorical(tmpdir, write_engine, read_engine):
     tmpdir = str(tmpdir)
     cats = ["2018-01-01", "2018-01-02", "2018-01-03", "2018-01-04"]
