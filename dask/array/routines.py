@@ -938,12 +938,13 @@ def sort(x, /, *, axis=-1, descending=False, stable=True):
     oversized chunks. This can be very memory-intensive and may cause
     out-of-memory errors for large arrays.
 
+    If you only need a few elements from the start or end of the sorted
+    result, prefer :func:`dask.array.topk`, which avoids holding the whole
+    array in a single chunk along the sorted axis and allows for better
+    parallelism.
+
     NaN values are placed at the end for ascending order and at the
     beginning for descending order.
-
-    If you only need a few elements from the start or end of the sorted
-    result, prefer :func:`dask.array.topk`, which avoids a full sort and
-    uses much less memory.
 
     Examples
     --------
@@ -997,12 +998,13 @@ def argsort(x, /, *, axis=-1, descending=False, stable=True):
     oversized chunks. This can be very memory-intensive and may cause
     out-of-memory errors for large arrays.
 
+    If you only need indices of a few elements from the start or end of
+    the sorted result, prefer :func:`dask.array.argtopk`, which avoids
+    holding the whole array in a single chunk along the sorted axis and
+    allows for better parallelism.
+
     NaN values are placed at the end for ascending order and at the
     beginning for descending order.
-
-    If you only need indices of a few elements from the start or end of
-    the sorted result, prefer :func:`dask.array.argtopk`, which avoids a
-    full argsort and uses much less memory.
 
     Examples
     --------
