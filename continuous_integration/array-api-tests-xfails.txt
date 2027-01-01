@@ -151,10 +151,6 @@ array_api_tests/test_fft.py::test_rfftfreq
 array_api_tests/test_signatures.py::test_extension_func_signature[fft.fftfreq]
 array_api_tests/test_signatures.py::test_extension_func_signature[fft.rfftfreq]
 
-# [MINOR] count_nonzero lacks `keepdims` kwarg
-array_api_tests/test_searching_functions.py::test_count_nonzero
-array_api_tests/test_signatures.py::test_func_signature[count_nonzero]
-
 # [MINOR] reshape lacks `copy` kwarg
 array_api_tests/test_manipulation_functions.py::test_reshape
 array_api_tests/test_signatures.py::test_func_signature[reshape]

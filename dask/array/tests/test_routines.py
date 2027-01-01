@@ -2364,6 +2364,65 @@ def test_count_nonzero_str():
     assert x_c == d_c.compute()
 
 
+@pytest.mark.parametrize("axis", [None, 0, -1, (1,), (0, 1), ()])
+@pytest.mark.parametrize("keepdims", [False, True])
+def test_count_nonzero_keepdims(axis, keepdims):
+    for shape, chunks in [((0, 0), (0, 0)), ((0, 5), (0, 2)), ((15, 16), (4, 5))]:
+        x = np.random.default_rng(0).integers(10, size=shape)
+        d = da.from_array(x, chunks=chunks)
+
+        x_c = np.count_nonzero(x, axis=axis, keepdims=keepdims)
+        d_c = da.count_nonzero(d, axis=axis, keepdims=keepdims)
+
+        assert d_c.shape == x_c.shape
+        assert d_c.dtype == np.intp
+        assert_eq(x_c, d_c)
+
+
+@pytest.mark.parametrize("axis", [None, ()])
+@pytest.mark.parametrize("keepdims", [False, True])
+@pytest.mark.parametrize("val", [0, 3])
+def test_count_nonzero_keepdims_0d(axis, keepdims, val):
+    x = np.array(val)
+    d = da.from_array(x, chunks=())
+
+    x_c = np.count_nonzero(x, axis=axis, keepdims=keepdims)
+    d_c = da.count_nonzero(d, axis=axis, keepdims=keepdims)
+
+    assert d_c.shape == x_c.shape
+    assert d_c.dtype == np.intp
+    assert_eq(x_c, d_c)
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        np.array([[True, False], [False, True]], dtype=bool),
+        np.array([[0, 1], [2, 0]], dtype=np.uint8),
+        np.array([[0.0, -0.0], [np.nan, np.inf]], dtype=np.float64),
+        np.array([[0 + 0j, -0.0 + 0j], [np.nan + 0j, 1j]], dtype=np.complex128),
+        np.array([[0, 1], [2, 0]], dtype=object),
+        np.array([["a", ""], ["", "b"]]),
+    ],
+)
+@pytest.mark.parametrize("axis", [None, 0, -1])
+def test_count_nonzero_keepdims_dtypes(x, axis):
+    d = da.from_array(x, chunks=(1, 1))
+
+    x_c = np.count_nonzero(x, axis=axis, keepdims=True)
+    d_c = da.count_nonzero(d, axis=axis, keepdims=True)
+
+    assert d_c.shape == x_c.shape
+    assert d_c.dtype == np.intp
+    assert_eq(x_c.astype(np.intp), d_c)
+
+
+def test_count_nonzero_keepdims_keyword_only():
+    d = da.from_array(np.arange(6).reshape(2, 3), chunks=(1, 2))
+    with pytest.raises(TypeError):
+        da.count_nonzero(d, None, True)
+
+
 def test_flatnonzero():
     for shape, chunks in [(0, ()), ((0, 0), (0, 0)), ((15, 16), (4, 5))]:
         x = np.random.default_rng().integers(10, size=shape)

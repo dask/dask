@@ -97,7 +97,7 @@ is available via the `Array API Comparison repository <https://github.com/data-a
    :obj:`numpy.correlate`, \-
    :obj:`numpy.cos`, :obj:`dask.array.cos`, direct (ufunc)
    :obj:`numpy.cosh`, :obj:`dask.array.cosh`, direct (ufunc)
-   :obj:`numpy.count_nonzero`, :obj:`dask.array.count_nonzero` [#9]_, dask equivalent
+   :obj:`numpy.count_nonzero`, :obj:`dask.array.count_nonzero`, dask equivalent
    :obj:`numpy.cov`, :obj:`dask.array.cov` [#10]_, dask equivalent
    :obj:`numpy.cross`, \-
    :obj:`numpy.cumprod`, :obj:`dask.array.cumprod` [#3]_ [#18]_, dask equivalent
@@ -376,7 +376,6 @@ is available via the `Array API Comparison repository <https://github.com/data-a
 .. [#6] ``out`` parameter not supported.
 .. [#7] Use of numpy.matrix is discouraged in NumPy and thus there is no need to add it.
 .. [#8] ``mode`` parameter not supported.
-.. [#9] ``keepdims`` parameter not supported.
 .. [#10] ``fweights``, ``aweights``, ``dtype`` parameters not supported.
 .. [#11] ``like`` parameter not supported. Callable functions not supported.
 .. [#12] Not implemented with more than one output.

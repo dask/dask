@@ -2264,8 +2264,8 @@ def where(condition, x=None, y=None):
 
 
 @derived_from(np)
-def count_nonzero(a, axis=None):
-    return isnonzero(asarray(a)).astype(np.intp).sum(axis=axis)
+def count_nonzero(a, axis=None, *, keepdims=False):
+    return isnonzero(asarray(a)).astype(np.intp).sum(axis=axis, keepdims=keepdims)
 
 
 @derived_from(np)
