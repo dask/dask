@@ -990,7 +990,7 @@ def slice_with_int_dask_array_on_axis(x, idx, axis):
     This is a helper function of :func:`slice_with_int_dask_array`.
     """
     from dask.array import chunk
-    from dask.array.core import Array, blockwise, from_array
+    from dask.array.core import blockwise, from_array
     from dask.array.utils import asarray_safe
 
     assert 0 <= axis < x.ndim
@@ -1006,11 +1006,6 @@ def slice_with_int_dask_array_on_axis(x, idx, axis):
     offset = np.roll(np.cumsum(asarray_safe(x.chunks[axis], like=x._meta)), 1)
     offset[0] = 0
     offset = from_array(offset, chunks=1)
-    # Tamper with the declared chunks of offset to make blockwise align it with
-    # x[axis]
-    offset = Array(
-        offset.dask, offset.name, (x.chunks[axis],), offset.dtype, meta=x._meta
-    )
 
     # Define axis labels for blockwise
     x_axes = tuple(range(x.ndim))
@@ -1029,6 +1024,9 @@ def slice_with_int_dask_array_on_axis(x, idx, axis):
         idx_axes,
         offset,
         offset_axes,
+        # Each offset block describes one x block, regardless of its length.
+        # Keep the real chunks: offset and idx can have the same graph keys.
+        align_arrays=False,
         x_size=x.shape[axis],
         axis=axis,
         dtype=x.dtype,
