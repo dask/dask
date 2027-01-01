@@ -124,6 +124,8 @@ array_api_tests/test_signatures.py::test_func_signature[full_like]
 array_api_tests/test_signatures.py::test_func_signature[linspace]
 array_api_tests/test_signatures.py::test_func_signature[ones_like]
 array_api_tests/test_signatures.py::test_func_signature[zeros_like]
+array_api_tests/test_signatures.py::test_extension_func_signature[fft.fftfreq]
+array_api_tests/test_signatures.py::test_extension_func_signature[fft.rfftfreq]
 
 # [MINOR] full hides dtype/device inside **kwargs, so the signature test cannot find them
 array_api_tests/test_signatures.py::test_func_signature[full]
@@ -143,12 +145,6 @@ array_api_tests/test_creation_functions.py::test_linspace
 # Upstream numpy issue: np.finfo returns np.float32/np.complex64 fields, not Python float
 array_api_tests/test_data_type_functions.py::test_finfo[float32]
 array_api_tests/test_data_type_functions.py::test_finfo[complex64]
-
-# [MINOR] fft.fftfreq / rfftfreq lack the `dtype` and `device` kwargs
-array_api_tests/test_fft.py::test_fftfreq
-array_api_tests/test_fft.py::test_rfftfreq
-array_api_tests/test_signatures.py::test_extension_func_signature[fft.fftfreq]
-array_api_tests/test_signatures.py::test_extension_func_signature[fft.rfftfreq]
 
 # [MINOR] count_nonzero lacks `keepdims` kwarg
 array_api_tests/test_searching_functions.py::test_count_nonzero
