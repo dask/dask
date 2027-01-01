@@ -426,6 +426,11 @@ def getitem(obj, index):
     Selection obj[index]
 
     """
+    return _getitem_with_size(obj, index, None)
+
+
+def _getitem_with_size(obj, index, original_size):
+    """Use the original chunk size for copy decisions after narrowing a read."""
     try:
         result = obj[index]
     except IndexError as e:
@@ -435,8 +440,10 @@ def getitem(obj, index):
         ) from e
 
     try:
-        if not result.flags.owndata and obj.size >= 2 * result.size:
-            result = result.copy()
+        if not result.flags.owndata:
+            size = obj.size if original_size is None else original_size
+            if size >= 2 * result.size:
+                result = result.copy()
     except AttributeError:
         pass
 

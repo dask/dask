@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import zip_longest
+from math import prod
 from numbers import Integral
 from typing import Any
 
@@ -13,16 +14,17 @@ from dask._task_spec import (
     DataNode,
     GraphNode,
     Task,
+    TaskRef,
     _execute_subgraph,
     convert_legacy_graph,
     fuse_linear_task_spec,
 )
-from dask.array.chunk import getitem
+from dask.array.chunk import _getitem_with_size, getitem
 from dask.array.core import getter, getter_inline, getter_nofancy
 from dask.blockwise import fuse_roots, optimize_blockwise
 from dask.core import flatten
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import ensure_dict
+from dask.utils import ensure_dict, typename
 
 # All get* functions the optimizations know about
 
@@ -91,6 +93,199 @@ def _is_getter_task(
     return None
 
 
+def _can_slice_reader(reader, graph, task, outer_graph):
+    """Only narrow reads with selection-independent conversion and dtype."""
+    if isinstance(reader, (TaskRef, Alias)):
+        ref = reader.target if isinstance(reader, Alias) else reader.key
+        if ref in graph:
+            reader = graph[ref]
+        else:
+            # Fused tasks can be reused with different external arguments.
+            reader = dict(zip(task.args[2], task.args[3:])).get(ref)
+            if isinstance(reader, TaskRef):
+                reader = outer_graph.get(reader.key)
+    if isinstance(reader, DataNode):
+        reader = reader.value
+
+    # An arbitrary getter can infer dtype from a list or return a masked
+    # array with a fill value that depends on the rest of the chunk. Even
+    # its empty sample can be an ordinary ndarray. Avoid importing backends.
+    if (
+        type(reader) in (np.ndarray, np.memmap)
+        or typename(type(reader)) == "h5py._hl.dataset.Dataset"
+    ):
+        return reader.dtype.kind in "biufc"
+    if (
+        typename(type(reader))
+        != "xarray.core.indexing.ImplicitToExplicitIndexingAdapter"
+    ):
+        return False
+
+    # CF temporal decoding can choose the resolution or switch between
+    # datetime64 and cftime depending on values outside the selection.
+    if getattr(reader.dtype, "kind", None) not in ("b", "i", "u", "f", "c"):
+        return False
+    # Preserve strict floating-point checks over the full decoded chunk.
+    if "raise" in np.geterr().values():
+        return False
+    reader = reader.array
+    while typename(type(reader), short=True) in (
+        "xarray.CopyOnWriteArray",
+        "xarray.MemoryCachedArray",
+        "xarray._ElementwiseFunctionArray",
+    ):
+        reader = reader.array
+    # An adapter can also wrap a user-defined backend or a pending gather.
+    return (
+        typename(type(reader)) == "xarray.core.indexing.LazilyIndexedArray"
+        and all(isinstance(s, slice) for s in reader.key.tuple)
+        and typename(type(reader.array), short=True)
+        in (
+            "xarray.H5NetCDFArrayWrapper",
+            "xarray.NetCDF4ArrayWrapper",
+            "cfgrib.CfGribArrayWrapper",
+        )
+    )
+
+
+def _basic_slice(s):
+    # blockwise can supply narrow NumPy integers directly. Arithmetic in
+    # fuse_slice could overflow when adding an offset from another chunk.
+    return (
+        isinstance(s, slice)
+        and all(v is None or type(v) is int for v in (s.start, s.stop, s.step))
+        and s.step != 0
+    )
+
+
+def _pushdown_index(graph, selection, key, index, task, outer_graph):
+    """Project a basic selection past concatenate aliases or a stack axis."""
+    node = graph.get(key)
+    if not isinstance(node, Alias) and not (
+        isinstance(node, Task) and node.func is getitem
+    ):
+        return None
+
+    seen = set()
+    while isinstance(node, Alias):
+        if key in seen:
+            return None
+        seen.add(key)
+        key = node.target
+        node = graph.get(key)
+
+    if isinstance(index, DataNode):
+        index = index.value
+    if type(index) is not tuple:
+        return None
+
+    # stack and xarray's expand_dims insert singleton axes using getitem.
+    # Leave this operation in place; only push down the original dimensions.
+    new_axes = set()
+    if isinstance(node, Task) and node.func is getitem:
+        if len(node.args) != 2:
+            return None
+        axes = node.args[1]
+        if type(axes) is not tuple or len(axes) != len(index):
+            return None
+        for dim, part in enumerate(axes):
+            if part is None:
+                new_axes.add(dim)
+            elif not isinstance(part, slice) or part != slice(None):
+                return None
+        if not new_axes:
+            return None
+        key = node.args[0].key
+        node = graph.get(key)
+
+    if not isinstance(node, Task) or node.func not in (getter, getter_nofancy):
+        return None
+    if len(node.args) not in (2, 4):
+        return None
+    source = node.args[1]
+    if isinstance(source, DataNode):
+        source = source.value
+    if not (
+        type(source) is tuple
+        and len(source) + len(new_axes) == len(index)
+        and all(_basic_slice(s) and s.stop is not None for s in source)
+    ):
+        return None
+
+    # Keep the read rank-preserving and remove integer axes only after
+    # the backend has returned an array, even for scalar selections.
+    read = []
+    remaining = []
+    for dim, part in enumerate(index):
+        if dim in new_axes:
+            if not isinstance(part, slice) or part != slice(None):
+                return None
+            remaining.append(part)
+        elif _basic_slice(part):
+            # Strided hyperslabs can be expensive in HDF5. Apply the
+            # stride in memory unless reading a single row or column.
+            if (
+                part.step
+                and part.step > 1
+                and (
+                    len(source) == 1
+                    or sum(isinstance(p, Integral) for p in index) < len(source) - 1
+                )
+            ):
+                read.append(slice(part.start, part.stop))
+                remaining.append(slice(None, None, part.step))
+            else:
+                read.append(part)
+                remaining.append(slice(None))
+        elif isinstance(part, Integral) and not isinstance(part, bool) and part >= 0:
+            read.append(slice(int(part), int(part) + 1))
+            remaining.append(0)
+        else:
+            return None  # new axes, negative or advanced indices
+    try:
+        combined = fuse_slice(source, tuple(read))
+    except NotImplementedError:
+        return None
+
+    if combined == source:
+        return None
+
+    # Some backends interpret a stop of zero as the end of the array.
+    # Preserve the original getitem for empty selections.
+    if any(s.start >= s.stop for s in combined):
+        return None
+
+    # HDF5 and NetCDF strides must fit in the backend's integer type.
+    if any(s.step and s.step > np.iinfo(np.int32).max for s in combined):
+        return None
+
+    if not _can_slice_reader(node.args[0], graph, task, outer_graph):
+        return None
+
+    # Pre-fused subgraphs may also have a branch needing the original chunk.
+    if any(len(task.dependencies) > 1 for task in graph.values()):
+        return None
+
+    # Task.substitute can share the inner graph with another fused task.
+    graph = graph.copy()
+    graph[key] = Task(
+        key,
+        node.func,
+        node.args[0],
+        combined,
+        *node.args[2:],
+        _data_producer=node.data_producer,
+        **node.kwargs,
+    )
+    # Keep getitem's copy heuristic: the backend can return a view of
+    # the whole chunk even when asked for a small subset (e.g. cfgrib).
+    size = prod(len(range(s.start or 0, s.stop, s.step or 1)) for s in source)
+    graph[selection.key] = Task(
+        selection.key, _getitem_with_size, selection.args[0], tuple(remaining), size
+    )
+    return graph
+
+
 def _optimize_slices(dsk):
     """Optimize slices
     1.  Fuse repeated slices, like x[5:][2:6] -> x[7:11]
@@ -104,7 +299,7 @@ def _optimize_slices(dsk):
     """
     fancy_ind_types = (list, np.ndarray)
     dsk = dsk.copy()
-    for v in dsk.values():
+    for outer_key, v in dsk.items():
         if not (isinstance(v, Task) and v.func is _execute_subgraph):
             continue
 
@@ -112,7 +307,9 @@ def _optimize_slices(dsk):
 
         seen = set()
 
-        for inner_key, inner_value in inner_graph.items():
+        # The key set is unchanged if a narrowed copy replaces inner_graph.
+        for inner_key in v.args[0]:
+            inner_value = inner_graph[inner_key]
             if inner_key in seen:
                 continue
             else:
@@ -122,6 +319,14 @@ def _optimize_slices(dsk):
                 temp_key = inner_key
                 get, a, a_index, a_asarray, a_lock = a_task
                 fused = False
+
+                if get is getitem:
+                    narrowed = _pushdown_index(
+                        inner_graph, inner_value, a.key, a_index, v, dsk
+                    )
+                    if narrowed is not None:
+                        inner_graph = narrowed
+                        continue
 
                 while a.key in inner_graph and (
                     b_task := _is_getter_task(inner_graph[a.key])
@@ -183,6 +388,16 @@ def _optimize_slices(dsk):
                     inner_graph[temp_key] = Task(
                         temp_key, get, a, a_index, a_asarray, a_lock
                     )
+
+        if inner_graph is not v.args[0]:
+            dsk[outer_key] = Task(
+                v.key,
+                v.func,
+                inner_graph,
+                *v.args[1:],
+                _data_producer=v.data_producer,
+                **v.kwargs,
+            )
 
     return dsk
 
