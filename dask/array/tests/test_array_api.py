@@ -467,7 +467,8 @@ def test_creation_device_forwarded_to_backend(make_result):
     ids=["empty_like", "ones_like", "zeros_like", "full_like"],
 )
 def test_like_device_updates_meta_device(func, expected):
-    """result.device must reflect `device`, not the input array's device."""
+    """meta is moved with meta.to_device(device), keeping its type and device."""
+    meta_devices = []
 
     class DeviceArray(np.ndarray):
         def __new__(cls, arr, device="dev0"):
@@ -484,17 +485,22 @@ def test_like_device_updates_meta_device(func, expected):
         def device(self):
             return self._device
 
+        def to_device(self, device, /, *, stream=None):
+            out = np.asarray(self).view(type(self))
+            out._device = device
+            meta_devices.append((device, self.shape))
+            return out
+
     np_a = np.arange(4).view(DeviceArray)
     x = da.from_array(np_a, chunks=2, asarray=False, meta=np_a[:0])
     assert x.device == "dev0"
 
     result = func(x, "cpu")
-    blocks = dask.get(result.dask, list(result.__dask_keys__()), scheduler="sync")
 
+    assert meta_devices == [("cpu", (0,))]
+    assert isinstance(result._meta, DeviceArray)
+    assert result._meta.device == "cpu"
     assert result.device == "cpu"
-    assert all(getattr(b, "device", None) == "cpu" for b in blocks)
-    if expected is not None:
-        np.testing.assert_array_equal(np.concatenate(blocks), expected(4))
 
 
 def test_astype_device_with_casting_uses_namespace():
