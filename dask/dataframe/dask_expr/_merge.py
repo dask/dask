@@ -109,9 +109,9 @@ class Merge(Expr):
             if predicate_columns is None:
                 return False
             if predicate_columns.issubset(self.left.columns):
-                return self.how in ("left", "inner", "leftsemi")
+                return self.how in ("left", "inner", "leftsemi", "cross")
             elif predicate_columns.issubset(self.right.columns):
-                return self.how in ("right", "inner")
+                return self.how in ("right", "inner", "cross")
             elif len(predicate_columns) > 0:
                 return False
             return True
@@ -300,6 +300,15 @@ class Merge(Expr):
 
         # TODO:
         #  1. Add/leverage partition statistics
+
+        if self.how == "cross":
+            return CrossMerge(
+                left,
+                right,
+                how=self.how,
+                suffixes=self.suffixes,
+                indicator=self.indicator,
+            )
 
         # Check for "trivial" broadcast (single partition)
         if self._is_single_partition_broadcast:
@@ -829,6 +838,64 @@ class SemiMerge(Merge):
         # This is cheap and avoids shuffling unnecessary data
         right = DropDuplicatesBlockwise(self.right)
         return Merge(self.left, right, *self.operands[2:])
+
+
+class CrossMerge(Merge, PartitionsFiltered):
+    """Cartesian product merge of two dataframes"""
+
+    _parameters: ClassVar[list[str]] = [
+        "left",
+        "right",
+        "how",
+        "left_on",
+        "right_on",
+        "left_index",
+        "right_index",
+        "suffixes",
+        "indicator",
+        "_partitions",
+    ]
+    _defaults: ClassVar[dict[str, Any]] = {
+        "how": "cross",
+        "left_on": None,
+        "right_on": None,
+        "left_index": False,
+        "right_index": False,
+        "suffixes": ("_x", "_y"),
+        "indicator": False,
+        "_partitions": None,
+    }
+    is_broadcast_join = False
+    _is_single_partition_broadcast = False
+
+    @functools.cached_property
+    def unique_partition_mapping_columns_from_shuffle(self):
+        return set()
+
+    @functools.cached_property
+    def _npartitions(self):
+        return len(self.divisions) - 1
+
+    def _divisions(self):
+        return (None,) * (self.left.npartitions * self.right.npartitions + 1)
+
+    def _simplify_up(self, parent, dependents):
+        return
+
+    def _lower(self):
+        return None
+
+    def _filtered_task(self, name: Key, index: int) -> Task:
+        kwargs = self.kwargs.copy()
+        kwargs["result_meta"] = self._meta
+        i, j = divmod(index, self.right.npartitions)
+        return Task(
+            name,
+            merge_chunk,
+            TaskRef((self.left._name, i)),
+            TaskRef((self.right._name, j)),
+            **kwargs,
+        )
 
 
 class BlockwiseMerge(Merge, Blockwise):

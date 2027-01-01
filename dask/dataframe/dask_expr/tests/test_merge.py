@@ -1019,6 +1019,121 @@ def test_merge_leftsemi():
         df1.merge(df2, how="leftsemi", on="aa")
 
 
+def test_merge_cross():
+    # https://github.com/dask/dask/issues/12891
+    pd_t0 = pd.DataFrame({"c0": [0.516342]})
+    pd_t1 = pd.DataFrame({"c0": [float("nan")]})
+    dd_t0 = from_pandas(pd_t0, npartitions=1)
+    dd_t1 = from_pandas(pd_t1, npartitions=1)
+    assert_eq(
+        dd_t0.merge(dd_t1, how="cross"),
+        pd_t0.merge(pd_t1, how="cross"),
+        check_index=False,
+    )
+
+    pdf1 = pd.DataFrame({"a": [1, 2, 3, 4], "c0": [10, 20, 30, 40]})
+    pdf2 = pd.DataFrame({"b": [5, 6, 7], "c0": [50, 60, 70]})
+    df1 = from_pandas(pdf1, npartitions=2)
+    df2 = from_pandas(pdf2, npartitions=3)
+
+    result = df1.merge(df2, how="cross")
+    expected = pdf1.merge(pdf2, how="cross")
+    assert result.npartitions == 6
+    assert_eq(result, expected, check_index=False)
+
+    # Top-level merge and mixed dask/pandas inputs
+    assert_eq(
+        from_pandas(pdf1, npartitions=2).merge(pdf2, how="cross"),
+        expected,
+        check_index=False,
+    )
+    assert_eq(
+        merge(pdf1, df2, how="cross"),
+        expected,
+        check_index=False,
+    )
+
+    # Custom suffixes and indicator
+    assert_eq(
+        df1.merge(df2, how="cross", suffixes=("_l", "_r")),
+        pdf1.merge(pdf2, how="cross", suffixes=("_l", "_r")),
+        check_index=False,
+    )
+    assert_eq(
+        df1.merge(df2, how="cross", indicator=True),
+        pdf1.merge(pdf2, how="cross", indicator=True),
+        check_index=False,
+    )
+    assert_eq(
+        df1.merge(df2, how="cross", indicator="src"),
+        pdf1.merge(pdf2, how="cross", indicator="src"),
+        check_index=False,
+    )
+
+    # Projection and filter pushdown
+    assert_eq(
+        df1.merge(df2, how="cross")[["a", "b"]],
+        expected[["a", "b"]],
+        check_index=False,
+    )
+    assert_eq(
+        df1.merge(df2, how="cross")[["c0_x"]],
+        expected[["c0_x"]],
+        check_index=False,
+    )
+    filtered_left = df1.merge(df2, how="cross")
+    assert_eq(
+        filtered_left[filtered_left.a > 2],
+        expected[expected.a > 2],
+        check_index=False,
+    )
+    filtered_right = df1.merge(df2, how="cross")
+    assert_eq(
+        filtered_right[filtered_right.b > 5],
+        expected[expected.b > 5],
+        check_index=False,
+    )
+
+    # Partition filtering (part 2 -> left part 0, right part 2)
+    part2 = result.partitions[2]
+    assert part2.npartitions == 1
+    assert_eq(
+        part2,
+        df1.partitions[0].compute().merge(df2.partitions[2].compute(), how="cross"),
+        check_index=False,
+    )
+
+    # Empty frames
+    empty_pdf = pdf1.iloc[:0]
+    empty_df = from_pandas(empty_pdf, npartitions=2)
+    assert_eq(
+        empty_df.merge(df2, how="cross"),
+        empty_pdf.merge(pdf2, how="cross"),
+        check_index=False,
+    )
+    assert_eq(
+        df1.merge(empty_df, how="cross"),
+        pdf1.merge(empty_pdf, how="cross"),
+        check_index=False,
+    )
+
+    # Invalid arguments for cross merge
+    for kwargs in [
+        {"on": "c0"},
+        {"on": []},
+        {"left_on": "a"},
+        {"left_on": []},
+        {"right_on": "b"},
+        {"left_index": True},
+        {"right_index": True},
+    ]:
+        with pytest.raises(
+            pd.errors.MergeError,
+            match="Can not pass on, right_on, left_on or set right_index=True or left_index=True",
+        ):
+            df1.merge(df2, how="cross", **kwargs)
+
+
 def test_merge_suffix_projections():
     df = pd.DataFrame(
         {
