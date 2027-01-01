@@ -351,7 +351,7 @@ def idxmaxmin_combine(x, fn=None, skipna=True):
     if len(x) <= 1:
         return x
     return (
-        x.groupby(level=0)
+        x.groupby(level=0, sort=False)
         .apply(idxmaxmin_row, fn=fn, skipna=skipna)
         .reset_index(level=1, drop=True)
     )
