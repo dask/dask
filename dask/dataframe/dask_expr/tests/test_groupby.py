@@ -231,6 +231,28 @@ def test_groupby_nunique(df, pdf):
     assert_eq(df.xx.groupby(df.xy).nunique(), pdf.xx.groupby(pdf.xy).nunique())
 
 
+@pytest.mark.parametrize("split_out", [1, 2, True])
+@pytest.mark.parametrize("by", ["a", ["a", "b"], ["b", "a"]])
+@pytest.mark.parametrize(
+    "values",
+    [
+        [True, False, True, False],
+        [1, 2, 1, 3],
+        [1.0, np.nan, 1.0, 3.0],
+        ["x", "y", "x", None],
+        pd.Categorical(["x", "y", "x", "y"]),
+    ],
+    ids=["bool", "int", "float", "str", "category"],
+)
+def test_groupby_nunique_on_group_key(values, by, split_out):
+    # https://github.com/dask/dask/issues/12939
+    pdf = pd.DataFrame({"a": values, "b": [1, 2, 3, 3]})
+    df = from_pandas(pdf, npartitions=2)
+    expected = pdf.groupby(by, observed=True)["a"].nunique()
+    result = df.groupby(by, observed=True)["a"].nunique(split_out=split_out)
+    assert_eq(result, expected)
+
+
 def test_groupby_series(pdf, df):
     pdf_result = pdf.groupby(pdf.x).sum()
     result = df.groupby(df.x).sum()
