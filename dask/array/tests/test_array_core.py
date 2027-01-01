@@ -869,6 +869,30 @@ def test_concatenate_fixlen_strings():
     assert_eq(np.concatenate([x, y]), da.concatenate([a, b]))
 
 
+@pytest.mark.parametrize("kind", ["U", "S"])
+@pytest.mark.parametrize("wide_first", [False, True])
+def test_concatenate3_preserves_fixed_width_strings(kind, wide_first):
+    short = np.array(["ab"], dtype=f"{kind}2")
+    wide = np.array(["abcdefgh"], dtype=f"{kind}8")
+    blocks = [wide, short] if wide_first else [short, wide]
+    expected = np.concatenate(blocks)
+
+    actual = concatenate3(blocks)
+
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual, expected)
+
+
+def test_map_blocks_preserves_strings_with_different_chunk_widths():
+    x = da.from_array(np.array(["ab", "abcdefgh"]), chunks=1)
+    y = x.map_blocks(lambda block: np.char.zfill(block, 4), dtype="<U8")
+
+    assert y.dtype == np.dtype("<U8")
+    actual = y.compute(scheduler="sync")
+    assert actual.dtype == np.dtype("<U8")
+    np.testing.assert_array_equal(actual, ["00ab", "abcdefgh"])
+
+
 def test_concatenate_zero_size():
     x = np.random.default_rng().random(10)
     y = da.from_array(x, chunks=3)
