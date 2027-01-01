@@ -2486,6 +2486,10 @@ class Array(DaskMethodsMixin):
                 Dask does not respect the contiguous memory layout of the array,
                 and will ignore the ``order`` keyword argument.
                 The default order is 'C' contiguous.
+        device : device, optional
+            The device on which to place the returned array. Forwarded to the
+            underlying array library, which must support the ``device`` keyword
+            (NumPy >= 2.1). Default is ``None``.
         """
         kwargs.pop("order", None)  # `order` is not respected, so we remove this kwarg
         # Scalars don't take `casting` or `copy` kwargs - as such we only pass
