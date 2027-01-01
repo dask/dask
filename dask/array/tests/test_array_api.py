@@ -269,9 +269,9 @@ def test_array_device_missing_attribute():
 
 
 def test_array_to_device():
-    class DeviceArray(np.ndarray):
-        calls = []
+    device_calls = []
 
+    class DeviceArray(np.ndarray):
         def __new__(cls, arr, device="cpu"):
             obj = np.asarray(arr).view(cls)
             obj._device = device
@@ -287,7 +287,7 @@ def test_array_to_device():
             return self._device
 
         def to_device(self, device, /, *, stream=None):
-            DeviceArray.calls.append((device, stream))
+            device_calls.append((device, stream))
             out = np.asarray(self).view(type(self))
             out._device = device
             return out
@@ -301,7 +301,7 @@ def test_array_to_device():
     assert y.chunks == x.chunks
     assert y.dtype == x.dtype
     assert y.device == "gpu"
-    assert ("gpu", 42) in DeviceArray.calls
+    assert ("gpu", 42) in device_calls
     np.testing.assert_array_equal(y.compute(scheduler="sync"), np_x)
 
 

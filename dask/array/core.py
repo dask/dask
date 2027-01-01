@@ -5104,11 +5104,9 @@ def asarray(
                     stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
                 )
             )
-        elif not isinstance(getattr(a, "shape", None), Iterable):
-            a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
-            a = from_array(a, getitem=getter_inline, **kwargs)
-            return _as_dtype(a, dtype)
-        elif type(a) is np.ndarray and device is not None:
+        elif not isinstance(getattr(a, "shape", None), Iterable) or (
+            type(a) is np.ndarray and device is not None
+        ):
             a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
             a = from_array(a, getitem=getter_inline, **kwargs)
             return _as_dtype(a, dtype)

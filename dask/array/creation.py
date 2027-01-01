@@ -413,9 +413,7 @@ def linspace(
 
     step = float(range_) / div
 
-    name = "linspace-" + tokenize(
-        (start, stop, num, endpoint, chunks, dtype, device)
-    )
+    name = "linspace-" + tokenize((start, stop, num, endpoint, chunks, dtype, device))
 
     dsk = {}
     blockstart = start
@@ -441,7 +439,15 @@ def linspace(
 
 @array_creation_dispatch.register_inplace("numpy")
 def arange(
-    start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=None, device=None
+    start=None,
+    /,
+    stop=None,
+    step=1,
+    *,
+    chunks="auto",
+    like=None,
+    dtype=None,
+    device=None,
 ):
     """
     Return evenly spaced values from `start` to `stop` with step size `step`.
