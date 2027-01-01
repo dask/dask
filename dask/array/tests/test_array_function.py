@@ -16,6 +16,7 @@ if da._array_expr_enabled():
     "func",
     [
         lambda x: np.append(x, x),
+        lambda x: np.argsort(x),
         lambda x: np.concatenate([x, x, x]),
         lambda x: np.cov(x, x),
         lambda x: np.dot(x, x),
@@ -38,6 +39,7 @@ if da._array_expr_enabled():
         lambda x: np.select(
             [x < 0.3, x < 0.6, x > 0.7], [x * 2, x, x / 2], default=0.65
         ),
+        lambda x: np.sort(x),
     ],
 )
 def test_array_function_dask(func):
