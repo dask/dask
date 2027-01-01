@@ -265,14 +265,15 @@ def argtopk_aggregate(a_plus_idx, k, axis, keepdims):
     ]
 
 
-def arange(start, stop, step, length, dtype, like=None):
+def arange(start, stop, step, length, dtype, like=None, device=None):
     from dask.array.utils import arange_safe
 
-    res = arange_safe(start, stop, step, dtype, like=like)
+    device_kwargs = {} if device is None else {"device": device}
+    res = arange_safe(start, stop, step, dtype, like=like, **device_kwargs)
     return res[:-1] if len(res) > length else res
 
 
-def linspace(start, stop, num, endpoint=True, dtype=None):
+def linspace(start, stop, num, endpoint=True, dtype=None, device=None):
     from dask.array.core import Array
 
     if isinstance(start, Array):
@@ -281,10 +282,22 @@ def linspace(start, stop, num, endpoint=True, dtype=None):
     if isinstance(stop, Array):
         stop = stop.compute()
 
-    return np.linspace(start, stop, num, endpoint=endpoint, dtype=dtype)
+    device_kwargs = {} if device is None else {"device": device}
+    return np.linspace(
+        start, stop, num, endpoint=endpoint, dtype=dtype, **device_kwargs
+    )
 
 
 def astype(x, astype_dtype=None, **kwargs):
+    device = kwargs.pop("device", None)
+    if device is not None:
+        if set(kwargs) <= {"copy"}:
+            namespace = getattr(x, "__array_namespace__", None)
+            if namespace is not None:
+                xp = namespace()
+                if hasattr(xp, "astype"):
+                    return xp.astype(x, astype_dtype, device=device, **kwargs)
+        kwargs["device"] = device
     return x.astype(astype_dtype, **kwargs)
 
 

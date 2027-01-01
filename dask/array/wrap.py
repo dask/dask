@@ -132,7 +132,6 @@ def wrap(wrap_func, func, func_like=None, **kwargs):
 w = wrap(wrap_func_shape_as_first_arg)
 
 
-@curry
 def _broadcast_trick_inner(func, shape, meta=(), *args, **kwargs):
     # cupy-specific hack. numpy is happy with hardcoded shape=().
     null_shape = () if shape == () else 1
@@ -159,7 +158,10 @@ def broadcast_trick(func):
     Note that those array are read-only and numpy will refuse to assign to them,
     so should be safe.
     """
-    inner = _broadcast_trick_inner(func)
+
+    def inner(shape, meta=(), *args, **kwargs):
+        return _broadcast_trick_inner(func, shape, meta, *args, **kwargs)
+
     inner.__doc__ = func.__doc__
     inner.__name__ = func.__name__
     return inner
@@ -210,18 +212,21 @@ if _full.__doc__ is not None:
     )
 
 
-def full(shape, fill_value, *args, **kwargs):
+def full(shape, fill_value, *args, dtype=None, device=None, **kwargs):
     # np.isscalar has somewhat strange behavior:
     # https://docs.scipy.org/doc/numpy/reference/generated/numpy.isscalar.html
     if np.ndim(fill_value) != 0:
         raise ValueError(
             f"fill_value must be scalar. Received {type(fill_value).__name__} instead."
         )
-    if kwargs.get("dtype") is None:
+    if dtype is None:
         if hasattr(fill_value, "dtype"):
-            kwargs["dtype"] = fill_value.dtype
+            dtype = fill_value.dtype
         else:
-            kwargs["dtype"] = type(fill_value)
+            dtype = type(fill_value)
+    kwargs["dtype"] = dtype
+    if device is not None:
+        kwargs["device"] = device
     return _full(*args, shape=shape, fill_value=fill_value, **kwargs)
 
 

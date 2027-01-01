@@ -76,10 +76,13 @@ def result_type(*args):
 
 
 @derived_from(np, skip=not NUMPY_GE_200)
-def astype(x, dtype, /, *, copy=True):
+def astype(x, dtype, /, *, copy=True, device=None):
     if not is_dask_collection(x):
         x = asarray(x)
-    return x.astype(dtype, copy=copy)
+    kwargs = {"copy": copy}
+    if device is not None:
+        kwargs["device"] = device
+    return x.astype(dtype, **kwargs)
 
 
 @derived_from(np, ua_args=["casting"])
