@@ -1800,6 +1800,34 @@ class ArrowDatasetEngine(Engine):
         if types_mapper is not None:
             _kwargs["types_mapper"] = types_mapper
 
+        if categories and dtype_backend != "pyarrow":
+            # Parquet can store a categorical with no categories as Arrow null.
+            # Letting to_pandas encode it produces a dictionary containing None
+            # instead of an empty dictionary with all-null indices.
+            schema = arrow_table.schema
+            null_categories = {
+                name
+                for name in categories
+                if isinstance(name, str)
+                and schema.get_field_index(name) >= 0
+                and pa.types.is_null(schema.field(name).type)
+            }
+            if null_categories:
+                ordered = {
+                    col["field_name"]: (col["metadata"] or {}).get("ordered", False)
+                    for col in _get_pandas_metadata(schema).get("columns", [])
+                    if col["pandas_type"] == "categorical"
+                }
+                for name in null_categories:
+                    dtype = pa.dictionary(
+                        pa.int8(), pa.null(), ordered=ordered.get(name, False)
+                    )
+                    arrow_table = arrow_table.set_column(
+                        schema.get_field_index(name),
+                        name,
+                        arrow_table[name].cast(dtype),
+                    )
+
         res = arrow_table.to_pandas(categories=categories, **_kwargs)
         # TODO: remove this when fixed in pyarrow: https://github.com/apache/arrow/issues/34283
         if (
