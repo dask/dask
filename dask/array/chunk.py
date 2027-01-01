@@ -288,8 +288,7 @@ def linspace(start, stop, num, endpoint=True, dtype=None, device=None):
     )
 
 
-def astype(x, astype_dtype=None, **kwargs):
-    device = kwargs.pop("device", None)
+def astype(x, astype_dtype=None, *, device=None, **kwargs):
     if device is not None:
         if set(kwargs) <= {"copy"}:
             namespace = getattr(x, "__array_namespace__", None)

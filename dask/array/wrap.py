@@ -159,12 +159,17 @@ def broadcast_trick(func):
     so should be safe.
     """
 
-    def inner(shape, meta=(), *args, **kwargs):
-        return _broadcast_trick_inner(func, shape, meta, *args, **kwargs)
+    return _BroadcastTrick(func)
 
-    inner.__doc__ = func.__doc__
-    inner.__name__ = func.__name__
-    return inner
+
+class _BroadcastTrick:
+    def __init__(self, func):
+        self.func = func
+        self.__doc__ = func.__doc__
+        self.__name__ = func.__name__
+
+    def __call__(self, shape, meta=(), *args, **kwargs):
+        return _broadcast_trick_inner(self.func, shape, meta, *args, **kwargs)
 
 
 ones = array_creation_dispatch.register_inplace(
