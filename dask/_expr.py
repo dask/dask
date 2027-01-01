@@ -1089,12 +1089,6 @@ class HLGExpr(Expr):
         return ensure_dict(dsk)
 
 
-class _HLGExprGroup(HLGExpr):
-    # Identical to HLGExpr
-    # Used internally to determine how output keys are supposed to be returned
-    pass
-
-
 class _HLGExprSequence(Expr):
 
     def __getitem__(self, other):
@@ -1113,46 +1107,26 @@ class _HLGExprSequence(Expr):
         return _HLGExprSequence(*[op.finalize_compute() for op in self.operands])
 
     def _tune_down(self):
-        if len(self.operands) == 1:
-            return None
-        from dask.highlevelgraph import HighLevelGraph
+        if len(self.operands) > 1:
+            return _TunedHLGExprSequence(*self.operands)
 
-        groups = toolz.groupby(
-            lambda x: x.low_level_optimizer if isinstance(x, HLGExpr) else None,
-            self.operands,
-        )
-        exprs = []
-        changed = False
-        for optimizer, group in groups.items():
-            if len(group) > 1:
-                graphs = [expr.hlg for expr in group]
-
-                changed = True
-                dsk = HighLevelGraph.merge(*graphs)
-                hlg_group = _HLGExprGroup(
-                    dsk=dsk,
-                    low_level_optimizer=optimizer,
-                    output_keys=[v.__dask_keys__() for v in group],
-                    postcompute=[g.postcompute for g in group],
-                )
-                exprs.append(hlg_group)
-            else:
-                exprs.append(group[0])
-        if not changed:
-            return None
-        return _HLGExprSequence(*exprs)
+    def _optimizer_groups(self):
+        return ([op] for op in self.operands)
 
     @functools.cached_property
     def _optimized_dsk(self) -> HighLevelGraph:
         from dask.highlevelgraph import HighLevelGraph
 
-        hlgexpr: HLGExpr
         graphs = []
-        # simplify_down ensure there are only one HLGExpr per optimizer/finalizer
-        for hlgexpr in self.operands:
-            keys = hlgexpr.__dask_keys__()
-            dsk = hlgexpr.hlg
-            if (optimizer := hlgexpr.low_level_optimizer) is not None:
+        for group in self._optimizer_groups():
+            optimizer = group[0].low_level_optimizer
+            if len(group) == 1:
+                dsk = group[0].hlg
+                keys = group[0].__dask_keys__()
+            else:
+                dsk = HighLevelGraph.merge(*(op.hlg for op in group))
+                keys = [op.__dask_keys__() for op in group]
+            if optimizer is not None:
                 dsk = optimizer(dsk, keys)
             graphs.append(dsk)
 
@@ -1190,13 +1164,17 @@ class _HLGExprSequence(Expr):
         return dict(annotations_by_type)
 
     def __dask_keys__(self) -> list:
-        all_keys = []
-        for op in self.operands:
-            if isinstance(op, _HLGExprGroup):
-                all_keys.extend(op.__dask_keys__())
-            else:
-                all_keys.append(op.__dask_keys__())
-        return all_keys
+        return [op.__dask_keys__() for op in self.operands]
+
+
+class _TunedHLGExprSequence(_HLGExprSequence):
+    def _tune_down(self):
+        return None
+
+    def _optimizer_groups(self):
+        # Group graphs for optimization only. The operands and their output keys
+        # must stay in input order for compute and persist.
+        return toolz.groupby(lambda op: op.low_level_optimizer, self.operands).values()
 
 
 class _ExprSequence(Expr):
