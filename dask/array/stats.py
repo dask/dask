@@ -214,6 +214,22 @@ def power_divergence(f_obs, f_exp=None, ddof=0, axis=0, lambda_=None):
     # cases of lambda_.
     if lambda_ == 1:
         # Pearson's chi-squared statistic
+        # Infer the arithmetic dtype for standard arrays and numeric scalars
+        # only; coercing arbitrary array-like inputs can change their semantics.
+        if all(
+            type(freq) is np.ndarray
+            or isinstance(freq, (da.Array, np.number, int, float, complex))
+            for freq in (f_obs, f_exp)
+        ):
+            dtype = np.result_type(
+                getattr(f_obs, "dtype", f_obs), getattr(f_exp, "dtype", f_exp)
+            )
+            if np.issubdtype(dtype, np.integer):
+                # Promote before subtraction and squaring to avoid integer overflow.
+                if np.isscalar(f_obs):
+                    f_obs = float(f_obs)
+                else:
+                    f_obs = f_obs.astype(np.float64)
         terms = (f_obs - f_exp) ** 2 / f_exp
     elif lambda_ == 0:
         # Log-likelihood ratio (i.e. G-test)
