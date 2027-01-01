@@ -5,7 +5,7 @@ import types
 import uuid
 import warnings
 from collections.abc import Sequence
-from dataclasses import fields, is_dataclass, replace
+from dataclasses import fields, is_dataclass
 from functools import partial
 
 import toolz
@@ -247,12 +247,9 @@ def unpack_collections(expr, _return_collections=True):
         return Task(None, apply, slice, args), collections
 
     if is_dataclass(expr):
+        field_values = base._extract_dataclass_fields(expr)
         args, collections = unpack_collections(
-            [
-                [f.name, getattr(expr, f.name)]
-                for f in fields(expr)
-                if hasattr(expr, f.name)  # if init=False, field might not exist
-            ],
+            [[name, val] for name, val in field_values.items()],
             _return_collections=False,
         )
         if not collections and not isinstance(args, GraphNode):
@@ -260,24 +257,7 @@ def unpack_collections(expr, _return_collections=True):
 
         if _return_collections:
             args, collections = _finalize_args_collections(args, collections)
-        try:
-            _fields = {
-                f.name: getattr(expr, f.name)
-                for f in fields(expr)
-                if hasattr(expr, f.name)
-            }
-            replace(expr, **_fields)
-        except (TypeError, ValueError) as e:
-            if isinstance(e, ValueError) or "is declared with init=False" in str(e):
-                raise ValueError(
-                    f"Failed to unpack {typ} instance. "
-                    "Note that using fields with `init=False` are not supported."
-                ) from e
-            else:
-                raise TypeError(
-                    f"Failed to unpack {typ} instance. "
-                    "Note that using a custom __init__ is not supported."
-                ) from e
+        base._validate_dataclass_replace(expr, field_values)
         return Task(None, apply, typ, (), Task(None, dict, args)), collections
 
     if utils.is_namedtuple_instance(expr):
