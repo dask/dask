@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from types import ModuleType
 
 import pytest
@@ -30,3 +33,28 @@ def test_api():
     members -= {m for m in members if m.startswith("_")}
 
     assert set(da.__all__) == members
+
+
+def test_array_expr_enabled_type_checking():
+    import dask.array as da
+
+    assert not hasattr(da, "TYPE_CHECKING")
+
+    env = os.environ.copy()
+    env["DASK_ARRAY__QUERY_PLANNING"] = "true"
+    out = subprocess.check_output(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import dask.array as da; "
+                "assert da._array_expr_enabled() is True; "
+                "assert da.Array.__module__ == 'dask.array._array_expr._collection'; "
+                "assert not hasattr(da, 'TYPE_CHECKING'); "
+                "print('ok')"
+            ),
+        ],
+        env=env,
+        text=True,
+    )
+    assert out.strip() == "ok"
