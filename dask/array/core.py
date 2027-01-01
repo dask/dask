@@ -1191,6 +1191,10 @@ def store(
 
     arrays = []
     for s, t, r in zip(sources, targets, regions_list):
+        # NumPy arrays tokenize by value, but writes must distinguish destinations.
+        token = "store-map"
+        if isinstance(t, np.ndarray):
+            token += f"-{tokenize(id(t))}"
         slices = ArraySliceDep(s.chunks)
         arrays.append(
             s.map_blocks(
@@ -1202,7 +1206,7 @@ def store(
                 lock=lock,
                 return_stored=return_stored,
                 load_stored=load_stored,
-                token="store-map",
+                token=token,
                 meta=s._meta,
             )
         )
