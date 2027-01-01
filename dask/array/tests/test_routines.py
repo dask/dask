@@ -804,6 +804,22 @@ def test_ediff1d(shape, to_end, to_begin):
     assert_eq(da.ediff1d(a, to_end, to_begin), np.ediff1d(x, to_end, to_begin))
 
 
+@pytest.mark.parametrize("boundary", ["to_begin", "to_end"])
+@pytest.mark.parametrize("dtype", [np.int16, np.float32])
+def test_ediff1d_boundary_dtype(boundary, dtype):
+    x = np.array([2, 5, 9], dtype=dtype)
+    a = da.from_array(x, chunks=2)
+    kwargs = {boundary: 0}
+    assert_eq(da.ediff1d(a, **kwargs), np.ediff1d(x, **kwargs))
+
+
+@pytest.mark.parametrize("boundary", ["to_begin", "to_end"])
+def test_ediff1d_incompatible_boundary(boundary):
+    a = da.arange(4, chunks=2)
+    with pytest.raises(TypeError, match="same_kind"):
+        da.ediff1d(a, **{boundary: 0.5})
+
+
 @pytest.mark.parametrize(
     "shape, varargs, axis",
     [
