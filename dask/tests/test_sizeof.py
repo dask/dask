@@ -231,6 +231,76 @@ def test_dict():
     assert isinstance(sizeof(d), int)
 
 
+def test_recursive_containers():
+    payload = b"x" * 1000
+
+    # Self-referential dict
+    d: dict = {"payload": payload}
+    d["self"] = d
+    assert sizeof(d) > len(payload)
+    assert sizeof(d) == sys.getsizeof(d) + sizeof(list(d.keys())) + (
+        sys.getsizeof([payload, d]) + len(payload)
+    ) - 2 * sizeof([])
+
+    # Self-referential list (small: non-sampled branch)
+    small: list = [payload]
+    small.append(small)
+    assert sizeof(small) == sys.getsizeof(small) + len(payload)
+
+    # Self-referential list (large: sampled branch, num_items > 10)
+    large: list = []
+    large.extend([large] * 20)
+    assert sizeof(large) == sys.getsizeof(large)
+
+    # Mutual recursion across dict, list, and tuple
+    node_list: list = [payload]
+    node_tuple = (node_list,)
+    node_dict: dict = {"tuple": node_tuple}
+    node_list.append(node_dict)
+    assert sizeof(node_dict) > len(payload)
+
+    # Non-cyclic shared references remain counted per reference
+    shared = [payload]
+    assert sizeof([shared, shared]) == sys.getsizeof([shared, shared]) + 2 * sizeof(
+        shared
+    )
+
+
+def test_recursive_sizeof_cleans_up_context_on_exception():
+    class Boom:
+        pass
+
+    @sizeof.register(Boom)
+    def _sizeof_boom(obj):
+        raise RuntimeError("boom")
+
+    try:
+        with pytest.raises(RuntimeError, match="boom"):
+            sizeof({"bad": Boom()})
+
+        # A subsequent call on a self-referential dict still works cleanly
+        d: dict = {}
+        d["self"] = d
+        assert sizeof(d) > 0
+    finally:
+        sizeof._lookup.pop(Boom, None)
+        sizeof._lazy.pop(Boom, None)
+
+
+def test_recursive_sizeof_thread_safe():
+    from concurrent.futures import ThreadPoolExecutor
+
+    payload = b"y" * 500
+    d: dict = {"payload": payload}
+    d["self"] = d
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        sizes = list(pool.map(sizeof, [d] * 32))
+
+    assert len(set(sizes)) == 1
+    assert sizes[0] > len(payload)
+
+
 def _get_sizeof_on_path(path, size):
     sys.path.append(os.fsdecode(path))
 
