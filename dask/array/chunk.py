@@ -288,16 +288,16 @@ def linspace(start, stop, num, endpoint=True, dtype=None, device=None):
     )
 
 
-def astype(x, astype_dtype=None, *, device=None, **kwargs):
+def astype(x, astype_dtype=None, *, copy=True, device=None, **kwargs):
+    if device is not None and not kwargs:
+        namespace = getattr(x, "__array_namespace__", None)
+        if namespace is not None:
+            xp = namespace()
+            if hasattr(xp, "astype"):
+                return xp.astype(x, astype_dtype, copy=copy, device=device)
     if device is not None:
-        if set(kwargs) <= {"copy"}:
-            namespace = getattr(x, "__array_namespace__", None)
-            if namespace is not None:
-                xp = namespace()
-                if hasattr(xp, "astype"):
-                    return xp.astype(x, astype_dtype, device=device, **kwargs)
         kwargs["device"] = device
-    return x.astype(astype_dtype, **kwargs)
+    return x.astype(astype_dtype, copy=copy, **kwargs)
 
 
 def view(x, dtype, order="C"):
