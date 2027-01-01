@@ -995,9 +995,34 @@ class Max(Reduction):
     reduction_chunk = M.max
 
     @property
+    def _preserve_dtype(self) -> bool:
+        meta = self.frame._meta
+        return (
+            isinstance(meta, pd.Series)
+            and isinstance(meta.dtype, pd.ArrowDtype)
+            and meta.dtype.kind == "M"
+        )
+
+    @classmethod
+    def chunk(cls, df: AnyT, preserve_dtype: bool = False, **kwargs: AnyT) -> AnyT:
+        if preserve_dtype:
+            if df.empty:
+                return df
+            return pd.Series([cls.reduction_chunk(df, **kwargs)], dtype=df.dtype)
+        return super().chunk(df, **kwargs)
+
+    @classmethod
+    def combine(
+        cls, inputs: list, preserve_dtype: bool = False, **kwargs: AnyT
+    ) -> AnyT:
+        if preserve_dtype:
+            return cls.chunk(_concat(inputs), preserve_dtype=True, **kwargs)
+        return super().combine(inputs, **kwargs)
+
+    @property
     def chunk_kwargs(self):
         if self.frame._meta.ndim < 2:
-            return {"skipna": self.skipna}
+            return {"skipna": self.skipna, "preserve_dtype": self._preserve_dtype}
         else:
             return {
                 "skipna": self.skipna,
@@ -1007,6 +1032,8 @@ class Max(Reduction):
 
     @property
     def combine_kwargs(self):
+        if self._preserve_dtype:
+            return {"skipna": self.skipna, "preserve_dtype": True}
         return {"skipna": self.skipna, "axis": self.axis}
 
     @property

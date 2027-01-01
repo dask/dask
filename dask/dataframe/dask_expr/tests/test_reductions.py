@@ -53,6 +53,28 @@ def test_min_dt(pdf):
     assert_eq(df.mean(numeric_only=True), pdf.mean(numeric_only=True))
 
 
+@xfail_gpu("Requires pandas ArrowDtype")
+@pytest.mark.parametrize("method", ["min", "max"])
+@pytest.mark.parametrize("split_every", [False, 2])
+@pytest.mark.parametrize("skipna", [True, False])
+def test_arrow_timestamp_reduction_with_empty_partition(
+    method: str, split_every: int | bool, skipna: bool
+) -> None:
+    pdf = pd.DataFrame(
+        {
+            "keep": [True, False, True, True],
+            "time": pd.array(
+                ["2018-01-01", "2018-01-02", "2018-01-03", "2018-01-04"],
+                dtype="timestamp[ns][pyarrow]",
+            ),
+        }
+    )
+    ddf = from_pandas(pdf, npartitions=4)
+    actual = getattr(ddf[ddf.keep].time, method)(skipna=skipna, split_every=split_every)
+    expected = getattr(pdf[pdf.keep].time, method)(skipna=skipna)
+    assert_eq(actual, expected)
+
+
 @pytest.mark.parametrize(
     "series",
     [
