@@ -2226,14 +2226,9 @@ def test_groupby_shift_with_freq(shuffle_method):
 
     # just pass the pandas result as meta for convenience
     df_result = pdf.groupby(pdf.index).shift(periods=-2, freq="D")
-    # Groupby/shift on the index should avoid shuffle and let the `freq` pass
-    # unmodified, but that is currently broken: https://github.com/dask/dask/issues/8959
-    # TODO: remove check_freq condition once fixed.
-    assert_eq(
-        df_result,
-        ddf.groupby(ddf.index).shift(periods=-2, freq="D", meta=df_result),
-        check_freq=False,
-    )
+    result = ddf.groupby(ddf.index).shift(periods=-2, freq="D", meta=df_result)
+    assert not result.known_divisions
+    assert_eq(df_result, result)
     df_result = pdf.groupby("b").shift(periods=-2, freq="D")
     assert_eq(
         df_result,

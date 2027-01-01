@@ -922,6 +922,15 @@ class GroupByApply(Expr, GroupByBase):
             return set()
 
     @functools.cached_property
+    def _by_frame_index(self):
+        # A transformed index can retain its name but group rows across partitions.
+        return (
+            len(self.by) == 1
+            and isinstance(self.by[0], Expr)
+            and self.by[0]._name == self.frame.index._name
+        )
+
+    @functools.cached_property
     def need_to_shuffle(self):
         if not any(isinstance(b, Expr) for b in self.by) and any(
             set(self._by_columns) >= set(cols)
@@ -929,7 +938,9 @@ class GroupByApply(Expr, GroupByBase):
         ):
             return False
 
-        return any(div is None for div in self.frame.divisions) or not any(
+        if any(div is None for div in self.frame.divisions):
+            return True
+        return not self._by_frame_index and not any(
             _contains_index_name(self.frame._meta.index.name, b) for b in self.by
         )
 
@@ -2006,7 +2017,7 @@ Please provide `meta` if the result is unexpected.
         applied : Series or DataFrame depending on columns keyword
         """
         self._warn_if_no_meta(meta)
-        return new_collection(
+        result = new_collection(
             GroupByApply(
                 self.obj.expr,
                 self.observed,
@@ -2021,6 +2032,10 @@ Please provide `meta` if the result is unexpected.
                 *self.by,
             )
         )
+        # An arbitrary function may replace the index even without a shuffle.
+        if result.expr._by_frame_index:
+            return result.clear_divisions()
+        return result
 
     def _transform_like_op(
         self, expr_cls, func, meta=no_default, shuffle_method=None, *args, **kwargs
@@ -2112,9 +2127,13 @@ Please provide `meta` if the result is unexpected.
             raise TypeError("axis is not supported in shift.")
         self._warn_if_no_meta(meta, method="shift")
         kwargs = {"periods": periods, **kwargs}
-        return self._transform_like_op(
+        result = self._transform_like_op(
             GroupByShift, None, meta, shuffle_method, *args, **kwargs
         )
+        # A frequency shifts the index itself, invalidating the input divisions.
+        if kwargs.get("freq") is not None:
+            return result.clear_divisions()
+        return result
 
     @derived_from(pd.core.groupby.GroupBy)
     def median(
