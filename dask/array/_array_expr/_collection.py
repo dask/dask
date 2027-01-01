@@ -900,7 +900,8 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
         Mirrors the ``where`` argument to numpy ufuncs, see e.g. ``numpy.add``
         for more information.
     dtype : dtype, optional
-        If provided, overrides the output array dtype.
+        If provided, overrides the output array dtype. NumPy ufuncs also calculate
+        in this dtype.
     name : str, optional
         A unique key name to use when building the backing dask graph. If not
         provided, one will be automatically generated based on the input

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numbers
 from collections.abc import Iterable
+from functools import partial
 from typing import Any, ClassVar
 
 import numpy as np
@@ -254,9 +255,13 @@ class Elemwise(Blockwise):
 
     @cached_property
     def _info(self):
+        op = self.op
         if self.operand("dtype") is not None:
             need_enforce_dtype = True
-            dtype = self.operand("dtype")
+            dtype = np.dtype(self.operand("dtype"))
+            if isinstance(op, np.ufunc) and op.nout == 1:
+                # NumPy calculates in this dtype, see dask.array.core.elemwise
+                op = partial(op, dtype=dtype)
         else:
             # We follow NumPy's rules for dtype promotion, which special cases
             # scalars and 0d ndarrays (which it considers equivalent) by using
@@ -275,9 +280,7 @@ class Elemwise(Blockwise):
                 for a in self.elemwise_args
             ]
             try:
-                dtype = apply_infer_dtype(
-                    self.op, vals, {}, "elemwise", suggest_dtype=False
-                )
+                dtype = apply_infer_dtype(op, vals, {}, "elemwise", suggest_dtype=False)
             except (TypeError, ValueError):
                 raise NotImplementedError
             need_enforce_dtype = any(
@@ -286,7 +289,6 @@ class Elemwise(Blockwise):
             )
 
         blockwise_kwargs = {}
-        op = self.op
         if self.where is not True:
             blockwise_kwargs["elemwise_where_function"] = op
             op = _elemwise_handle_where

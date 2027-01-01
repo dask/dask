@@ -516,6 +516,37 @@ def test_dtype_kwarg(dt):
     assert_eq(expected, result)
 
 
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize("dtype", ["int32", object])
+@pytest.mark.parametrize("ufunc", ["add", "subtract", "multiply"])
+def test_dtype_kwarg_used_in_calculation(ufunc, dtype):
+    arr1 = np.array([200, 100, 50], dtype="uint8")
+    arr2 = np.array([100, 200, 60], dtype="uint8")
+    darr1 = da.from_array(arr1, chunks=2)
+    darr2 = da.from_array(arr2, chunks=2)
+
+    expected = getattr(np, ufunc)(arr1, arr2, dtype=dtype)
+    result = getattr(da, ufunc)(darr1, darr2, dtype=dtype)
+    assert_eq(expected, result)
+    assert_eq(expected, result.compute())
+    assert_eq(expected, getattr(np, ufunc)(darr1, darr2, dtype=dtype))
+
+
+def test_dtype_kwarg_used_in_calculation_where():
+    arr1 = np.array([200, 100, 50], dtype="uint8")
+    arr2 = np.array([100, 200, 60], dtype="uint8")
+    where = np.array([True, False, True])
+
+    result = da.add(
+        da.from_array(arr1, chunks=2),
+        da.from_array(arr2, chunks=2),
+        dtype="int32",
+        where=where,
+        out=da.zeros(3, chunks=2, dtype="int32"),
+    )
+    assert_eq(np.array([300, 0, 110], dtype="int32"), result)
+
+
 @pytest.mark.parametrize("dtype", [None, "f8"])
 @pytest.mark.parametrize("left_is_da", [False, True])
 @pytest.mark.parametrize("right_is_da", [False, True])
