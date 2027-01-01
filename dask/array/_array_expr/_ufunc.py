@@ -276,8 +276,66 @@ sign = ufunc(np.sign)
 absolute = ufunc(np.absolute)
 abs = absolute
 
+
+def _clip_bound(bound, dtype):
+    if bound is None:
+        return None
+
+    if type(bound) is int and np.issubdtype(dtype, np.integer):
+        # Preserve weak scalar promotion. In particular, a uint64 array
+        # combined with an int64 bound would otherwise be promoted to float64,
+        # losing precision before casting back to the array's dtype.
+        info = np.iinfo(dtype)
+        if info.min <= bound <= info.max:
+            return np.asarray(bound, dtype=dtype)[()]
+        return np.asarray(bound)
+
+    if np.isscalar(bound) or (isinstance(bound, np.ndarray) and bound.ndim == 0):
+        try:
+            return np.asarray(bound, dtype=dtype)[()]
+        except OverflowError:
+            return bound
+
+    bound = asarray(bound)
+    return bound.astype(dtype) if bound.dtype != dtype else bound
+
+
+@derived_from(np)
+def clip(x, /, min=None, max=None):
+    """Clamp each element of an array to the interval ``[min, max]``.
+
+    Parameters
+    ----------
+    x : dask.array.Array
+        Input array.
+    min : int, float, array-like, optional
+        Lower bound. If ``None``, no lower bound is applied.
+    max : int, float, array-like, optional
+        Upper bound. If ``None``, no upper bound is applied.
+    """
+    if not isinstance(x, Array):
+        x = asarray(x)
+
+    if min is None and max is None:
+        return positive(x)
+
+    dtype = x.dtype
+    min = _clip_bound(min, dtype)
+    max = _clip_bound(max, dtype)
+
+    if min is None:
+        result = minimum(x, max)
+    elif max is None:
+        result = maximum(x, min)
+    else:
+        result = minimum(maximum(x, min), max)
+
+    if result.dtype != dtype:
+        result = result.astype(dtype)
+    return result
+
+
 # non-ufunc elementwise functions
-clip = wrap_elemwise(np.clip)
 isreal = wrap_elemwise(np.isreal)
 iscomplex = wrap_elemwise(np.iscomplex)
 real = wrap_elemwise(np.real)

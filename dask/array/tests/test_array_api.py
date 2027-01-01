@@ -5,6 +5,7 @@ import inspect
 import numpy as np
 import pytest
 
+import dask
 import dask.array as da
 from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.utils import assert_eq
@@ -83,6 +84,81 @@ def test_array_mT_preserves_sparse_backend():
     assert isinstance(result._meta, sparse.COO)
     assert isinstance(result.compute(scheduler="sync"), sparse.COO)
     assert_eq(result, np_x.T)
+
+
+def test_clip_array_api():
+    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.float32)
+    x = da.from_array(np_x, chunks=2)
+
+    assert_eq(da.clip(x), np_x)
+    assert_eq(da.clip(x, min=0), np.clip(np_x, 0, None))
+    assert_eq(da.clip(x, max=2), np.clip(np_x, None, 2))
+    assert_eq(da.clip(x, min=0, max=2), np.clip(np_x, 0, 2))
+    assert_eq(da.clip(x, 0.5, 2.5), np.clip(np_x, 0.5, 2.5))
+
+    result = da.clip(x, 0.1, 2)
+    assert result.dtype == np.dtype(np.float32)
+    assert result.shape == x.shape
+    assert_eq(result, np.clip(np_x, np.float32(0.1), np.float32(2)))
+
+
+def test_clip_broadcast():
+    np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
+    np_min = np.array([[-2], [-4], [1]], dtype=np.int64)
+    np_max = np.array([-1, 0, 1, 2], dtype=np.int64)
+    x = da.from_array(np_x, chunks=(2, 2))
+    lower = da.from_array(np_min, chunks=(2, 1))
+    upper = da.from_array(np_max, chunks=2)
+
+    result = da.clip(x, lower, upper)
+
+    assert result.dtype == np_x.dtype
+    assert result.shape == (3, 4)
+    assert_eq(result, np.clip(np_x, np_min, np_max))
+
+
+def test_clip_scalar_array_broadcast():
+    np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
+    np_min = np.array([[-2], [-4], [1]], dtype=np.int64)
+    np_max = np.array([-1, 0, 1, 2], dtype=np.int64)
+    x = da.from_array(np_x, chunks=(2, 2))
+    lower = da.from_array(np_min, chunks=(2, 1))
+    upper = da.from_array(np_max, chunks=2)
+
+    assert_eq(da.clip(x, lower, None), np.clip(np_x, np_min, None))
+    assert_eq(da.clip(x, None, upper), np.clip(np_x, None, np_max))
+
+
+@pytest.mark.parametrize(
+    ("lower", "upper"),
+    [
+        (1, None),
+        (None, 2**63 - 1),
+        (1, 2**63 - 1),
+        (None, 2**64 - 1),
+    ],
+)
+def test_clip_uint64_with_integer_bounds(lower, upper):
+    values = np.array([0, 2**63 - 2, 2**63 + 2, 2**64 - 1], dtype=np.uint64)
+    x = da.from_array(values, chunks=2)
+
+    result = da.clip(x, lower, upper)
+
+    assert result.dtype == x.dtype
+    assert_eq(result, np.clip(values, lower, upper))
+
+
+def test_clip_no_compute():
+    x = da.from_array(np.arange(6, dtype=np.float32), chunks=2)
+    lower = da.from_array(np.array(1, dtype=np.float32), chunks=())
+
+    def fail(*args, **kwargs):
+        raise AssertionError("compute() was called during graph construction")
+
+    with dask.config.set(scheduler=fail):
+        da.clip(x, 1, 4)
+        da.clip(x, min=1, max=lower)
+        da.clip(x)
 
 
 def test_array_namespace():

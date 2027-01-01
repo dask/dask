@@ -160,11 +160,6 @@ array_api_tests/test_statistical_functions.py::test_var
 array_api_tests/test_signatures.py::test_func_signature[std]
 array_api_tests/test_signatures.py::test_func_signature[var]
 
-# [MINOR] clip is wrap_elemwise(np.clip), which rejects all kwargs (no min/max, no
-# inspectable signature)
-array_api_tests/test_operators_and_elementwise_functions.py::test_clip
-array_api_tests/test_signatures.py::test_func_signature[clip]
-
 # [MAJOR] Data-dependent output shapes: dask uses nan in .shape instead of spec's None.
 # Replacing nan with None would be a major break in backwards compatibility.
 # [MINOR] unique_* lacks equals_nan=False
