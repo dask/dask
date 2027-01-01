@@ -3,6 +3,7 @@ from __future__ import annotations
 import builtins
 import importlib
 import warnings
+from typing import TYPE_CHECKING
 
 # The "array.query-planning" config can only be processed once
 ARRAY_EXPR_ENABLED: builtins.bool | None = None
@@ -668,7 +669,7 @@ try:
     from dask.array.wrap import empty, full, ones, zeros
     from dask.base import compute
 
-    if _array_expr_enabled():
+    if not TYPE_CHECKING and _array_expr_enabled():
         import dask.array._array_expr as da
 
         da = importlib.reload(da)
@@ -684,7 +685,7 @@ except ImportError as e:  # pragma: no cover
     raise type(e)(f"{e}\n\n{msg}") from e
 
 
-if _array_expr_enabled():
+if not TYPE_CHECKING and _array_expr_enabled():
 
     def raise_not_implemented_error(attr_name):
         def inner_func(*args, **kwargs):
@@ -982,6 +983,8 @@ if _array_expr_enabled():
         import dask.array as da  # type: ignore[no-redef]
 
         da = importlib.reload(da)
+
+del TYPE_CHECKING
 
 from dask.array.numpy_compat import NUMPY_GE_200
 
