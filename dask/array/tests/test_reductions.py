@@ -474,6 +474,102 @@ def test_moment():
     assert_eq(a.moment(order=4, axis=1, split_every=4), moment(x, 4, axis=1))
 
 
+@pytest.mark.parametrize(
+    "func,order",
+    [("var", None), ("std", None), ("moment", 2), ("moment", 3), ("moment", 4)],
+)
+@pytest.mark.parametrize("ddof", [0, 1])
+@pytest.mark.parametrize("split_every", [None, 2, 4])
+def test_moment_reductions_with_filtered_chunks(
+    func: str, order: int | None, ddof: int, split_every: int | None
+) -> None:
+    x = np.arange(20.0) ** 2
+    a = da.from_array(x, chunks=2)
+    # The first four chunks become empty and form an entire combine subtree.
+    a = a[a >= 64]
+    x = x[x >= 64]
+
+    if order is None:
+        actual = getattr(a, func)(ddof=ddof, split_every=split_every)
+        expected = getattr(np, func)(x, ddof=ddof)
+    else:
+        actual = a.moment(order, ddof=ddof, split_every=split_every)
+        expected = ((x - x.mean()) ** order).sum() / (x.size - ddof)
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("func", ["var", "std"])
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        pytest.param("float64", marks=pytest.mark.normal_and_array_expr),
+        "complex64",
+        "complex128",
+    ],
+)
+@pytest.mark.parametrize("ddof", [0, 1])
+@pytest.mark.parametrize(
+    "ndim,axis", [(1, None), (2, None), (2, 0), (2, 1), (3, (0, 2))]
+)
+def test_var_std_with_zero_size_chunks(
+    func: str, dtype: str, ddof: int, ndim: int, axis: int | tuple[int, ...] | None
+) -> None:
+    x = np.arange(8**ndim, dtype="float64").reshape((8,) * ndim)
+    kwargs: dict[str, object] = {"axis": axis, "keepdims": True, "ddof": ddof}
+    if np.issubdtype(dtype, np.complexfloating):
+        x = x + 1j * (x % 7)
+    else:
+        kwargs["dtype"] = dtype
+    x = x.astype(dtype)
+    a = da.from_array(x, chunks=((0, 2, 2, 2, 2),) * ndim)
+
+    assert_eq(getattr(a, func)(split_every=4, **kwargs), getattr(np, func)(x, **kwargs))
+
+
+@pytest.mark.parametrize("dtype", ["complex64", "complex128"])
+@pytest.mark.parametrize("order", [3, 4])
+def test_complex_moment_with_zero_size_chunks(dtype: str, order: int) -> None:
+    # Give each nonempty chunk the same mean to isolate the zero-count shift.
+    x = np.tile(np.array([-1 - 2j, 1 + 2j], dtype=dtype), 4)
+    a = da.from_array(x, chunks=((0, 2, 2, 2, 2),))
+
+    assert_eq(a.moment(order, split_every=4), (np.abs(x - x.mean()) ** order).mean())
+
+
+@pytest.mark.parametrize("func", ["nanvar", "nanstd"])
+@pytest.mark.parametrize("dtype", ["float64", "complex64", "complex128"])
+@pytest.mark.parametrize("ddof", [0, 1])
+@pytest.mark.parametrize("all_nan", [False, True])
+@pytest.mark.filterwarnings("ignore:Degrees of freedom <= 0 for slice:RuntimeWarning")
+def test_nanvar_nanstd_with_all_nan_chunks(
+    func: str, dtype: str, ddof: int, all_nan: bool
+) -> None:
+    x = np.arange(24.0).reshape(12, 2)
+    if np.issubdtype(dtype, np.complexfloating):
+        x = x + 1j * (x % 7)
+    x = x.astype(dtype)
+    x[: 12 if all_nan else 8] = np.nan
+    x[-1, 1] = np.nan
+    a = da.from_array(x, chunks=(2, 2))
+
+    kwargs = {"axis": 0, "keepdims": True, "ddof": ddof}
+    with np.errstate(invalid="ignore"):
+        assert_eq(
+            getattr(da, func)(a, split_every=4, **kwargs),
+            getattr(np, func)(x, **kwargs),
+        )
+
+
+@pytest.mark.parametrize("func", ["var", "std", "nanvar", "nanstd", "moment"])
+@pytest.mark.parametrize("ddof", [0, 1])
+def test_moment_reductions_on_empty_array(func: str, ddof: int) -> None:
+    a = da.from_array(np.empty(0), chunks=((0, 0, 0, 0, 0),))
+    kwargs = {"order": 4} if func == "moment" else {}
+
+    with np.errstate(invalid="ignore"):
+        assert_eq(getattr(da, func)(a, ddof=ddof, split_every=4, **kwargs), np.nan)
+
+
 def test_reductions_with_negative_axes():
     x = np.random.default_rng().random((4, 4, 4))
     a = da.from_array(x, chunks=2)
