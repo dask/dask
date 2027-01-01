@@ -23,7 +23,7 @@ from threading import Lock
 from typing import Any, Literal, TypeVar, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, DTypeLike
 from packaging.version import Version
 from tlz import accumulate, concat, first, partition
 from toolz import frequencies
@@ -4271,13 +4271,24 @@ def _check_regular_chunks(chunkset):
     return True
 
 
+def _normalize_delayed_scalar(
+    value: object, dtype: DTypeLike | None, meta: ArrayLike | None
+) -> object:
+    if np.isscalar(value) and not hasattr(value, "ndim"):
+        if dtype is None:
+            dtype = getattr(meta, "dtype", None)
+        return asarray_safe(value, like=meta, dtype=dtype)
+    return value
+
+
 def from_delayed(value, shape, dtype=None, meta=None, name=None):
     """Create a dask array from a dask delayed value
 
     This routine is useful for constructing dask arrays in an ad-hoc fashion
     using dask delayed, particularly when combined with stack and concatenate.
 
-    The dask array will consist of a single chunk.
+    The dask array will consist of a single chunk. For ``shape=()``, a Python
+    scalar result is converted to a zero-dimensional array.
 
     Examples
     --------
@@ -4299,10 +4310,10 @@ def from_delayed(value, shape, dtype=None, meta=None, name=None):
         is_future = True
     elif not isinstance(value, Delayed) and hasattr(value, "key"):
         value = delayed(value)
-    task = Alias(
-        key=(name,) + (0,) * len(shape),
-        target=value.key,
-    )
+    if len(shape) == 0:
+        task = Task((name,), _normalize_delayed_scalar, TaskRef(value.key), dtype, meta)
+    else:
+        task = Alias(key=(name,) + (0,) * len(shape), target=value.key)
 
     dsk = {task.key: task}
 
