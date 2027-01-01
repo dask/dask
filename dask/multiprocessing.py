@@ -179,10 +179,11 @@ def get(
         Function to initialize a worker process before running any tasks in it.
     chunksize: int, optional
         Size of chunks to use when dispatching work.
-        Defaults to 6 as some batching is helpful.
+        By default, batch up to 6 tasks, using smaller batches to spread
+        small graphs across the worker processes.
         If -1, will be computed to evenly divide ready work across workers.
     """
-    chunksize = chunksize or config.get("chunksize", 6)
+    chunksize = chunksize or config.get("chunksize", None)
     pool = pool or config.get("pool", None)
     initializer = initializer or config.get("multiprocessing.initializer", None)
     num_workers = num_workers or config.get("num_workers", None) or CPU_COUNT
@@ -222,6 +223,11 @@ def get(
         dsk3, dependencies = fuse(dsk2, keys, dependencies)
     else:
         dsk3 = dsk2
+
+    if chunksize is None:
+        # A fixed batch of six can send a small graph to a single worker.
+        # Use the graph size after culling and fusion as a cheap upper bound.
+        chunksize = min(6, max(1, len(dsk3) // pool._max_workers))
 
     # We specify marshalling functions in order to catch serialization
     # errors and report them to the user.
