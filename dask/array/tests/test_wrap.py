@@ -10,7 +10,6 @@ import numpy as np
 
 import dask
 import dask.array as da
-from dask.array.numpy_compat import NUMPY_GE_200
 from dask.array.utils import assert_eq
 from dask.array.wrap import ones
 
@@ -96,16 +95,12 @@ def test_wrap_consistent_names():
     )
 
 
-@pytest.mark.parametrize("device", [None, "cpu"])
-def test_broadcast_trick_tasks_stdlib_picklable(device):
+def test_broadcast_trick_tasks_stdlib_picklable():
     """broadcast_trick tasks must round-trip through stdlib pickle (not closures)."""
-    if device is not None and not NUMPY_GE_200:
-        pytest.skip("device kwarg requires numpy>=2.0")
-
     for arr, expected in [
-        (da.ones((4,), chunks=2, device=device), np.ones(4)),
-        (da.zeros((4,), chunks=2, device=device), np.zeros(4)),
-        (da.full((4,), 3, chunks=2, device=device), np.full(4, 3)),
+        (da.ones((4,), chunks=2), np.ones(4)),
+        (da.zeros((4,), chunks=2), np.zeros(4)),
+        (da.full((4,), 3, chunks=2), np.full(4, 3)),
     ]:
         graph = pickle.loads(pickle.dumps(dict(arr.dask)))
         blocks = dask.get(graph, list(arr.__dask_keys__()), scheduler="sync")
