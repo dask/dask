@@ -744,7 +744,7 @@ def test_sort_descending_contiguous():
     ],
 )
 @pytest.mark.parametrize("descending", [False, True])
-def test_sort_argsort_empty(shape, axis, descending):
+def test_sort_argsort_nd(shape, axis, descending):
     rng = np.random.default_rng(0)
     x = rng.integers(0, 10, size=shape)
     d = da.from_array(x, chunks=1)
