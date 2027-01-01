@@ -409,6 +409,7 @@ Linear Algebra
    linalg.tensordot
    linalg.trace
    linalg.tsqr
+   linalg.vector_norm
 
 Masked Arrays
 ~~~~~~~~~~~~~
