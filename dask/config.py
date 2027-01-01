@@ -15,6 +15,7 @@ from typing import Any, Literal, overload
 
 import yaml
 
+from dask._compatibility import WINDOWS
 from dask.typing import no_default
 
 
@@ -24,8 +25,14 @@ def _get_paths():
     This logic exists as a separate function for testing purposes.
     """
 
-    paths = [
-        os.getenv("DASK_ROOT_CONFIG", "/etc/dask"),
+    paths = []
+    if "DASK_ROOT_CONFIG" in os.environ:
+        paths.append(os.environ["DASK_ROOT_CONFIG"])
+    elif not WINDOWS:
+        # On Windows "/etc/dask" is relative to the current drive (C:\etc\dask),
+        # a directory any local user can create, so it is not searched by default
+        paths.append("/etc/dask")
+    paths += [
         os.path.join(sys.prefix, "etc", "dask"),
         *[os.path.join(prefix, "etc", "dask") for prefix in site.PREFIXES],
         os.path.join(os.path.expanduser("~"), ".config", "dask"),

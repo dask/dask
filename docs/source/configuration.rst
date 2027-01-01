@@ -81,7 +81,8 @@ These files can live in any of the following locations:
 3.  The ``{prefix}/etc/dask`` directories with ``{prefix}`` in `site.PREFIXES
     <https://docs.python.org/3/library/site.html#site.PREFIXES>`_
 4.  The root directory (specified by the ``DASK_ROOT_CONFIG`` environment
-    variable or ``/etc/dask/`` by default)
+    variable or ``/etc/dask/`` by default; on Windows this directory is only
+    searched when ``DASK_ROOT_CONFIG`` is set)
 
 Dask searches for *all* YAML files within each of these directories and merges
 them together, preferring configuration files closer to the user over system
