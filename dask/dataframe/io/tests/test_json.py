@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import fsspec
 import pandas as pd
@@ -160,6 +161,29 @@ def test_read_json_meta(orient, tmpdir):
             blocksize=50,
         )
         assert_eq(res, sol, check_index=False)
+
+
+@pytest.mark.parametrize("blocksize", [None, 1024])
+def test_read_json_meta_column_order(tmp_path: Path, blocksize: int | None) -> None:
+    path = tmp_path / "data.jsonl"
+    path.write_text('{"a":1,"c":3}\n{"a":4,"b":5,"c":6}\n', encoding="utf-8")
+    meta = {"a": "int64", "b": "int64", "c": "int64"}
+    result = dd.read_json(str(path), meta=meta, blocksize=blocksize)
+    expected = pd.DataFrame({"a": [1, 4], "b": [None, 5], "c": [3, 6]})
+    pd.testing.assert_frame_equal(result.compute(), expected)
+
+
+@pytest.mark.parametrize("blocksize", [None, 1024])
+def test_read_json_meta_different_columns(
+    tmp_path: Path, blocksize: int | None
+) -> None:
+    path = tmp_path / "data.jsonl"
+    path.write_text('{"a":1,"c":3}\n', encoding="utf-8")
+    result = dd.read_json(
+        str(path), meta={"a": "int64", "b": "int64"}, blocksize=blocksize
+    )
+    with pytest.raises(ValueError, match="Metadata mismatch"):
+        result.compute()
 
 
 @pytest.mark.parametrize("orient", ["split", "records", "index", "columns", "values"])
