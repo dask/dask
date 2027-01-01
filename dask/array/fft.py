@@ -260,6 +260,12 @@ def _fftfreq_block(i, n, d):
 
 @derived_from(np.fft)
 def fftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
+    """Dask added an additional keyword-only argument ``dtype``.
+
+    dtype : dtype, optional
+        Data type of the returned array. Must be a real floating-point dtype.
+        Defaults to float64.
+    """
     n = int(n)
     d = float(d)
     dtype = float if dtype is None else np.dtype(dtype)
@@ -271,6 +277,12 @@ def fftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
 
 @derived_from(np.fft)
 def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
+    """Dask added an additional keyword-only argument ``dtype``.
+
+    dtype : dtype, optional
+        Data type of the returned array. Must be a real floating-point dtype.
+        Defaults to float64.
+    """
     n = int(n)
     d = float(d)
     dtype = float if dtype is None else np.dtype(dtype)
@@ -279,22 +291,6 @@ def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
     r /= n * d
 
     return r
-
-
-# np.fft.fftfreq and np.fft.rfftfreq do not document `dtype` in their docstrings.
-_freq_dtype_param = (
-    "dtype : dtype, optional\n"
-    "    Data type of the returned array. Must be a real floating-point dtype.\n"
-    "    Defaults to float64.\n"
-)
-for _freq_func in (fftfreq, rfftfreq):
-    if _freq_func.__doc__ and "\ndtype :" not in _freq_func.__doc__:
-        _freq_func.__doc__ = _freq_func.__doc__.replace(
-            "Parameters\n----------\n",
-            "Parameters\n----------\n" + _freq_dtype_param,
-            1,
-        )
-del _freq_func, _freq_dtype_param
 
 
 def _fftshift_helper(x, axes=None, inverse=False):
