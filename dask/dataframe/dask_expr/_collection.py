@@ -1601,7 +1601,9 @@ Expr={expr}"""
                 _meta = numeric_dd._meta.select_dtypes(include=[np.number])
             else:
                 _meta = numeric_dd._meta
-            time_cols = _meta.select_dtypes(include=["datetime", "timedelta"]).columns
+            # Rows stay in one partition, so pandas can reduce timedeltas directly.
+            time_types = ["datetime"] if axis == 1 else ["datetime", "timedelta"]
+            time_cols = _meta.select_dtypes(include=time_types).columns
             if len(time_cols) > 0:
                 if axis == 1 and len(time_cols) != len(self.columns):
                     numeric_dd = from_pandas(
