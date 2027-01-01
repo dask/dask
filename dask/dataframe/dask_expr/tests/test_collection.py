@@ -2154,6 +2154,67 @@ def test_columns_setter(df, pdf):
         df.columns = [1, 2, 3]
 
 
+@pytest.mark.parametrize("axis", [1, "columns"])
+def test_set_axis(df, pdf, axis):
+    original_columns = df.columns.copy()
+    result = df.set_axis(["a", "b"], axis=axis)
+    expected = pdf.set_axis(["a", "b"], axis=axis)
+    assert_eq(result, expected)
+    pd.testing.assert_index_equal(df.columns, original_columns)
+
+    assert_eq(result[["a"]], expected[["a"]])
+    assert_eq(result[result["a"] > 5], expected[expected["a"] > 5])
+
+
+@pytest.mark.parametrize(
+    "labels_factory",
+    [
+        lambda: ["a", "b"],
+        lambda: ("a", "b"),
+        lambda: pd.Index(["a", "b"], name="col_name"),
+        lambda: pd.Index(["x", "y"], name="col_name"),
+        lambda: pd.MultiIndex.from_tuples([("a", 1), ("b", 2)], names=["l1", "l2"]),
+        lambda: np.array(["a", "b"]),
+        lambda: pd.Series(["a", "b"]),
+        lambda: (name for name in ["a", "b"]),
+        lambda: ["dup", "dup"],
+    ],
+)
+def test_set_axis_label_types(df, pdf, labels_factory):
+    result = df.set_axis(labels_factory(), axis=1)
+    expected = pdf.set_axis(labels_factory(), axis=1)
+    assert_eq(result, expected)
+    pd.testing.assert_index_equal(result.columns, expected.columns)
+
+
+def test_set_axis_errors(df):
+    with pytest.raises(ValueError, match="Length mismatch"):
+        df.set_axis(["a", "b", "c"], axis=1)
+
+    with pytest.raises(NotImplementedError, match="set_axis"):
+        df.set_axis(["a", "b"])
+
+    for axis in (0, "index", "rows"):
+        with pytest.raises(NotImplementedError, match="set_axis"):
+            df.set_axis(["a", "b"], axis=axis)
+
+    for axis in (2, "foo", None):
+        with pytest.raises(ValueError, match="No axis named"):
+            df.set_axis(["a", "b"], axis=axis)
+
+    with pytest.raises(TypeError):
+        df.set_axis(["a", "b"], 1)
+
+
+def test_set_axis_preserves_shuffle_mapping(df):
+    shuffled = df.shuffle("x")
+    renamed = shuffled.set_axis(["a", "b"], axis=1)
+    assert ("a",) in renamed.expr.unique_partition_mapping_columns_from_shuffle
+
+    duplicated = shuffled.set_axis(["a", "a"], axis=1)
+    assert duplicated.expr.unique_partition_mapping_columns_from_shuffle == set()
+
+
 def test_contains(df):
     assert "x" in df
     with pytest.raises(NotImplementedError, match="Using 'in' to test for membership"):
