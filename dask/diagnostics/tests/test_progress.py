@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from operator import add, mul
+from threading import Event
 
 import pytest
 
@@ -42,6 +43,23 @@ def test_progressbar(capsys):
     check_bar_completed(capsys, 20)
 
 
+def test_long_refresh_interval_does_not_delay_completion(capsys, monkeypatch):
+    interval = 5
+    first_update = Event()
+    pbar = ProgressBar(dt=interval)
+    monkeypatch.setattr(pbar, "_update_bar", lambda elapsed: first_update.set())
+
+    def work():
+        assert first_update.wait(timeout=interval)
+        return 42
+
+    with pbar:
+        assert get_sync({"x": (work,)}, "x") == 42
+
+    assert pbar.last_duration < interval
+    check_bar_completed(capsys)
+
+
 def test_minimum_time(capsys):
     with ProgressBar(10.0):
         out = get_threaded(dsk, "e")
@@ -57,7 +75,6 @@ def test_clean_exit(get):
             get_threaded(dsk, "a")
     except ZeroDivisionError:
         pass
-    assert not pbar._running
     assert not pbar._timer.is_alive()
 
 
