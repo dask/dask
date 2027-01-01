@@ -529,6 +529,13 @@ def test_conditionals(func, pdf, df):
     assert_eq(func(pdf), func(df), check_names=False)
 
 
+def test_series_comparison_with_one_element_list():
+    pdf = pd.DataFrame({"c0": [1]})
+    df = from_pandas(pdf, npartitions=1)
+    assert_eq(df["c0"].ne([1]), pdf["c0"].ne([1]))
+    assert_eq(df["c0"].eq([1]), pdf["c0"].eq([1]))
+
+
 @pytest.mark.parametrize("axis", ("index", 0, "columns", 1, None))
 @pytest.mark.parametrize("periods", (1, 2, None))
 def test_diff(pdf, df, axis, periods):

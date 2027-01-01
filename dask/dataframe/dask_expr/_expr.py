@@ -2911,6 +2911,28 @@ class BinOpSeries(Binop):
     _defaults: ClassVar[dict[str, AnyType]] = {"fill_value": None, "level": None}
     _keyword_only: ClassVar[list[str]] = ["level", "fill_value"]
 
+    @functools.cached_property
+    def _meta(self):
+        args = [
+            meta_nonempty(op._meta) if isinstance(op, Expr) else op for op in self._args
+        ]
+        lengths = {
+            len(arg)
+            for arg in args
+            if isinstance(arg, (list, tuple, np.ndarray, pd.Index))
+        }
+        if len(lengths) == 1:
+            length = lengths.pop()
+            args = [
+                (
+                    arg.iloc[[i % len(arg) for i in range(length)]]
+                    if isinstance(arg, (pd.Series, pd.DataFrame))
+                    else arg
+                )
+                for arg in args
+            ]
+        return self.operation(*args, **self._kwargs)
+
 
 class BinOpFrame(Binop):
     _parameters: ClassVar[list[str]] = ["left", "right", "axis"]
