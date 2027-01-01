@@ -96,7 +96,7 @@ def test_wrap_consistent_names():
 
 
 def test_broadcast_trick_tasks_stdlib_picklable():
-    """broadcast_trick tasks must round-trip through stdlib pickle (not closures)."""
+    """broadcast_trick tasks must round-trip through stdlib pickle."""
     for arr, expected in [
         (da.ones((4,), chunks=2), np.ones(4)),
         (da.zeros((4,), chunks=2), np.zeros(4)),

@@ -163,7 +163,6 @@ def broadcast_trick(func):
     Note that those array are read-only and numpy will refuse to assign to them,
     so should be safe.
     """
-
     return _BroadcastTrick(func)
 
 
