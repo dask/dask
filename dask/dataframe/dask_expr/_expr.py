@@ -4047,6 +4047,11 @@ def is_filter_pushdown_available(expr, parent, dependents, allow_reduction=True)
     if len(filters) != 1:
         # Don't push down if not exactly one Filter
         return False
+    if parent.frame._name != expr._name:
+        # `expr` is only used inside the Filter's predicate, not as the frame
+        # that the Filter operates on. Pushing it below the Filter would
+        # change the meaning of the Filter.
+        return False
     if len(parents) == 1:
         return True
 
