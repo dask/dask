@@ -6,7 +6,12 @@ from numpy.testing import assert_equal
 
 import dask.array as da
 from dask.array import Array, apply_gufunc, as_gufunc, gufunc
-from dask.array.gufunc import _parse_gufunc_signature, _validate_normalize_axes
+from dask.array.gufunc import (
+    _apply_and_validate_gufunc,
+    _parse_gufunc_signature,
+    _resolve_core_shapes,
+    _validate_normalize_axes,
+)
 from dask.array.utils import assert_eq
 
 
@@ -723,3 +728,267 @@ def test_gufunc_chunksizes_adjustment():
     )
     assert result.chunks == ((1,), (153, 153, 153), (750,))
     assert_eq(result, arr.compute())
+
+
+def test_apply_gufunc_malformed_output_shape_issue_8844():
+    # Regression test for https://github.com/dask/dask/issues/8844
+    raw = np.arange(25).reshape((5, 5))
+    a = da.from_array(raw, chunks=(5, 1))
+
+    # Positive control: core dimension is moved to the last axis
+    good = apply_gufunc(lambda x: x.sum(-1), "(i)->()", a, axes=[0])
+    assert good.shape == (5,)
+    assert_eq(good, raw.sum(axis=0))
+
+    # Negative case: sum(0) reduces loop axis instead of core axis
+    bad = apply_gufunc(lambda x: x.sum(0), "(i)->()", a, axes=[0])
+    assert bad.shape == (5,)
+    with pytest.raises(
+        ValueError,
+        match=r"Unexpected output block shape.*'\(i\)->\(\)'.*got \(5,\), expected \(1,\).*trailing axes",
+    ):
+        bad.compute()
+
+    # Preserve downstream laziness and token naming across legacy and array_expr
+    calls = 0
+
+    def bad_sum(x):
+        nonlocal calls
+        calls += 1
+        return x.sum(0)
+
+    lazy_bad = apply_gufunc(bad_sum, "(i)->()", a, axes=[0], output_dtypes=a.dtype)
+    downstream = lazy_bad + 1
+    assert calls == 0
+    prefixes = {k[0].split("-")[0] for k in downstream.dask if isinstance(k, tuple)}
+    assert {"bad_sum", "bad_sum_0"} <= prefixes
+    with pytest.raises(ValueError, match=r"got \(5,\), expected \(1,\)"):
+        downstream.compute()
+    assert calls > 0
+
+
+def test_apply_gufunc_output_shape_validation_cases():
+    raw = np.arange(25, dtype=float).reshape((5, 5))
+    a = da.from_array(raw, chunks=(5, 1))
+
+    # Wrong ndim (scalar () instead of (1,))
+    bad_scalar = apply_gufunc(
+        lambda x: x.sum(), "(i)->()", a, axes=[0], output_dtypes=a.dtype
+    )
+    with pytest.raises(ValueError, match=r"got \(\), expected \(1,\)"):
+        bad_scalar.compute()
+
+    # Output core mismatch vs valid output_sizes with output axis transposition
+    bad_diff = apply_gufunc(
+        lambda x: np.diff(x, axis=-1),
+        "(i)->(i)",
+        a,
+        axes=[0, 0],
+        output_dtypes=a.dtype,
+    )
+    with pytest.raises(ValueError, match=r"got \(1, 4\), expected \(1, 5\)"):
+        bad_diff.compute()
+
+    good_diff = apply_gufunc(
+        lambda x: np.diff(x, axis=-1),
+        "(i)->(i)",
+        a,
+        axes=[0, 0],
+        output_sizes={"i": 4},
+        output_dtypes=a.dtype,
+    )
+    assert_eq(good_diff, np.diff(raw, axis=0))
+
+    # Broadcasting and keepdims
+    b_raw = np.arange(20, dtype=float).reshape((4, 5))
+    b = da.from_array(b_raw, chunks=(2, 5))
+    c = da.ones((1, 5), chunks=(1, 5), dtype=float)
+    assert_eq(
+        apply_gufunc(lambda x, y: (x + y).sum(-1), "(i),(i)->()", b, c),
+        (b_raw + 1.0).sum(axis=-1),
+    )
+    with pytest.raises(ValueError, match=r"got \(1,\), expected \(2,\)"):
+        apply_gufunc(
+            lambda x, y: y.sum(-1), "(i),(i)->()", b, c, output_dtypes=float
+        ).compute()
+
+    assert_eq(
+        apply_gufunc(lambda x: x.sum(-1), "(i)->()", a, axes=[0], keepdims=True),
+        raw.sum(axis=0, keepdims=True),
+    )
+    with pytest.raises(ValueError, match=r"got \(5,\), expected \(1,\)"):
+        apply_gufunc(
+            lambda x: x.sum(0),
+            "(i)->()",
+            a,
+            axes=[0],
+            keepdims=True,
+            output_dtypes=float,
+        ).compute()
+
+    # Custom token and wrapper kwarg non-collision
+    def with_kwargs(x, nout=0):
+        return x.sum(-1) + nout
+
+    res = apply_gufunc(
+        with_kwargs,
+        "(i)->()",
+        a,
+        axes=[0],
+        output_dtypes=float,
+        nout=2,
+        token="custom_tok",
+    )
+    prefixes = {k[0].split("-")[0] for k in res.dask if isinstance(k, tuple)}
+    assert {"custom_tok", "custom_tok_0"} <= prefixes
+    assert_eq(res, raw.sum(axis=0) + 2)
+
+    # MaskedArray duck array
+    masked = np.ma.masked_array(raw, mask=np.eye(5, dtype=bool))
+    dm = da.from_array(masked, chunks=(5, 1), asarray=False)
+    res_m = apply_gufunc(lambda x: x.sum(-1), "(i)->()", dm, axes=[0]).compute()
+    assert isinstance(res_m, np.ma.MaskedArray)
+    assert_equal(res_m.data, masked.sum(axis=0).data)
+    assert_equal(res_m.mask, masked.sum(axis=0).mask)
+    with pytest.raises(ValueError, match=r"got \(5,\), expected \(1,\)"):
+        apply_gufunc(
+            lambda x: x.sum(0), "(i)->()", dm, axes=[0], meta=masked[:0, 0]
+        ).compute()
+
+
+@pytest.mark.xfail(
+    da._array_expr_enabled(),
+    reason="array-expr Blockwise._meta does not support tuple meta",
+)
+def test_apply_gufunc_output_shape_validation_multiple_outputs():
+    raw = np.arange(25, dtype=float).reshape((5, 5))
+    a = da.from_array(raw, chunks=(5, 1))
+
+    s, m = apply_gufunc(lambda x: (x.sum(-1), x.mean(-1)), "(i)->(),()", a, axes=[0])
+    assert_eq(s, raw.sum(axis=0))
+    assert_eq(m, raw.mean(axis=0))
+
+    _, m_bad = apply_gufunc(
+        lambda x: (x.sum(-1), x.sum(0)),
+        "(i)->(),()",
+        a,
+        axes=[0],
+        output_dtypes=(float, float),
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"Unexpected block shape for output 1.*got \(5,\), expected \(1,\)",
+    ):
+        m_bad.compute()
+
+    _, m_missing = apply_gufunc(
+        lambda x: (x.sum(-1),),
+        "(i)->(),()",
+        a,
+        axes=[0],
+        output_dtypes=(float, float),
+    )
+    with pytest.raises(
+        ValueError, match=r"Unexpected number of outputs.*got 1, expected 2"
+    ):
+        m_missing.compute()
+
+    # Non-tuple/list indexable container with mixed output shapes
+    def object_container(x):
+        out = np.empty(2, dtype=object)
+        out[0] = x * 3
+        out[1] = x.sum()
+        return out
+
+    raw_vec = np.arange(5)
+    vec = da.from_array(raw_vec, chunks=5)
+    v_out, s_out = apply_gufunc(
+        object_container, "(i)->(i),()", vec, output_dtypes=(int, int)
+    )
+    assert_eq(v_out, raw_vec * 3)
+    assert_eq(s_out, raw_vec.sum())
+
+
+def test_apply_gufunc_broadcast_core_dim():
+    a = da.from_array(np.arange(4, dtype=np.int64), chunks=(4,))
+    b = da.from_array(np.arange(1, dtype=np.int64), chunks=(1,))
+
+    res = apply_gufunc(lambda x, y: x + y, "(i),(i)->(i)", a, b, output_dtypes=np.int64)
+    assert res.shape == (4,)
+    assert_eq(res, np.arange(4, dtype=np.int64))
+
+    # Explicit output_sizes still takes precedence over resolved input core size
+    res_override = apply_gufunc(
+        lambda x, y: (x + y)[:2],
+        "(i),(i)->(i)",
+        a,
+        b,
+        output_sizes={"i": 2},
+        output_dtypes=np.int64,
+    )
+    assert res_override.shape == (2,)
+    assert_eq(res_override, np.arange(2, dtype=np.int64))
+
+    # Returning the unbroadcasted size-1 block is still rejected
+    bad = apply_gufunc(lambda x, y: y, "(i),(i)->(i)", a, b, output_dtypes=np.int64)
+    with pytest.raises(ValueError, match=r"got \(1,\), expected \(4,\)"):
+        bad.compute()
+
+    # Zero-length shared core dimension stays 0
+    z0 = da.from_array(np.arange(0, dtype=np.int64), chunks=(0,))
+    z1 = da.from_array(np.arange(0, dtype=np.int64), chunks=(0,))
+    res_zero = apply_gufunc(
+        lambda x, y: x + y, "(i),(i)->(i)", z0, z1, output_dtypes=np.int64
+    )
+    assert res_zero.shape == (0,)
+    assert_eq(res_zero, np.arange(0, dtype=np.int64))
+
+
+def test_apply_and_validate_gufunc_helper_edge_cases():
+    calls = 0
+    sentinel = object()
+
+    def passthrough(x):
+        nonlocal calls
+        calls += 1
+        return sentinel
+
+    assert (
+        _apply_and_validate_gufunc(passthrough, (1,), ((),), None, "(i)->()", object())
+        is sentinel
+    )
+    assert calls == 1
+
+    calls = 0
+    assert (
+        _apply_and_validate_gufunc(
+            passthrough, (2,), ((),), None, "(i,j)->()", np.arange(3)
+        )
+        is sentinel
+    )
+    assert calls == 1
+
+    assert _resolve_core_shapes([(4,), (1,)], [0, 0], [("i",), ("i",)], {}) == {"i": 4}
+    assert _resolve_core_shapes([(1,), (4,)], [0, 0], [("i",), ("i",)], {}) == {"i": 4}
+    assert _resolve_core_shapes([(0,), (1,)], [0, 0], [("i",), ("i",)], {}) == {"i": 0}
+    assert _resolve_core_shapes([(4,), (1,)], [0, 0], [("i",), ("i",)], {"i": 2}) == {
+        "i": 2
+    }
+    unknown = _resolve_core_shapes([(np.nan,), (1,)], [0, 0], [("i",), ("i",)], {})
+    assert np.isnan(unknown["i"])
+
+    block = np.ones((2, 4))
+    assert_equal(
+        _apply_and_validate_gufunc(
+            lambda x: x, (1,), ((np.nan,),), None, "(i)->(i)", block
+        ),
+        block,
+    )
+    with pytest.raises(ValueError, match=r"got \(3, 4\), expected \(2, nan\)"):
+        _apply_and_validate_gufunc(
+            lambda x: np.ones((3, 4)), (1,), ((np.nan,),), None, "(i)->(i)", block
+        )
+    with pytest.raises(ValueError, match=r"got \(4,\), expected \(2, nan\)"):
+        _apply_and_validate_gufunc(
+            lambda x: np.ones((4,)), (1,), ((np.nan,),), None, "(i)->(i)", block
+        )

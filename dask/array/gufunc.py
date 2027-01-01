@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Mapping, Sequence
+from functools import partial
 
 import numpy as np
-from tlz import concat, merge, unique
+from tlz import concat, unique
 
 from dask.array._shuffle import _calculate_new_chunksizes
 from dask.array.core import Array, apply_infer_dtype, asarray, blockwise, getitem
 from dask.array.utils import meta_from_array
 from dask.core import flatten
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import cached_max
+from dask.utils import cached_max, funcname
 
 # Modified version of `numpy.lib.function_base._parse_gufunc_signature`
 # Modifications:
@@ -167,6 +169,146 @@ def _validate_normalize_axes(axes, axis, keepdims, input_coredimss, output_cored
         output_axes = [iax0 for _ in output_coredimss]
 
     return input_axes, output_axes
+
+
+def _resolve_core_shapes(
+    input_shapes: Sequence[tuple[int | float, ...]],
+    num_loopdims: Sequence[int],
+    input_coredimss: Sequence[tuple[str, ...]],
+    output_sizes: Mapping[str, int | float],
+) -> dict[str, int | float]:
+    core_dim_sizes: dict[str, list[int | float]] = {}
+    for shape, n, icd in zip(input_shapes, num_loopdims, input_coredimss):
+        for dim, size in zip(icd, shape[n:]):
+            core_dim_sizes.setdefault(dim, []).append(size)
+
+    core_shapes: dict[str, int | float] = {}
+    for dim, sizes in core_dim_sizes.items():
+        if any(math.isnan(s) for s in sizes):
+            core_shapes[dim] = np.nan
+        else:
+            non_one = [s for s in sizes if s != 1]
+            if not non_one:
+                core_shapes[dim] = 1
+            elif 0 in non_one:
+                core_shapes[dim] = 0
+            else:
+                core_shapes[dim] = max(non_one)
+
+    core_shapes.update(output_sizes)
+    return core_shapes
+
+
+def _block_shape(block: object) -> tuple[int, ...] | None:
+    shape = getattr(block, "shape", None)
+    if isinstance(shape, tuple):
+        return shape
+    if np.isscalar(block):
+        return ()
+    return None
+
+
+def _shapes_match(
+    actual: tuple[int, ...],
+    expected: tuple[int | float, ...],
+) -> bool:
+    if actual == expected:
+        return True
+    return len(actual) == len(expected) and all(
+        a == e or math.isnan(e) for a, e in zip(actual, expected)
+    )
+
+
+def _raise_output_shape_error(
+    actual_shape: tuple[int, ...],
+    expected_shape: tuple[int | float, ...],
+    func: object,
+    signature: str,
+    output_index: int | None = None,
+) -> None:
+    target = (
+        "output block shape"
+        if output_index is None
+        else f"block shape for output {output_index}"
+    )
+    raise ValueError(
+        f"Unexpected {target} from {funcname(func)!r} in `apply_gufunc` "
+        f"with signature {signature!r}: got {actual_shape}, expected {expected_shape}. "
+        "Core dimensions are moved to the trailing axes before calling `func`, "
+        "and outputs must preserve loop dimensions followed by output core dimensions."
+    )
+
+
+def _apply_and_validate_gufunc(
+    func,
+    input_ncoredims: tuple[int, ...],
+    output_core_shapes: tuple[tuple[int | float, ...], ...],
+    nout: int | None,
+    signature: str,
+    /,
+    *args,
+    **kwargs,
+):
+    loop_shapes: list[tuple[int, ...]] = []
+    can_validate = True
+    for arg, nc in zip(args, input_ncoredims):
+        shape = _block_shape(arg)
+        if shape is None or len(shape) < nc:
+            can_validate = False
+            break
+        loop_shapes.append(shape[:-nc] if nc else shape)
+
+    result = func(*args, **kwargs)
+    if not can_validate:
+        return result
+
+    if not loop_shapes:
+        expected_loop_shape: tuple[int, ...] = ()
+    else:
+        first = loop_shapes[0]
+        if len(loop_shapes) == 1 or all(s == first for s in loop_shapes[1:]):
+            expected_loop_shape = first
+        else:
+            expected_loop_shape = np.broadcast_shapes(*loop_shapes)
+
+    if nout is None:
+        actual = _block_shape(result)
+        expected = expected_loop_shape + output_core_shapes[0]
+        if actual is not None and not _shapes_match(actual, expected):
+            _raise_output_shape_error(actual, expected, func, signature)
+    elif isinstance(result, (tuple, list)):
+        if len(result) != nout:
+            raise ValueError(
+                f"Unexpected number of outputs from {funcname(func)!r} in `apply_gufunc` "
+                f"with signature {signature!r}: got {len(result)}, expected {nout}."
+            )
+        for i, (out, core_shape) in enumerate(zip(result, output_core_shapes)):
+            actual = _block_shape(out)
+            expected = expected_loop_shape + core_shape
+            if actual is not None and not _shapes_match(actual, expected):
+                _raise_output_shape_error(actual, expected, func, signature, i)
+
+    return result
+
+
+def _wrap_gufunc_func(
+    func,
+    input_coredimss: Sequence[tuple[str, ...]],
+    output_core_shapes: tuple[tuple[int | float, ...], ...],
+    nout: int | None,
+    signature: str,
+    kwargs: dict,
+):
+    token = kwargs.pop("token", None) or funcname(func).strip("_")
+    wrapped = partial(
+        _apply_and_validate_gufunc,
+        func,
+        tuple(len(icd) for icd in input_coredimss),
+        output_core_shapes,
+        nout,
+        signature,
+    )
+    return wrapped, token
 
 
 def apply_gufunc(
@@ -392,12 +534,9 @@ def apply_gufunc(
     input_chunkss = [a.chunks for a in args]
     num_loopdims = [len(s) - len(cd) for s, cd in zip(input_shapes, input_coredimss)]
     max_loopdims = max(num_loopdims) if num_loopdims else None
-    core_input_shapes = [
-        dict(zip(icd, s[n:]))
-        for s, n, icd in zip(input_shapes, num_loopdims, input_coredimss)
-    ]
-    core_shapes = merge(*core_input_shapes)
-    core_shapes.update(output_sizes)
+    core_shapes = _resolve_core_shapes(
+        input_shapes, num_loopdims, input_coredimss, output_sizes
+    )
 
     loop_input_dimss = [
         tuple(f"__loopdim{d}__" for d in range(max_loopdims - n, max_loopdims))
@@ -466,14 +605,31 @@ def apply_gufunc(
                 new_args.append(a)
         args = new_args
 
+    ### *) Treat direct output
+    if nout is None:
+        output_coredimss = [output_coredimss]
+
+    output_core_shapes = tuple(
+        tuple(core_shapes[d] for d in ocd) for ocd in output_coredimss
+    )
+
     ## Apply function - use blockwise here
     arginds = list(concat(zip(args, input_dimss)))
 
     ### Use existing `blockwise` but only with loopdims to enforce
     ### concatenation for coredims that appear also at the output
     ### Modifying `blockwise` could improve things here.
+    wrapped_func, blockwise_token = _wrap_gufunc_func(
+        func, input_coredimss, output_core_shapes, nout, signature, kwargs
+    )
     tmp = blockwise(
-        func, loop_output_dims, *arginds, concatenate=True, meta=meta, **kwargs
+        wrapped_func,
+        loop_output_dims,
+        *arginds,
+        concatenate=True,
+        meta=meta,
+        token=blockwise_token,
+        **kwargs,
     )
 
     # NOTE: we likely could just use `meta` instead of `tmp._meta`,
@@ -498,17 +654,14 @@ def apply_gufunc(
     keys = list(flatten(tmp.__dask_keys__()))
     name, token = keys[0][0].split("-")
 
-    ### *) Treat direct output
-    if nout is None:
-        output_coredimss = [output_coredimss]
-
     ## Split output
     leaf_arrs = []
-    for i, (ocd, oax, meta) in enumerate(zip(output_coredimss, output_axes, metas)):
-        core_output_shape = tuple(core_shapes[d] for d in ocd)
+    for i, (ocd, core_output_shape, oax, meta) in enumerate(
+        zip(output_coredimss, output_core_shapes, output_axes, metas)
+    ):
         core_chunkinds = len(ocd) * (0,)
         output_shape = loop_output_shape + core_output_shape
-        output_chunks = loop_output_chunks + core_output_shape
+        output_chunks = loop_output_chunks + tuple((s,) for s in core_output_shape)
         leaf_name = f"{name}_{i}-{token}"
         leaf_dsk = {
             (leaf_name,)
