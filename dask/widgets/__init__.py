@@ -15,12 +15,15 @@ except ImportError as e:
         "  conda install dask                     # either conda install\n"
         '  python -m pip install "dask[diagnostics]" --upgrade  # or python -m pip install'
     )
-    exception = e  # Explicit reference for e as it will be lost outside the try block
+    # Keep only the message, not the exception itself: its traceback (and any
+    # context captured during import) would otherwise be retained for the
+    # lifetime of the process.
+    reason = str(e)
     FILTERS = {}
     TEMPLATE_PATHS = []
 
     def get_environment():
-        raise ImportError(msg) from exception
+        raise ImportError(msg) from ImportError(reason)
 
     def get_template(name: str):
-        raise ImportError(msg) from exception
+        raise ImportError(msg) from ImportError(reason)
