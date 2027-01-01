@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import io
 import os
 import random
 
 import pytest
 
 import dask.bag as db
+from dask.bag import avro
 
 fastavro = pytest.importorskip("fastavro")
 
@@ -118,3 +120,49 @@ def test_invalid_schema(tmpdir):
         b.to_avro(
             fn, schema={"name": "test", "type": "record", "fields": [{"name": "a"}]}
         )
+
+
+def _encode_long(n):
+    """Reference zig-zag encoder, so the test can build a hostile header."""
+    n = (n << 1) ^ (n >> 63)
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        if n:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def _avro_header(key_length):
+    """Minimal avro header whose single metadata key declares ``key_length``."""
+    key = b"avro.schema"
+    value = b'{"type": "record", "name": "r", "fields": []}'
+    out = bytearray(avro.MAGIC)
+    out += _encode_long(1)
+    out += _encode_long(key_length) + key
+    out += _encode_long(len(value)) + value
+    out += _encode_long(0)
+    out += b"\x00" * avro.SYNC_SIZE
+    return bytes(out)
+
+
+def test_header_rejects_bogus_lengths():
+    sync = b"\x00" * avro.SYNC_SIZE
+    header = _avro_header(len(b"avro.schema"))
+    assert avro.read_header(io.BytesIO(header))["sync"] == sync
+
+    body = b"\xde\xad\xbe\xef" * 1024
+    with pytest.raises(ValueError, match="negative length"):
+        avro.read_header(io.BytesIO(_avro_header(-1) + body))
+
+    with pytest.raises(ValueError, match="Truncated"):
+        avro.read_header(io.BytesIO(_avro_header(2**40) + body))
+
+    with pytest.raises(ValueError, match="over-long"):
+        avro.read_long(io.BytesIO(b"\x80" * 4096))
+
+    with pytest.raises(ValueError, match="Truncated"):
+        avro.read_long(io.BytesIO(b""))
