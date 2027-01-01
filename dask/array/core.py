@@ -1118,7 +1118,8 @@ def store(
         respectively. If this is a tuple, the contents will be assumed to be
         slices, so do not provide a tuple of tuples.
     compute: boolean, optional
-        If true compute immediately; return :class:`dask.delayed.Delayed` otherwise.
+        If true, write to the targets straight away. If false defer the
+        writes till the arrays have been calculated.
     return_stored: boolean, optional
         Optionally return the stored result (default False).
     load_stored: boolean, optional
@@ -1133,13 +1134,10 @@ def store(
 
     Returns
     -------
-
-    If return_stored=True
-        tuple of Arrays
-    If return_stored=False and compute=True
-        None
-    If return_stored=False and compute=False
-        Delayed
+    None, Array or tuple of Arrays
+        Return ``None`` if ``compute=True`` and ``return_stored=False``.
+        Otherwise return a single Array if only one source is provided,
+        otherwise return a tuple of Arrays.
 
     Examples
     --------
