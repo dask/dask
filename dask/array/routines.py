@@ -673,9 +673,9 @@ def ediff1d(ary, to_end=None, to_begin=None):
 
     r = [r]
     if to_begin is not None:
-        r = [asarray(to_begin).flatten()] + r
+        r = [asarray(to_begin).flatten().astype(ary.dtype, casting="same_kind")] + r
     if to_end is not None:
-        r = r + [asarray(to_end).flatten()]
+        r = r + [asarray(to_end).flatten().astype(ary.dtype, casting="same_kind")]
     r = concatenate(r)
 
     return r
