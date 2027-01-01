@@ -405,6 +405,26 @@ def test_arg_reductions_unknown_single_chunksize(func):
     getattr(da, func)(x, axis=1).compute()
 
 
+@pytest.mark.parametrize("func", ["argmin", "argmax", "nanargmin", "nanargmax"])
+@pytest.mark.parametrize("keepdims", [False, True])
+@pytest.mark.parametrize("ndim", [1, 2])
+def test_arg_reductions_unknown_single_chunk_flat(func, keepdims, ndim):
+    if ndim == 1:
+        x = np.array([4, 2, 1, 3, 5])
+        a = da.from_array(x, chunks=x.shape)
+        x, a = x[x > 2], a[a > 2]
+    else:
+        x = np.array([[0, 2, 7], [4, 1, 2], [3, 8, 6]])
+        a = da.from_array(x, chunks=x.shape)
+        x, a = x[x[:, 0] > 0, :], a[a[:, 0] > 0, :]
+    assert np.isnan(a.shape).any()
+    assert a.numblocks == (1,) * ndim
+    assert_eq(
+        getattr(da, func)(a, keepdims=keepdims),
+        getattr(np, func)(x, keepdims=keepdims),
+    )
+
+
 def test_reductions_2D_nans():
     # chunks are a mix of some/all/no NaNs
     x = np.full((4, 4), np.nan)
