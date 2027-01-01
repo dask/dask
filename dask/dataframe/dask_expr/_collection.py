@@ -3750,8 +3750,10 @@ class DataFrame(FrameBase):
     def iloc(self):
         """Purely integer-location based indexing for selection by position.
 
-        Only indexing the column positions is supported. Trying to select
-        row positions will raise a ValueError.
+        Column position selection is supported. Row position selection is
+        supported for slices known to be empty without partition lengths, such
+        as ``df.iloc[:0]``. Other row position selections raise a
+        ``NotImplementedError``.
 
         See :ref:`dataframe.indexing` for more.
 

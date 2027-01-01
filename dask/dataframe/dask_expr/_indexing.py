@@ -40,12 +40,23 @@ class Indexer:
         self.obj = obj
 
 
+def _is_empty_slice(indexer):
+    if not isinstance(indexer, slice) or indexer.step == 0:
+        return False
+    if indexer.start is not None and indexer.start == indexer.stop:
+        return True
+    return indexer.stop == 0 and (indexer.step is None or indexer.step > 0)
+
+
 class ILocIndexer(Indexer):
     def __getitem__(self, key):
         msg = (
-            "'DataFrame.iloc' only supports selecting columns. "
-            "It must be used like 'df.iloc[:, column_indexer]'."
+            "'DataFrame.iloc' supports selecting columns and empty row slices. "
+            "Other row positional selections are unsupported. Use it like "
+            "'df.iloc[:, column_indexer]' to select columns."
         )
+        if _is_empty_slice(key):
+            return self.obj.head(0, compute=False)
         if not isinstance(key, tuple):
             raise NotImplementedError(msg)
 
@@ -53,6 +64,9 @@ class ILocIndexer(Indexer):
             raise ValueError("Too many indexers")
 
         iindexer, cindexer = key
+
+        if _is_empty_slice(iindexer):
+            return self.obj.head(0, compute=False).iloc[:, cindexer]
 
         if iindexer != slice(None):
             raise NotImplementedError(msg)
