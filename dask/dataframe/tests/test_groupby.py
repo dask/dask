@@ -3293,3 +3293,23 @@ def test_agg_pyarrow_casts():
         x=("y", "var"), y=("y", "mean"), **additional_aggs
     )
     assert_eq(result, expected)
+
+
+@pytest.mark.filterwarnings("ignore:invalid value encountered:RuntimeWarning")
+def test_groupby_sum_mean_inf_and_neg_inf_in_one_group():
+    # A group holding both +inf and -inf has an undefined sum, and pandas says
+    # so with NaN. Dask used to answer 0.0 on a single partition and NaN on two,
+    # so the same data gave a different answer depending on how it was split.
+    pdf = pd.DataFrame({"g": ["b", "b"], "x": [np.inf, -np.inf]})
+    assert np.isnan(pdf.groupby("g").x.sum().iloc[0])
+
+    for npartitions in [1, 2]:
+        ddf = dd.from_pandas(pdf, npartitions=npartitions)
+        assert np.isnan(ddf.groupby("g").x.sum().compute().iloc[0])
+        assert np.isnan(ddf.groupby("g").x.mean().compute().iloc[0])
+
+    # A group whose values are all missing still sums to 0.0, as pandas does.
+    missing = pd.DataFrame({"g": ["b", "b"], "x": [np.nan, np.nan]})
+    for npartitions in [1, 2]:
+        ddf = dd.from_pandas(missing, npartitions=npartitions)
+        assert ddf.groupby("g").x.sum().compute().iloc[0] == 0.0
