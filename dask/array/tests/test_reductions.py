@@ -1070,11 +1070,12 @@ def test_weighted_reduction():
         da.reduction(dx, w_sum, np.sum, weights=[[[2]]])
 
 
-def test_cumreduction_no_rechunk_on_1d_array():
-    x = da.ones((5,))
-    y = da.cumsum(x)
-    no_rechunk = "rechunk" not in str(dict(y.__dask_graph__()))
-    assert no_rechunk
+@pytest.mark.parametrize("method", ["sequential", "blelloch"])
+def test_cumreduction_no_rechunk_on_1d_array(method):
+    x = da.arange(10, chunks=4)
+    y = da.cumsum(x, method=method)
+    assert y.chunks == x.chunks
+    assert_eq(y, np.cumsum(np.arange(10)))
 
 
 @pytest.mark.parametrize("axis", [3, 0, [1, 3]])
