@@ -1001,6 +1001,26 @@ def test_mean_func_does_not_warn():
 
 
 @pytest.mark.parametrize("func", ["nanvar", "nanstd"])
+@pytest.mark.parametrize("dtype", ["f8", "c16"])
+def test_nan_reduction_zero_degrees_of_freedom(func: str, dtype: str) -> None:
+    # Only the first row has exactly ddof non-NaN values.
+    x = np.array([[1, 2, np.nan], [1, 2, 3]], dtype=dtype)
+    d = da.from_array(x, chunks=(2, 2))
+    with pytest.warns(RuntimeWarning, match="Degrees of freedom"):
+        expected = getattr(np, func)(x, axis=1, ddof=2)
+    assert_eq(getattr(da, func)(d, axis=1, ddof=2), expected)
+
+
+@pytest.mark.parametrize("dtype", ["i8", "bool"])
+def test_nanvar_zero_degrees_of_freedom_exact_dtype(dtype: str) -> None:
+    # With exact inputs, NumPy uses var, which can return infinity.
+    d = da.from_array(np.array([0, 1], dtype=dtype), chunks=1)
+    with np.errstate(divide="ignore"):
+        result = da.nanvar(d, ddof=2).compute(scheduler="synchronous")
+    assert np.isposinf(result)
+
+
+@pytest.mark.parametrize("func", ["nanvar", "nanstd"])
 def test_nan_func_does_not_warn(func):
     # non-regression test for #6105
     x = np.ones((10,)) * np.nan
