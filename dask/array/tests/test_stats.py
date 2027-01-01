@@ -177,3 +177,37 @@ def test_kurtosis_single_return_type():
     result_non_fisher = dask.array.stats.kurtosis(dask_array, fisher=False).compute()
     assert isinstance(result, np.float64)
     assert isinstance(result_non_fisher, np.float64)
+
+
+def test_kurtosistest_and_normaltest_platykurtic():
+    # Symmetric bimodal data (Pearson kurtosis b2 = 1.0 -> negative cube-root denom)
+    x_sym = np.tile([-1.0, 1.0], 50)
+    dx_sym = da.from_array(x_sym, chunks=25)
+    assert allclose(
+        dask.array.stats.kurtosistest(dx_sym).compute(),
+        scipy.stats.kurtosistest(x_sym),
+    )
+
+    # Non-zero skew avoids scipy.stats.skewtest's discontinuous jump at exact y == 0
+    x = np.array([-1.0] * 48 + [1.0] * 52)
+    dx = da.from_array(x, chunks=25)
+    assert allclose(
+        dask.array.stats.kurtosistest(dx).compute(), scipy.stats.kurtosistest(x)
+    )
+    assert allclose(
+        dask.array.stats.normaltest(dx).compute(), scipy.stats.normaltest(x)
+    )
+
+    # 2D multi-axis check combining platykurtic (denom < 0) and leptokurtic (denom > 0)
+    x_2d = np.column_stack(
+        [x, np.concatenate([np.zeros(96), [10.0, -11.0, 12.0, -9.0]])]
+    )
+    dx_2d = da.from_array(x_2d, chunks=(25, 1))
+    assert allclose(
+        dask.array.stats.kurtosistest(dx_2d, axis=0).compute(),
+        scipy.stats.kurtosistest(x_2d, axis=0),
+    )
+    assert allclose(
+        dask.array.stats.normaltest(dx_2d, axis=0).compute(),
+        scipy.stats.normaltest(x_2d, axis=0),
+    )
