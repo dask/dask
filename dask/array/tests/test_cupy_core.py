@@ -274,9 +274,7 @@ def test_store_kwargs():
     assert called[0]
 
 
-@pytest.mark.parametrize(
-    "chunks", (-1, pytest.param(5, marks=pytest.mark.xfail(reason="dask/dask#11730")))
-)
+@pytest.mark.parametrize("chunks", [-1, 5])
 def test_setitem_1d(chunks):
     x = cupy.arange(10)
     dx = da.from_array(x.copy(), chunks=chunks)
