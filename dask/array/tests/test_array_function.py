@@ -183,12 +183,16 @@ def test_unregistered_func(func):
 
 def test_non_existent_func():
     # Regression test for __array_function__ becoming default in numpy 1.17
-    # dask has no sort function, so ensure that this still calls np.sort
+    # dask has no argpartition function, so ensure that this still calls
+    # np.argpartition
     x = da.from_array(np.array([1, 2, 4, 3]), chunks=(2,))
     with pytest.warns(
-        FutureWarning, match="The `numpy.sort` function is not implemented by Dask"
+        FutureWarning,
+        match="The `numpy.argpartition` function is not implemented by Dask",
     ):
-        assert list(np.sort(x)) == [1, 2, 3, 4]
+        assert list(np.argpartition(x, 1)) == list(
+            np.argpartition(np.array([1, 2, 4, 3]), 1)
+        )
 
 
 @pytest.mark.parametrize(

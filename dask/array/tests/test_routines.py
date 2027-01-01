@@ -675,6 +675,58 @@ def test_apply_along_axis(func1d_name, func1d, specify_output_props, input_shape
 
 
 @pytest.mark.parametrize(
+    "shape, chunks, axis",
+    [
+        ((8,), (2,), 0),
+        ((4, 5), (1, 2), 0),
+        ((4, 5), (1, 2), 1),
+        ((4, 5), (1, 2), -1),
+        ((3, 4, 5), (1, 2, 2), 1),
+        ((3, 4, 5), (1, 2, 2), -2),
+    ],
+)
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort(shape, chunks, axis, descending):
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 10, size=shape)
+    d = da.from_array(x, chunks=chunks)
+
+    expected_sort = np.sort(x, axis=axis)
+    if descending:
+        expected_sort = np.flip(expected_sort, axis=axis)
+
+    result_sort = da.sort(d, axis=axis, descending=descending)
+    assert_eq(result_sort, expected_sort)
+    assert result_sort.chunks[axis] == (shape[axis],)
+
+    result_argsort = da.argsort(d, axis=axis, descending=descending)
+    assert result_argsort.dtype == np.intp
+    assert result_argsort.shape == x.shape
+    assert result_argsort.chunks[axis] == (shape[axis],)
+    sorted_values = np.take_along_axis(x, result_argsort.compute(), axis=axis)
+    np.testing.assert_array_equal(sorted_values, expected_sort)
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort_stable(descending):
+    x = np.array([1, 1, 0, 2, 2, 0])
+    d = da.from_array(x, chunks=2)
+
+    expected_order = np.array([3, 4, 0, 1, 2, 5] if descending else [2, 5, 0, 1, 3, 4])
+    assert_eq(da.argsort(d, descending=descending, stable=True), expected_order)
+    expected_values = x[expected_order]
+    assert_eq(da.sort(d, descending=descending, stable=True), expected_values)
+
+
+@pytest.mark.parametrize("func", [da.sort, da.argsort])
+@pytest.mark.parametrize("axis", [2, -3])
+def test_sort_invalid_axis(func, axis):
+    d = da.ones((2, 3), chunks=1)
+    with pytest.raises(AxisError):
+        func(d, axis=axis)
+
+
+@pytest.mark.parametrize(
     "func_name, func",
     [
         ["sum0", lambda x, axis: x.sum(axis=axis)],
