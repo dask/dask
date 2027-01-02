@@ -11,7 +11,7 @@ np = pytest.importorskip("numpy")
 
 import dask
 import dask.array as da
-from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_240
+from dask.array.numpy_compat import NUMPY_GE_240
 from dask.array.ufunc import da_frompyfunc
 from dask.array.utils import assert_eq
 from dask.base import tokenize
@@ -587,9 +587,18 @@ def test_clip_nan_bounds():
         assert_eq(da.clip(x, lower, upper), np.clip(np_x, lower, upper))
         assert_eq(da.clip(x, None, upper), np.clip(np_x, None, upper))
         assert_eq(da.clip(x, -np.inf, np.inf), np.clip(np_x, -np.inf, np.inf))
-        if NUMPY_GE_200:
-            assert_eq(da.clip(x, np.nan, 2), np.clip(np_x, np.nan, 2))
-            assert_eq(da.clip(x, 0, np.nan), np.clip(np_x, 0, np.nan))
+        for lo, hi in [
+            (np.nan, 2),
+            (0, np.nan),
+            (np.nan, np.nan),
+            (np.float32(np.nan), 2),
+        ]:
+            result = da.clip(x, lo, hi)
+            assert result.dtype == np.dtype(dtype)
+            assert_eq(result, np.full_like(np_x, np.nan))
+
+    x0 = da.from_array(np.array(5.0, dtype=np.float64), chunks=())
+    assert_eq(da.clip(x0, np.nan, None), np.array(np.nan, dtype=np.float64))
 
 
 @pytest.mark.normal_and_array_expr

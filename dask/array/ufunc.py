@@ -338,6 +338,14 @@ def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
             dtype=dtype,
         )
 
+    if (isinstance(min, (float, np.floating)) and np.isnan(min)) or (
+        isinstance(max, (float, np.floating)) and np.isnan(max)
+    ):
+        # NumPy < 2 ignores scalar NaN bounds in np.clip (and warns); the
+        # Array API requires NaN bounds to produce NaN.
+        nan = np.asarray(np.nan, dtype=x_dtype)[()]
+        return elemwise(np.multiply, x, nan, out=out, where=where, dtype=dtype)
+
     return elemwise(
         np.clip,
         x,
