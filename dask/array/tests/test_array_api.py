@@ -148,6 +148,18 @@ def test_clip_uint64_with_integer_bounds(lower, upper):
     assert_eq(result, np.clip(values, lower, upper))
 
 
+@pytest.mark.parametrize("dtype", [np.uint8, np.int8])
+@pytest.mark.parametrize(("lower", "upper"), [(-1, None), (None, 257), (-1, 257)])
+def test_clip_out_of_bounds_integer_bounds(dtype, lower, upper):
+    values = np.array([0, 1, 2], dtype=dtype)
+    x = da.from_array(values, chunks=2)
+
+    result = da.clip(x, lower, upper)
+
+    assert result.dtype == x.dtype
+    assert_eq(result, np.clip(values, lower, upper))
+
+
 def test_clip_no_compute():
     x = da.from_array(np.arange(6, dtype=np.float32), chunks=2)
     lower = da.from_array(np.array(1, dtype=np.float32), chunks=())

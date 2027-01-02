@@ -286,7 +286,13 @@ def _clip_bound(bound, dtype):
         or isinstance(bound, np.ndarray)
         and bound.ndim == 0
     ):
-        return np.asarray(bound, dtype=dtype)[()]
+        try:
+            return np.asarray(bound, dtype=dtype)[()]
+        except OverflowError:
+            if np.issubdtype(dtype, np.integer):
+                info = np.iinfo(dtype)
+                return np.asarray(np.clip(bound, info.min, info.max), dtype=dtype)[()]
+            return bound
 
     return asarray(bound)
 
