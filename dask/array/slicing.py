@@ -1079,6 +1079,24 @@ def slice_with_bool_dask_array(x, index):
         for ind in index
     ]
 
+    bool_indices = [
+        ind for ind in index if isinstance(ind, Array) and ind.dtype == bool
+    ]
+    if (
+        len(bool_indices) == 1
+        and 1 < bool_indices[0].ndim < x.ndim
+        and index[0] is bool_indices[0]
+        and all(ind == slice(None) for ind in index[1:])
+        and not np.isnan(x.shape).any()
+        and not np.isnan(bool_indices[0].shape).any()
+    ):
+        mask = bool_indices[0]
+        k = mask.ndim
+        x = x.reshape((math.prod(x.shape[:k]),) + x.shape[k:])
+        mask = mask.reshape((math.prod(mask.shape),))
+        index = (mask,) + (slice(None),) * (x.ndim - 1)
+        return slice_with_bool_dask_array(x, index)
+
     if len(index) == 1 and index[0].ndim == x.ndim:
         if not np.isnan(x.shape).any() and not np.isnan(index[0].shape).any():
             x = x.ravel()
