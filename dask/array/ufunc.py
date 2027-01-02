@@ -299,16 +299,19 @@ def _clip_bound(bound, dtype):
 
 @derived_from(np)
 def clip(
+    # Array API parameters
     x=None,
     /,
     min=None,
     max=None,
+    # NumPy parameters
     out=None,
     *,
     a=None,
     a_min=None,
     a_max=None,
     dtype=None,
+    where=True,
     **kwargs,
 ):
     if a is not None:
@@ -326,7 +329,6 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
 
-    where = kwargs.pop("where", True)
     if kwargs:
         key = next(iter(kwargs))
         raise TypeError(f"clip() got an unexpected keyword argument {key!r}")

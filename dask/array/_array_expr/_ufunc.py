@@ -312,6 +312,7 @@ def clip(
     a_min=None,
     a_max=None,
     dtype=None,
+    where=True,
     **kwargs,
 ):
     if a is not None:
@@ -329,7 +330,6 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
 
-    where = kwargs.pop("where", True)
     if kwargs:
         key = next(iter(kwargs))
         raise TypeError(f"clip() got an unexpected keyword argument {key!r}")
