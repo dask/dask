@@ -84,8 +84,7 @@ array_api_tests/test_indexing_functions.py::test_take_along_axis
 array_api_tests/test_has_names.py::test_has_names[indexing-take_along_axis]
 array_api_tests/test_signatures.py::test_func_signature[take_along_axis]
 
-# [MAJOR] No DLPack protocol (from_dlpack, __dlpack__, __dlpack_device__) and no
-# device/to_device on Array.
+# [MAJOR] No DLPack protocol (from_dlpack, __dlpack__, __dlpack_device__).
 array_api_tests/test_dlpack.py::test_dlpack_device
 array_api_tests/test_dlpack.py::test_dunder_dlpack
 array_api_tests/test_dlpack.py::test_from_dlpack
@@ -96,29 +95,10 @@ array_api_tests/test_signatures.py::test_func_signature[from_dlpack]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack__]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device__]
 
-# [MAJOR] Dask has no concept of devices
-# NOTE: inherently impossible to implement CuPy multi-GPU support;
-# In general this is only possible through exposing the meta-array's device
-array_api_tests/test_has_names.py::test_has_names[array_method-to_device]
-array_api_tests/test_has_names.py::test_has_names[array_attribute-device]
-array_api_tests/test_signatures.py::test_array_method_signature[to_device]
-# Creation/casting functions lack the spec `device` keyword
-array_api_tests/test_signatures.py::test_func_signature[arange]
+# [MAJOR] asarray lacks the spec `copy` keyword
 array_api_tests/test_signatures.py::test_func_signature[asarray]
-array_api_tests/test_signatures.py::test_func_signature[astype]
-array_api_tests/test_signatures.py::test_func_signature[empty_like]
-array_api_tests/test_signatures.py::test_func_signature[eye]
-array_api_tests/test_signatures.py::test_func_signature[full_like]
-array_api_tests/test_signatures.py::test_func_signature[linspace]
-array_api_tests/test_signatures.py::test_func_signature[ones_like]
-array_api_tests/test_signatures.py::test_func_signature[zeros_like]
-array_api_tests/test_signatures.py::test_extension_func_signature[fft.fftfreq]
-array_api_tests/test_signatures.py::test_extension_func_signature[fft.rfftfreq]
 
-# [MINOR] full hides dtype/device inside **kwargs, so the signature test cannot find them
-array_api_tests/test_signatures.py::test_func_signature[full]
-
-# [MAJOR] asarray ignores/mis-forwards copy and device (copy=True must not alias a dask Array)
+# [MAJOR] asarray ignores/mis-forwards copy (copy=True must not alias a dask Array)
 array_api_tests/test_creation_functions.py::test_asarray_scalars
 array_api_tests/test_creation_functions.py::test_asarray_arrays
 

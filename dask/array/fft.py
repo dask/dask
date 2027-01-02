@@ -259,7 +259,7 @@ def _fftfreq_block(i, n, d):
 
 
 @derived_from(np.fft)
-def fftfreq(n, d=1.0, chunks="auto", *, dtype=None):
+def fftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
     """Dask added an additional keyword-only argument ``dtype``.
 
     dtype : dtype, optional
@@ -270,13 +270,13 @@ def fftfreq(n, d=1.0, chunks="auto", *, dtype=None):
     d = float(d)
     dtype = float if dtype is None else np.dtype(dtype)
 
-    r = _arange(n, dtype=dtype, chunks=chunks)
+    r = _arange(n, dtype=dtype, chunks=chunks, device=device)
 
     return r.map_blocks(_fftfreq_block, dtype=dtype, n=n, d=d)
 
 
 @derived_from(np.fft)
-def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None):
+def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None, device=None):
     """Dask added an additional keyword-only argument ``dtype``.
 
     dtype : dtype, optional
@@ -287,7 +287,7 @@ def rfftfreq(n, d=1.0, chunks="auto", *, dtype=None):
     d = float(d)
     dtype = float if dtype is None else np.dtype(dtype)
 
-    r = _arange(n // 2 + 1, dtype=dtype, chunks=chunks)
+    r = _arange(n // 2 + 1, dtype=dtype, chunks=chunks, device=device)
     r /= n * d
 
     return r
