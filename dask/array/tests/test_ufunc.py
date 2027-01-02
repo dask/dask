@@ -387,7 +387,11 @@ def test_clip_array_api_dtypes(dtype):
         assert result.dtype == values.dtype
         np_lo = None if lo is None else np.asarray(lo, dtype=dtype)[()]
         np_hi = None if hi is None else np.asarray(hi, dtype=dtype)[()]
-        expected = np.clip(values, np_lo, np_hi)
+        expected = (
+            values.copy()
+            if np_lo is None and np_hi is None
+            else np.clip(values, np_lo, np_hi)
+        )
         assert expected.dtype == values.dtype
         assert_eq(result, expected)
 
@@ -561,7 +565,14 @@ def test_clip_dask_scalar_bounds():
             (None, bound, None, bound_np),
         ]:
             result = da.clip(x, lower, upper)
-            expected = np.clip(np_x, np_lower, np_upper)
+            if np_lower is not None and np_lower.dtype != np_x.dtype:
+                # Dask treats 0-D Dask arrays as arrays (strong promotion),
+                # matching NumPy >= 2 rather than NumPy 1 scalar promotion.
+                expected = np.clip(np_x, np_lower.reshape(1), None)
+            elif np_upper is not None and np_upper.dtype != np_x.dtype:
+                expected = np.clip(np_x, None, np_upper.reshape(1))
+            else:
+                expected = np.clip(np_x, np_lower, np_upper)
             assert result.dtype == expected.dtype
             assert_eq(result, expected)
 
