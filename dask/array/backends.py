@@ -402,6 +402,22 @@ class ArrayBackendEntrypoint(DaskBackendEntrypoint):
         """
         raise NotImplementedError
 
+    @staticmethod
+    def eye(
+        N,
+        chunks="auto",
+        M=None,
+        k=0,
+        dtype=float,
+        *,
+        order="C",
+        device=None,
+        like=None,
+        **kwargs,
+    ):
+        """Return a 2-D Array with ones on the diagonal and zeros elsewhere"""
+        raise NotImplementedError
+
 
 @to_numpy_dispatch.register(np.ndarray)
 def to_numpy_dispatch_from_numpy(data, **kwargs):
