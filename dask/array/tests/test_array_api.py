@@ -588,6 +588,13 @@ def test_asarray_copy_false_dtype():
         da.asarray(x, dtype=np.float64, copy=False)
 
 
+def test_asarray_copy_false_device():
+    x = da.from_array(np.arange(4), chunks=2)
+
+    with pytest.raises(ValueError, match="Unable to avoid copy when changing device"):
+        da.asarray(x, device="gpu", copy=False)
+
+
 def test_asarray_copy_numpy():
     np_x = np.arange(4)
 
