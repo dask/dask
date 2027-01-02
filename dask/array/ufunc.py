@@ -299,8 +299,7 @@ def _clip_bound(bound, dtype):
 
 @derived_from(np)
 def clip(
-    x,
-    /,
+    a,
     min=None,
     max=None,
     out=None,
@@ -316,7 +315,7 @@ def clip(
 
     Parameters
     ----------
-    x : dask.array.Array
+    a : dask.array.Array
         Input array.
     min : int, float, array-like, optional
         Lower bound. If ``None``, no lower bound is applied.
@@ -327,6 +326,7 @@ def clip(
     dtype : dtype, optional
         Output dtype. Defaults to the dtype of ``x``.
     """
+    x = a
     if a_min is not None:
         if min is not None:
             raise TypeError("clip() got multiple values for argument 'min'")
@@ -343,6 +343,10 @@ def clip(
         if max is not None:
             raise TypeError("clip() got multiple values for argument 'max'")
         max = amax
+    if "x" in kwargs:
+        if x is not None:
+            raise TypeError("clip() got multiple values for argument 'a'")
+        x = kwargs.pop("x")
 
     where = kwargs.pop("where", True)
     if kwargs:
