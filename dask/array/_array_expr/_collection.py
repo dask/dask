@@ -614,7 +614,6 @@ class Array(DaskMethodsMixin):
 
     def clip(self, min=None, max=None):
         """Return an array whose values are limited to ``[min, max]``.
-        One of max or min must be given.
 
         Refer to :func:`dask.array.clip` for full documentation.
 

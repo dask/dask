@@ -12,6 +12,7 @@ from dask._collections import new_collection
 from dask.array._array_expr._collection import Array, asarray, blockwise, elemwise
 from dask.array._array_expr._expr import ArrayExpr
 from dask.array.core import apply_infer_dtype
+from dask.array.ufunc import _clip_bound
 from dask.base import is_dask_collection
 from dask.tokenize import _tokenize_deterministic, normalize_token
 from dask.utils import derived_from, funcname
@@ -277,36 +278,6 @@ absolute = ufunc(np.absolute)
 abs = absolute
 
 
-def _clip_bound(bound, dtype):
-    # Python scalars are converted to the input dtype when the Array API
-    # defines their behavior. This preserves the input dtype across NumPy
-    # versions (in particular before NEP 50). NumPy scalars, 0-D arrays, and
-    # mismatched/out-of-range bounds are passed through unchanged so that
-    # NumPy's promotion and clip special cases remain intact. Array-like
-    # bounds are converted lazily to Dask arrays.
-    if bound is None:
-        return None
-    if type(bound) in (int, float):
-        try:
-            if np.issubdtype(dtype, np.integer):
-                if type(bound) is int:
-                    info = np.iinfo(dtype)
-                    if info.min <= bound <= info.max:
-                        return np.asarray(bound, dtype=dtype)[()]
-            elif np.issubdtype(dtype, np.floating):
-                finfo = np.finfo(dtype)
-                if type(bound) is float and not np.isfinite(bound):
-                    return np.asarray(bound, dtype=dtype)[()]
-                if abs(bound) <= finfo.max:
-                    return np.asarray(bound, dtype=dtype)[()]
-        except (TypeError, ValueError):
-            pass
-        return bound
-    if np.isscalar(bound) or (isinstance(bound, np.ndarray) and bound.ndim == 0):
-        return bound
-    return asarray(bound)
-
-
 @derived_from(np)
 def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
     if not isinstance(x, Array):
@@ -333,13 +304,7 @@ def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
     if min is None and max is None:
         # NumPy < 2 raises in np.clip(x, None, None); np.positive is the
         # Array API identity operation and matches NumPy 2 behavior.
-        return elemwise(
-            np.positive,
-            x,
-            out=out,
-            where=where,
-            dtype=dtype,
-        )
+        return elemwise(np.positive, x, out=out, where=where, dtype=dtype)
 
     if (isinstance(min, (float, np.floating)) and np.isnan(min)) or (
         isinstance(max, (float, np.floating)) and np.isnan(max)
@@ -349,15 +314,7 @@ def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
         nan = np.asarray(np.nan, dtype=x_dtype)[()]
         return elemwise(np.multiply, x, nan, out=out, where=where, dtype=dtype)
 
-    return elemwise(
-        np.clip,
-        x,
-        min,
-        max,
-        out=out,
-        where=where,
-        dtype=dtype,
-    )
+    return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
 
 
 # non-ufunc elementwise functions

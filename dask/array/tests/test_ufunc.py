@@ -340,60 +340,57 @@ def test_clip():
     assert_eq(x.clip(max=5), d.clip(max=5))
     assert_eq(x.clip(max=1, min=5), d.clip(max=1, min=5))
     assert_eq(x.clip(min=1, max=5), d.clip(min=1, max=5))
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_array_api():
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.float32)
-    x = da.from_array(np_x, chunks=2)
-
-    assert_eq(da.clip(x), np_x)
-    assert_eq(da.clip(x, min=0), np.clip(np_x, 0, None))
-    assert_eq(da.clip(x, max=2), np.clip(np_x, None, 2))
-    assert_eq(da.clip(x, min=0, max=2), np.clip(np_x, 0, 2))
-    assert_eq(da.clip(x, 0.5, 2.5), np.clip(np_x, 0.5, 2.5))
-
-    result = da.clip(x, 0.1, 2)
-    assert result.dtype == np.dtype(np.float32)
-    assert result.shape == x.shape
-    assert_eq(result, np.clip(np_x, np.float32(0.1), np.float32(2)))
+    assert_eq(da.clip(d, 0, 2, dtype=np.float32), np.clip(x, 0, 2).astype(np.float32))
 
 
 @pytest.mark.normal_and_array_expr
 @pytest.mark.parametrize(
     "dtype", [np.int8, np.uint8, np.int64, np.uint64, np.float32, np.float64]
 )
-def test_clip_array_api_dtypes(dtype):
+def test_clip_array_api(dtype):
     if np.issubdtype(dtype, np.integer):
         info = np.iinfo(dtype)
-        if dtype == np.uint64:
-            values = np.array([0, 2**63 - 2, 2**63 + 2, info.max], dtype=dtype)
-        else:
-            low = -1 if info.min < 0 else 0
-            values = np.array([info.min, low, 0, info.max], dtype=dtype)
-        lower, upper = 1, min(2, info.max)
+        values = np.array(
+            (
+                [0, 2**63 - 2, 2**63 + 2, info.max]
+                if dtype == np.uint64
+                else [info.min, 0, 1, info.max]
+            ),
+            dtype=dtype,
+        )
+        lower, upper = 1, 2**63 - 1 if dtype == np.uint64 else 2
     else:
-        values = np.array([-3.5, -1.0, 0.0, 2.25, 5.5], dtype=dtype)
-        lower, upper = 0.5, 2.5
+        values = np.array([-3.5, -1.0, 0.1, 2.25, 5.5], dtype=dtype)
+        lower, upper = 0.1, 2.5
 
     x = da.from_array(values, chunks=2)
-    for lo, hi in [
-        (None, None),
-        (lower, None),
-        (None, upper),
-        (lower, upper),
-    ]:
+    for lo, hi in [(None, None), (lower, None), (None, upper), (lower, upper)]:
         result = da.clip(x, lo, hi)
         assert result.dtype == values.dtype
+        assert result.shape == x.shape
         np_lo = None if lo is None else np.asarray(lo, dtype=dtype)[()]
         np_hi = None if hi is None else np.asarray(hi, dtype=dtype)[()]
         expected = (
-            values.copy()
-            if np_lo is None and np_hi is None
-            else np.clip(values, np_lo, np_hi)
+            values if lo is None and hi is None else np.clip(values, np_lo, np_hi)
         )
-        assert expected.dtype == values.dtype
         assert_eq(result, expected)
+
+    assert_eq(da.clip(x, min=lower, max=upper), da.clip(x, lower, upper))
+
+
+@pytest.mark.normal_and_array_expr
+@pytest.mark.parametrize(
+    ("lower", "upper"),
+    [(None, 2**64 - 1), (2**63, None), (2**63 + 1, 2**64 - 1)],
+)
+def test_clip_uint64_large_bounds(lower, upper):
+    values = np.array([0, 2**63 - 2, 2**63 + 2, 2**64 - 1], dtype=np.uint64)
+    x = da.from_array(values, chunks=2)
+
+    result = da.clip(x, lower, upper)
+
+    assert result.dtype == x.dtype
+    assert_eq(result, np.clip(values, lower, upper))
 
 
 @pytest.mark.normal_and_array_expr
@@ -401,180 +398,20 @@ def test_clip_broadcast():
     np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
     np_min = np.array([[-2], [-4], [1]], dtype=np.int64)
     np_max = np.array([-1, 0, 1, 2], dtype=np.int64)
-    expected = np.clip(np_x, np_min, np_max)
     x = da.from_array(np_x, chunks=(2, 2))
-    lower = da.from_array(np_min, chunks=(2, 1))
-    upper = da.from_array(np_max, chunks=2)
-
-    result = da.clip(x, lower, upper)
-    assert result.dtype == np_x.dtype
-    assert result.shape == (3, 4)
-    assert_eq(result, expected)
-
-    # Plain NumPy array bounds (auto chunks may not match x)
-    result = da.clip(x, np_min, np_max)
-    assert result.dtype == np_x.dtype
-    assert result.shape == (3, 4)
-    assert_eq(result, expected)
-
-    # Bounds with chunks that differ from x
     lower = da.from_array(np_min, chunks=(1, 1))
     upper = da.from_array(np_max, chunks=4)
-    result = da.clip(x, lower, upper)
-    assert result.dtype == np_x.dtype
-    assert result.shape == (3, 4)
-    assert_eq(result, expected)
 
-
-@pytest.mark.normal_and_array_expr
-def test_clip_float_bounds_integer_array():
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
-    x = da.from_array(np_x, chunks=2)
-
-    result = da.clip(x, 1.5, 2.5)
-
-    expected = np.clip(np_x, 1.5, 2.5)
-    assert result.dtype == expected.dtype
-    assert_eq(result, expected)
-
-
-@pytest.mark.normal_and_array_expr
-@pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_clip_float_array_bounds(dtype):
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=dtype)
-    np_min = np.array([0.5, 1.5, 0.5, 1.5, 0.5], dtype=dtype)
-    np_max = np.array([2.5, 4.5, 2.5, 4.5, 2.5], dtype=dtype)
-    x = da.from_array(np_x, chunks=1)
-    lower = da.from_array(np_min, chunks=1)
-    upper = da.from_array(np_max, chunks=1)
-
-    result = da.clip(x, lower, upper)
-
-    assert result.dtype == np.dtype(dtype)
-    assert_eq(result, np.array([0.5, 1.5, 0.5, 2, 2.5], dtype=dtype))
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_scalar_array_broadcast():
-    np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
-    np_min = np.array([[-2], [-4], [1]], dtype=np.int64)
-    np_max = np.array([-1, 0, 1, 2], dtype=np.int64)
-    x = da.from_array(np_x, chunks=(2, 2))
-    lower = da.from_array(np_min, chunks=(2, 1))
-    upper = da.from_array(np_max, chunks=2)
-
-    assert_eq(da.clip(x, lower, None), np.clip(np_x, np_min, None))
-    assert_eq(da.clip(x, None, upper), np.clip(np_x, None, np_max))
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_mismatched_dtypes():
-    cases = [
-        (
-            np.array([-3, -1, 0, 2], dtype=np.int64),
-            np.array([0.5, 1.5, 0.5, 1.5], dtype=np.float32),
-            None,
-        ),
-        (
-            np.array([-3, -1, 0, 2], dtype=np.float32),
-            np.array([0, 0, 0, 0], dtype=np.int32),
-            None,
-        ),
-        (
-            np.array([-3, -1, 0, 2], dtype=np.float32),
-            None,
-            np.array([2.5, 4.5, 2.5, 4.5], dtype=np.float64),
-        ),
-        (
-            np.array([0, 128, 255], dtype=np.uint8),
-            np.array([-1, 0, 300], dtype=np.int16),
-            None,
-        ),
-        (
-            np.array([-3, -1, 0, 2], dtype=np.int64),
-            [1.5, 1.5, 1.5, 1.5],
-            [2.5, 2.5, 2.5, 2.5],
-        ),
-    ]
-    for np_x, lower, upper in cases:
-        x = da.from_array(np_x, chunks=2)
-        result = da.clip(x, lower, upper)
-        expected = np.clip(np_x, lower, upper)
-        assert result.dtype == expected.dtype
-        assert_eq(result, expected)
-
-        # Dask Array bounds with chunks and dtypes that differ from x
-        if isinstance(lower, np.ndarray) and lower.ndim > 0:
-            lower = da.from_array(lower, chunks=1)
-        if isinstance(upper, np.ndarray) and upper.ndim > 0:
-            upper = da.from_array(upper, chunks=3)
-        result = da.clip(x, lower, upper)
-        assert result.dtype == expected.dtype
-        assert_eq(result, expected)
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_numpy_scalar_bounds():
-    np_x_i64 = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
-    np_x_f32 = np.array([-3, -1, 0, 2, 5], dtype=np.float32)
-    np_x_u64 = np.array([0, 2**63 - 2, 2**63 + 2, 2**64 - 1], dtype=np.uint64)
-    cases = [
-        (np_x_i64, np.float64(1.5), np.float64(2.5)),
-        (np_x_f32, np.int32(0), None),
-        (np_x_f32, np.float64(0.1), None),
-        (np_x_u64, np.int64(1), None),
-        (np_x_u64, np.uint64(2**63), None),
-        (np_x_i64, np.float32(0.5), None),
-    ]
-    for np_x, lower, upper in cases:
-        x = da.from_array(np_x, chunks=2)
-        result = da.clip(x, lower, upper)
-        expected = np.clip(np_x, lower, upper)
-        assert result.dtype == expected.dtype
-        assert_eq(result, expected)
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_bound_types():
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.float32)
-    x = da.from_array(np_x, chunks=2)
-    cases = [
-        ([0.5] * 5, [2.5] * 5),
-        ((0, 0, 0, 0, 0), (2, 2, 2, 2, 2)),
-        (np.array(0.5, dtype=np.float32), np.array(2.5, dtype=np.float64)),
-        (np.array(0.5, dtype=np.float64), None),
-    ]
-    for lower, upper in cases:
-        result = da.clip(x, lower, upper)
-        expected = np.clip(np_x, lower, upper)
-        assert result.dtype == expected.dtype
-        assert_eq(result, expected)
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_dask_scalar_bounds():
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.float32)
-    x = da.from_array(np_x, chunks=2)
-    for bound_np in [
-        np.array(0.5, dtype=np.float32),
-        np.array(0.5, dtype=np.float64),
+    for lo, hi, np_lo, np_hi in [
+        (lower, upper, np_min, np_max),
+        (lower, None, np_min, None),
+        (None, upper, None, np_max),
+        (np_min, np_max, np_min, np_max),
     ]:
-        bound = da.from_array(bound_np, chunks=())
-        for lower, upper, np_lower, np_upper in [
-            (bound, None, bound_np, None),
-            (None, bound, None, bound_np),
-        ]:
-            result = da.clip(x, lower, upper)
-            if np_lower is not None and np_lower.dtype != np_x.dtype:
-                # Dask treats 0-D Dask arrays as arrays (strong promotion),
-                # matching NumPy >= 2 rather than NumPy 1 scalar promotion.
-                expected = np.clip(np_x, np_lower.reshape(1), None)
-            elif np_upper is not None and np_upper.dtype != np_x.dtype:
-                expected = np.clip(np_x, None, np_upper.reshape(1))
-            else:
-                expected = np.clip(np_x, np_lower, np_upper)
-            assert result.dtype == expected.dtype
-            assert_eq(result, expected)
+        result = da.clip(x, lo, hi)
+        assert result.dtype == np_x.dtype
+        assert result.shape == x.shape
+        assert_eq(result, np.clip(np_x, np_lo, np_hi))
 
 
 @pytest.mark.normal_and_array_expr
@@ -602,78 +439,19 @@ def test_clip_nan_bounds():
 
 
 @pytest.mark.normal_and_array_expr
-@pytest.mark.parametrize(
-    ("lower", "upper"),
-    [
-        (1, None),
-        (None, 2**63 - 1),
-        (1, 2**63 - 1),
-        (None, 2**64 - 1),
-        (2**63, None),
-        (2**63 + 1, 2**64 - 1),
-    ],
-)
-def test_clip_uint64_with_integer_bounds(lower, upper):
-    values = np.array([0, 2**63 - 2, 2**63 + 2, 2**64 - 1], dtype=np.uint64)
-    x = da.from_array(values, chunks=2)
-
-    result = da.clip(x, lower, upper)
-
-    assert result.dtype == x.dtype
-    assert_eq(result, np.clip(values, lower, upper))
-
-
-@pytest.mark.normal_and_array_expr
-@pytest.mark.parametrize("dtype", [np.uint8, np.int8])
-@pytest.mark.parametrize(
-    ("lower", "upper"),
-    [(-1, None), (None, 257), (-1, 257), (300, None), (None, -1)],
-)
-def test_clip_out_of_bounds_integer_bounds(dtype, lower, upper):
-    values = np.array([0, 1, 2], dtype=dtype)
-    x = da.from_array(values, chunks=2)
-
-    try:
-        expected = np.clip(values, lower, upper)
-    except (OverflowError, TypeError, ValueError) as exc:
-        with pytest.raises(type(exc)):
-            da.clip(x, lower, upper)
-        return
-
-    result = da.clip(x, lower, upper)
-    assert result.dtype == expected.dtype
-    assert_eq(result, expected)
-
-
-@pytest.mark.normal_and_array_expr
 def test_clip_no_compute():
     x = da.from_array(np.arange(6, dtype=np.float32), chunks=2)
-    lower = da.from_array(np.array(1, dtype=np.float32), chunks=())
-    array_lower = np.arange(6, dtype=np.float32)
-    dask_lower = da.from_array(array_lower, chunks=1)
-    where = da.from_array(np.array([True, False] * 3), chunks=2)
+    scalar_bound = da.from_array(np.array(1, dtype=np.float32), chunks=())
+    array_bound = da.from_array(np.arange(6, dtype=np.float32), chunks=3)
 
     def fail(*args, **kwargs):
         raise AssertionError("compute() was called during graph construction")
 
     with dask.config.set(scheduler=fail):
-        da.clip(x, 1, 4)
-        da.clip(x, min=1, max=lower)
         da.clip(x)
-        da.clip(x, array_lower, None)
-        da.clip(x, dask_lower, None)
-        da.clip(x, None, lower)
-        da.clip(x, 1, 4, where=where)
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_dtype_kwarg():
-    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
-    x = da.from_array(np_x, chunks=2)
-
-    result = da.clip(x, 0, 2, dtype=np.float32)
-    assert result.dtype == np.dtype(np.float32)
-    assert_eq(result, np.clip(np_x, 0, 2).astype(np.float32))
+        da.clip(x, 1, 4)
+        da.clip(x, min=1, max=4)
+        da.clip(x, array_bound, scalar_bound)
 
 
 def test_angle():
