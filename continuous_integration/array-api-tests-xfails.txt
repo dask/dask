@@ -95,13 +95,6 @@ array_api_tests/test_signatures.py::test_func_signature[from_dlpack]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack__]
 array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device__]
 
-# [MAJOR] asarray lacks the spec `copy` keyword
-array_api_tests/test_signatures.py::test_func_signature[asarray]
-
-# [MAJOR] asarray ignores/mis-forwards copy (copy=True must not alias a dask Array)
-array_api_tests/test_creation_functions.py::test_asarray_scalars
-array_api_tests/test_creation_functions.py::test_asarray_arrays
-
 # [MAJOR] eye takes chunks as 2nd positional arg instead of n_cols and breaks on
 # non-square/zero-row chunks. Breaks backwards compatibility.
 array_api_tests/test_creation_functions.py::test_eye
