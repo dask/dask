@@ -5,6 +5,7 @@ import pytest
 
 import dask.array as da
 from dask.array import from_array
+from dask.array.numpy_compat import NUMPY_GE_210
 from dask.array.reshape import (
     _reshape_block,
     _smooth_chunks,
@@ -13,7 +14,6 @@ from dask.array.reshape import (
     reshape_blockwise,
     reshape_rechunk,
 )
-from dask.array.numpy_compat import NUMPY_GE_210
 from dask.array.utils import assert_eq
 
 
