@@ -1013,6 +1013,28 @@ class Max(Reduction):
     def aggregate_kwargs(self):
         return {"skipna": self.skipna, "axis": self.axis}
 
+    @classmethod
+    def _reduce_scalars(cls, inputs, skipna=True, **kwargs):
+        # Series chunks reduce to scalars, which ``_concat`` wraps in an object
+        # Series. Comparing ``pd.NA`` or NaN with other values there raises, so
+        # missing values are resolved before reducing what is left.
+        missing = [x for x in inputs if pd.isna(x)]
+        if missing and (not skipna or len(missing) == len(inputs)):
+            return missing[0]
+        return cls.reduction_chunk(_concat([x for x in inputs if not pd.isna(x)]))
+
+    @classmethod
+    def combine(cls, inputs: list, **kwargs):
+        if inputs and is_scalar(inputs[0]):
+            return cls._reduce_scalars(inputs, **kwargs)
+        return super().combine(inputs, **kwargs)
+
+    @classmethod
+    def aggregate(cls, inputs, **kwargs):
+        if inputs and is_scalar(inputs[0]):
+            return cls._reduce_scalars(inputs, **kwargs)
+        return super().aggregate(inputs, **kwargs)
+
 
 class Min(Max):
     reduction_chunk = M.min
