@@ -752,6 +752,19 @@ def test_index_with_bool_dask_array_2():
         assert_eq(x[tuple(index3)], d[tuple(index2)])
 
 
+def test_index_with_bool_dask_array_partial_ndim():
+    x = np.arange(2 * 2 * 4 * 5).reshape((2, 2, 4, 5))
+    d = da.from_array(x, chunks=(1, 1, 2, 5))
+
+    ind = np.array([[True, False], [True, True]])
+    dind = da.from_array(ind, chunks=(1, 1))
+    assert_eq(x[ind], d[dind])
+
+    ind3 = np.arange(2 * 2 * 4).reshape((2, 2, 4)) % 3 == 0
+    dind3 = da.from_array(ind3, chunks=(1, 1, 2))
+    assert_eq(x[ind3], d[dind3])
+
+
 @pytest.mark.xfail
 def test_cull():
     x = da.ones(1000, chunks=(10,))
