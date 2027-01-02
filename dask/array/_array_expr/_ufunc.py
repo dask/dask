@@ -299,10 +299,12 @@ def _clip_bound(bound, dtype):
 
 @derived_from(np)
 def clip(
+    # Array API parameters
     x=None,
     /,
     min=None,
     max=None,
+    # NumPy parameters
     out=None,
     *,
     a=None,
@@ -310,7 +312,6 @@ def clip(
     a_max=None,
     dtype=None,
     where=True,
-    **kwargs,
 ):
     if a is not None:
         if x is not None:
@@ -327,10 +328,6 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
 
-    if kwargs:
-        key = next(iter(kwargs))
-        raise TypeError(f"clip() got an unexpected keyword argument {key!r}")
-
     x = asarray(x)
     if dtype is None:
         dtype = x.dtype
@@ -340,17 +337,13 @@ def clip(
     max = _clip_bound(max, dtype)
 
     if min is None and max is None:
-        result = positive(x)
+        return elemwise(np.positive, x, out=out, where=where, dtype=dtype)
     elif min is None:
-        result = minimum(x, max)
+        return elemwise(np.minimum, x, max, out=out, where=where, dtype=dtype)
     elif max is None:
-        result = maximum(x, min)
+        return elemwise(np.maximum, x, min, out=out, where=where, dtype=dtype)
     else:
-        result = elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
-
-    if result.dtype != dtype:
-        result = result.astype(dtype)
-    return result
+        return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
 
 
 # non-ufunc elementwise functions
