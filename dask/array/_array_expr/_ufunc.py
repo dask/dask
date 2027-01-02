@@ -309,8 +309,6 @@ def clip(
     *,
     a_min=None,
     a_max=None,
-    amin=None,
-    amax=None,
     dtype=None,
     **kwargs,
 ):
@@ -334,18 +332,10 @@ def clip(
         if min is not None:
             raise TypeError("clip() got multiple values for argument 'min'")
         min = a_min
-    if amin is not None:
-        if min is not None:
-            raise TypeError("clip() got multiple values for argument 'min'")
-        min = amin
     if a_max is not None:
         if max is not None:
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
-    if amax is not None:
-        if max is not None:
-            raise TypeError("clip() got multiple values for argument 'max'")
-        max = amax
     if "x" in kwargs:
         if x is not None:
             raise TypeError("clip() got multiple values for argument 'a'")
