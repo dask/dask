@@ -70,3 +70,9 @@ class CupyBackendEntrypoint(ArrayBackendEntrypoint):
         like = _cupy().empty(()) if like is None else like
         with config.set({"array.backend": "numpy"}):
             return da.arange(*args, like=like, **kwargs)
+
+    @staticmethod
+    def eye(*args, like=None, **kwargs):
+        like = _cupy().empty(()) if like is None else like
+        with config.set({"array.backend": "numpy"}):
+            return da.eye(*args, like=like, **kwargs)

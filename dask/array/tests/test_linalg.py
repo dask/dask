@@ -755,6 +755,27 @@ def test_inv(shape, chunk):
     assert_eq(dA.dot(res), np.eye(shape, dtype=float), check_graph=False)
 
 
+def test_inv_preserves_like_meta():
+    from dask.array.tests.test_dispatch import EncapsulateNDArray
+
+    rng = np.random.default_rng(1)
+    A = rng.integers(1, 10, (6, 6)).astype(float)
+    dA = da.from_array(A, (6, 6)).map_blocks(EncapsulateNDArray)
+
+    res = da.linalg.inv(dA)
+    assert isinstance(res._meta, EncapsulateNDArray)
+    eye_layers = [
+        layer
+        for name, layer in res.dask.layers.items()
+        if name.startswith("eye-")
+    ]
+    assert len(eye_layers) == 1
+    assert (
+        eye_layers[0].collection_annotations["chunk_type"]
+        == "dask.array.tests.test_dispatch.EncapsulateNDArray"
+    )
+
+
 def _get_symmat(size):
     rng = np.random.default_rng(1)
     A = rng.integers(1, 21, (size, size))

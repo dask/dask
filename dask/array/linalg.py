@@ -1287,7 +1287,7 @@ def inv(a):
     ainv : Array
         Inverse of the matrix `a`.
     """
-    return solve(a, eye(a.shape[0], chunks=a.chunks[0][0]))
+    return solve(a, eye(a.shape[0], chunks=a.chunks[0][0], like=a))
 
 
 def _conj_transpose(a):

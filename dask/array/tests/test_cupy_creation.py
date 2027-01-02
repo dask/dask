@@ -170,6 +170,38 @@ def test_tri_like(xp, N, M, k, dtype, chunks):
     assert_eq(xp_a, cp_a)
 
 
+@pytest.mark.parametrize("xp", [np, da])
+@pytest.mark.parametrize(
+    "N, M, k, dtype, chunks",
+    [
+        (3, None, 0, float, "auto"),
+        (4, None, 0, np.float32, "auto"),
+        (3, 4, 0, bool, "auto"),
+        (3, None, 1, int, 1),
+        (6, 8, -2, int, 3),
+    ],
+)
+def test_eye_like(xp, N, M, k, dtype, chunks):
+    cp_a = cupy.eye(N, M=M, k=k, dtype=dtype)
+    like = da.from_array(cupy.array(()))
+
+    if xp is da:
+        xp_a = xp.eye(N, chunks=chunks, M=M, k=k, dtype=dtype, like=like)
+    else:
+        xp_a = xp.eye(N, M=M, k=k, dtype=dtype, like=like)
+
+    if xp is da:
+        assert isinstance(xp_a._meta, cupy.ndarray)
+    assert_eq(xp_a, cp_a)
+
+
+def test_eye_backend():
+    with config.set({"array.backend": "cupy"}):
+        res = da.eye(6, chunks=3, k=1)
+        assert isinstance(res._meta, cupy.ndarray)
+        assert_eq(res, cupy.eye(6, k=1))
+
+
 def test_to_backend_cupy():
     # Test that `Array.to_backend` works as expected
     with config.set({"array.backend": "numpy"}):

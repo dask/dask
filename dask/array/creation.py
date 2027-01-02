@@ -643,7 +643,10 @@ def indices(dimensions, dtype=int, chunks="auto"):
     return grid
 
 
-def eye(N, chunks="auto", M=None, k=0, dtype=float, *, device=None):
+@array_creation_dispatch.register_inplace("numpy")
+def eye(
+    N, chunks="auto", M=None, k=0, dtype=float, *, order="C", device=None, like=None
+):
     """
     Return a 2-D Array with ones on the diagonal and zeros elsewhere.
 
@@ -667,9 +670,14 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float, *, device=None):
       to a lower diagonal.
     dtype : data-type, optional
       Data-type of the returned array.
+    order : {'C', 'F'}, optional
+      Whether the output should be stored in row-major (C-style) or
+      column-major (Fortran-style) order in memory. Defaults to ``'C'``.
     device : device, optional
       The device on which to place the returned array. This argument is passed
       through to the underlying array library.
+    like : array type or ``None``
+        Array to extract meta from. Defaults to ``None``.
 
     Returns
     -------
@@ -685,13 +693,26 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float, *, device=None):
     if not isinstance(chunks, (int, str)):
         raise TypeError("chunks must be an int or string")
 
+    meta = meta_from_array(like, ndim=2, dtype=dtype) if like is not None else None
+
     vchunks, hchunks = normalize_chunks(chunks, shape=(N, M), dtype=dtype)
     chunks = vchunks[0]
 
-    token = tokenize(N, chunks, M, k, dtype, device)
+    token = (
+        tokenize(N, chunks, M, k, dtype, order, device)
+        if meta is None
+        else tokenize(N, chunks, M, k, dtype, order, device, meta)
+    )
     name_eye = f"eye-{token}"
-    eye_func = np.eye if device is None else partial(np.eye, device=device)
-    zeros_func = np.zeros if device is None else partial(np.zeros, device=device)
+    extra_kwargs = {}
+    if order != "C":
+        extra_kwargs["order"] = order
+    if device is not None:
+        extra_kwargs["device"] = device
+    if meta is not None:
+        extra_kwargs["like"] = meta
+    eye_func = partial(np.eye, **extra_kwargs) if extra_kwargs else np.eye
+    zeros_func = partial(np.zeros, **extra_kwargs) if extra_kwargs else np.zeros
 
     dsk = {}
     for i, vchunk in enumerate(vchunks):
@@ -709,7 +730,9 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float, *, device=None):
             else:
                 t = Task(key, zeros_func, (vchunk, hchunk), dtype)
             dsk[t.key] = t
-    return Array(dsk, name_eye, shape=(N, M), chunks=(chunks, chunks), dtype=dtype)
+    return Array(
+        dsk, name_eye, shape=(N, M), chunks=(chunks, chunks), dtype=dtype, meta=meta
+    )
 
 
 @derived_from(np)

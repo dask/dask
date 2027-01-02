@@ -498,6 +498,45 @@ def test_eye():
         assert 4 < x.npartitions < 32
 
 
+def test_eye_like():
+    from dask.array.tests.test_dispatch import EncapsulateNDArray, WrappedArray
+
+    for like in (
+        np.empty(()),
+        da.empty((2, 2)),
+        EncapsulateNDArray(np.empty((0, 0))),
+        WrappedArray(np.empty((0, 0), dtype=np.float32)),
+    ):
+        res = da.eye(5, chunks=2, M=7, k=1, dtype=np.float32, like=like)
+        expected = np.eye(5, M=7, k=1, dtype=np.float32)
+        assert_eq(res, expected, check_type=False)
+        if isinstance(like, (EncapsulateNDArray, WrappedArray)):
+            assert isinstance(res._meta, type(like))
+            assert isinstance(res.compute(), type(like))
+            assert not same_keys(
+                res, da.eye(5, chunks=2, M=7, k=1, dtype=np.float32)
+            )
+
+
+def test_eye_backend_dispatch(monkeypatch):
+    from dask.array.backends import ArrayBackendEntrypoint, array_creation_dispatch
+    from dask.array.tests.test_dispatch import EncapsulateNDArray
+
+    class MockEyeBackend(ArrayBackendEntrypoint):
+        @staticmethod
+        def eye(*args, like=None, **kwargs):
+            like = EncapsulateNDArray(np.empty((0, 0))) if like is None else like
+            with dask.config.set({"array.backend": "numpy"}):
+                return da.eye(*args, like=like, **kwargs)
+
+    monkeypatch.setitem(array_creation_dispatch._lookup, "mock_eye", MockEyeBackend())
+    with dask.config.set({"array.backend": "mock_eye"}):
+        res = da.eye(4, chunks=2)
+        assert isinstance(res._meta, EncapsulateNDArray)
+        assert isinstance(res.compute(), EncapsulateNDArray)
+        assert_eq(res, np.eye(4), check_type=False)
+
+
 @pytest.mark.parametrize("k", [0, 3, -3, 8])
 def test_diag_bad_input(k):
     # when input numpy array is neither 1d nor 2d:
@@ -1102,7 +1141,7 @@ def test_nan_full_like(xfail, val, shape_chunks, dtype):
 
 
 @pytest.mark.parametrize(
-    "func", [da.array, da.asarray, da.asanyarray, da.arange, da.tri]
+    "func", [da.array, da.asarray, da.asanyarray, da.arange, da.tri, da.eye]
 )
 def test_like_forgets_graph(func):
     """Test that array creation functions with like=x do not

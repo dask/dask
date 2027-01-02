@@ -258,6 +258,14 @@ def test_tri_like(like_ns):
     assert_eq(da.tri(1, like=like, dtype=np.float32), da.tri(1, dtype=np.float32))
 
 
+@pytest.mark.parametrize("like_ns", (np, da))
+def test_eye_like(like_ns):
+    like = like_ns.array(0)
+    assert_eq(da.eye(4, like=like), da.eye(4))
+    assert_eq(da.eye(4, like=like, dtype=np.float32), da.eye(4, dtype=np.float32))
+    assert_eq(np.eye(4, like=da.array(1)), np.eye(4))
+
+
 @pytest.mark.parametrize("func", [np.array, np.asarray, np.asanyarray])
 def test_like_with_numpy_func(func):
     assert_eq(func(1, like=da.array(1)), func(1))
