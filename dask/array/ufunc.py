@@ -275,22 +275,32 @@ abs = absolute
 
 
 def _clip_bound(bound, dtype):
+    # Python scalars are converted to the input dtype when the Array API
+    # defines their behavior. This preserves the input dtype across NumPy
+    # versions (in particular before NEP 50). NumPy scalars, 0-D arrays, and
+    # mismatched/out-of-range bounds are passed through unchanged so that
+    # NumPy's promotion and clip special cases remain intact. Array-like
+    # bounds are converted lazily to Dask arrays.
     if bound is None:
         return None
-    if (
-        type(bound) in (int, float)
-        or np.isscalar(bound)
-        or isinstance(bound, np.ndarray)
-        and bound.ndim == 0
-    ):
+    if type(bound) in (int, float):
         try:
-            return np.asarray(bound, dtype=dtype)[()]
-        except OverflowError:
             if np.issubdtype(dtype, np.integer):
-                info = np.iinfo(dtype)
-                return np.asarray(np.clip(bound, info.min, info.max), dtype=dtype)[()]
-            return bound
-
+                if type(bound) is int:
+                    info = np.iinfo(dtype)
+                    if info.min <= bound <= info.max:
+                        return np.asarray(bound, dtype=dtype)[()]
+            elif np.issubdtype(dtype, np.floating):
+                finfo = np.finfo(dtype)
+                if type(bound) is float and not np.isfinite(bound):
+                    return np.asarray(bound, dtype=dtype)[()]
+                if abs(bound) <= finfo.max:
+                    return np.asarray(bound, dtype=dtype)[()]
+        except (TypeError, ValueError):
+            pass
+        return bound
+    if np.isscalar(bound) or (isinstance(bound, np.ndarray) and bound.ndim == 0):
+        return bound
     return asarray(bound)
 
 
@@ -325,11 +335,37 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
 
-    x = asarray(x)
-    if dtype is None:
-        dtype = x.dtype
-    min = _clip_bound(min, dtype)
-    max = _clip_bound(max, dtype)
+    if not isinstance(x, Array):
+        # Preserve wrap_elemwise dispatch for dask.dataframe collections and
+        # eager NumPy/pandas behavior for non-dask inputs.
+        dsks = [arg for arg in (x, min, max) if hasattr(arg, "_elemwise")]
+        extra = {}
+        if out is not None:
+            extra["out"] = out
+        if dtype is not None:
+            extra["dtype"] = dtype
+        if where is not True:
+            extra["where"] = where
+        if dsks:
+            return dsks[0]._elemwise(np.clip, x, min, max, **extra)
+        return np.clip(x, min, max, **extra)
+
+    x_dtype = x.dtype
+    if dtype is not None:
+        dtype = np.dtype(dtype)
+    min = _clip_bound(min, x_dtype)
+    max = _clip_bound(max, x_dtype)
+
+    if min is None and max is None:
+        # NumPy < 2 raises in np.clip(x, None, None); np.positive is the
+        # Array API identity operation and matches NumPy 2 behavior.
+        return elemwise(
+            np.positive,
+            x,
+            out=out,
+            where=where,
+            dtype=dtype,
+        )
 
     return elemwise(
         np.clip,
