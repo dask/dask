@@ -276,25 +276,21 @@ def contract_tuple(chunks, factor):
     return tuple(out)
 
 
-def _reshape_block(x, shape, copy):
-    if copy is True:
-        return x.copy().reshape(shape)
-    if copy is False:
-        if NUMPY_GE_210 and isinstance(x, (np.ndarray, np.generic)):
-            return np.reshape(x, shape, copy=False)
-        try:
-            view = x.view()
-            view.shape = shape
-        except (AttributeError, ValueError) as error:
-            raise ValueError("Unable to avoid a copy while reshaping.") from error
-        return view
-    return x.reshape(shape)
+def _reshape_block(x, shape):
+    if NUMPY_GE_210 and isinstance(x, (np.ndarray, np.generic)):
+        return np.reshape(x, shape, copy=False)
+    try:
+        view = x.view()
+        view.shape = shape
+    except (AttributeError, ValueError) as error:
+        raise ValueError("Unable to avoid a copy while reshaping.") from error
+    return view
 
 
 def _reshape_task(key, input_key, shape, copy):
-    if copy is None:
-        return Task(key, M.reshape, TaskRef(input_key), shape)
-    return Task(key, _reshape_block, TaskRef(input_key), shape, copy)
+    if copy is False:
+        return Task(key, _reshape_block, TaskRef(input_key), shape)
+    return Task(key, M.reshape, TaskRef(input_key), shape)
 
 
 def reshape(x, shape, merge_chunks=True, limit=None, *, copy=None):
@@ -316,8 +312,11 @@ def reshape(x, shape, merge_chunks=True, limit=None, *, copy=None):
         The maximum block size to target in bytes. If no limit is provided,
         it defaults to using the ``array.chunk-size`` Dask config value.
     copy : bool, optional
-        If True, copy each output block. If False, raise a ValueError when the
-        reshape needs different input chunks or a block cannot return a view.
+        If True, the input collection is left untouched and a distinct
+        collection is returned. Dask arrays are immutable, so this does not
+        copy any data. If False, raise a ValueError when the reshape needs
+        different input chunks or a block cannot return a view. If None
+        (default), reuse the input collection when no reshape is needed.
 
     Notes
     -----
@@ -352,21 +351,19 @@ def reshape(x, shape, merge_chunks=True, limit=None, *, copy=None):
         # Fastpath for x.reshape(-1) on 1D arrays, allows unknown shape in x
         # for this case only.
         if len(shape) == 1 and x.ndim == 1:
-            if copy is True:
-                return x.map_blocks(M.copy, meta=x._meta)
-            return x
+            return x.copy() if copy is True else x
         missing_size = sanitize_index(x.size / reduce(mul, known_sizes, 1))
         shape = tuple(missing_size if s == -1 else s for s in shape)
 
     _sanity_checks(x, shape)
 
-    if x.shape == shape and copy is not True:
-        return x
+    if x.shape == shape:
+        return x.copy() if copy is True else x
 
     meta = meta_from_array(x, len(shape))
 
     name = "reshape-" + tokenize(x, shape)
-    if copy is not None:
+    if copy is False:
         name = "reshape-" + tokenize(x, shape, copy)
 
     if x.npartitions == 1:
