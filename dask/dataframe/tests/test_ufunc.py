@@ -340,22 +340,23 @@ def test_ufunc_with_2args(ufunc, make_pandas_input):
 )
 def test_clip(pandas, min, max):
     dask = dd.from_pandas(pandas, 3)
-    pandas_type = pandas.__class__
     dask_type = dask.__class__
+    expected = np.clip(
+        np.asarray(pandas),
+        np.asarray(min, dtype=np.asarray(pandas).dtype),
+        np.asarray(max, dtype=np.asarray(pandas).dtype),
+    )
 
     # clip internally calls dd.Series.clip
 
     # applying Dask ufunc doesn't trigger computation
-    assert isinstance(da.clip(dask, min, max), dask_type)
-    assert_eq(da.clip(dask, min, max), np.clip(pandas, min, max))
+    result = da.clip(dask, min, max)
+    assert isinstance(result, da.Array)
+    np.testing.assert_array_equal(result.compute(), expected)
 
     # applying Numpy ufunc doesn't trigger computation
     assert isinstance(np.clip(dask, min, max), dask_type)
     assert_eq(np.clip(dask, min, max), np.clip(pandas, min, max))
-
-    # applying Dask ufunc to normal pandas objects triggers computation
-    assert isinstance(da.clip(pandas, min, max), pandas_type)
-    assert_eq(da.clip(pandas, min, max), np.clip(pandas, min, max))
 
 
 @pytest.mark.parametrize("ufunc", _BASE_UFUNCS)

@@ -312,7 +312,6 @@ def clip(
     a_max=None,
     dtype=None,
     where=True,
-    **kwargs,
 ):
     if a is not None:
         if x is not None:
@@ -329,31 +328,7 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
 
-    if kwargs:
-        key = next(iter(kwargs))
-        raise TypeError(f"clip() got an unexpected keyword argument {key!r}")
-
-    if not any(is_dask_collection(arg) for arg in (x, min, max)):
-        np_kwargs = {}
-        if out is not None:
-            np_kwargs["out"] = out
-        if dtype is not None:
-            np_kwargs["dtype"] = dtype
-        if where is not True:
-            np_kwargs["where"] = where
-        return np.clip(x, min, max, **np_kwargs)
-
-    if not isinstance(x, Array):
-        if hasattr(x, "_elemwise"):
-            extra = {}
-            if out is not None:
-                extra["out"] = out
-            if dtype is not None:
-                extra["dtype"] = dtype
-            if where is not True:
-                extra["where"] = where
-            return x._elemwise(np.clip, x, min, max, **extra)
-        x = asarray(x)
+    x = asarray(x)
 
     x_dtype = x.dtype
     min = _clip_bound(min, x_dtype)
