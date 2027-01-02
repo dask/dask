@@ -1787,11 +1787,11 @@ def test_unique_integer_inverse(dtype, layout, return_index, return_counts):
         chunks = (2, 3)
 
     d = da.from_array(a, chunks=chunks)
-    kwargs = dict(
-        return_inverse=True,
-        return_index=return_index,
-        return_counts=return_counts,
-    )
+    kwargs = {
+        "return_inverse": True,
+        "return_index": return_index,
+        "return_counts": return_counts,
+    }
     expected = np.unique(a, **kwargs)
     actual = da.unique(d, **kwargs)
     with dask.config.set(scheduler="threads", num_workers=2):
@@ -1805,7 +1805,8 @@ def test_unique_integer_inverse(dtype, layout, return_index, return_counts):
 
 
 @pytest.mark.parametrize(
-    "dtype", ["float64", "complex128", "U2", "object", "datetime64[D]", "timedelta64[D]"]
+    "dtype",
+    ["float64", "complex128", "U2", "object", "datetime64[D]", "timedelta64[D]"],
 )
 def test_unique_inverse_non_integer(dtype):
     a = np.array([3, 1, 3, 2, 1], dtype=dtype)
