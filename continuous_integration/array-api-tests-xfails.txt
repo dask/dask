@@ -118,10 +118,6 @@ array_api_tests/test_data_type_functions.py::test_finfo[complex64]
 array_api_tests/test_searching_functions.py::test_count_nonzero
 array_api_tests/test_signatures.py::test_func_signature[count_nonzero]
 
-# [MINOR] reshape lacks `copy` kwarg
-array_api_tests/test_manipulation_functions.py::test_reshape
-array_api_tests/test_signatures.py::test_func_signature[reshape]
-
 # [MINOR] std/var lack `correction` kwarg (alias for integer ddof)
 array_api_tests/test_statistical_functions.py::test_std
 array_api_tests/test_statistical_functions.py::test_var
