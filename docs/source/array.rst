@@ -19,6 +19,7 @@ Array
    array-random.rst
    array-api.rst
    array-numpy-compatibility.rst
+   array-api-standard.rst
 
 Dask Array implements a subset of the NumPy ndarray interface using blocked
 algorithms, cutting up the large array into many small arrays. This lets us

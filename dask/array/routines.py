@@ -5,6 +5,7 @@ import warnings
 from collections.abc import Iterable
 from functools import partial, reduce, wraps
 from numbers import Integral, Real
+from typing import NamedTuple
 
 import numpy as np
 from tlz import concat, interleave, sliding_window
@@ -30,7 +31,8 @@ from dask.array.core import (
 )
 from dask.array.creation import arange, diag, empty, indices, tri
 from dask.array.einsumfuncs import einsum  # noqa: F401
-from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.gufunc import apply_gufunc
+from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_210, moveaxis
 from dask.array.reductions import reduction
 from dask.array.ufunc import multiply, sqrt, true_divide
 from dask.array.utils import (
@@ -45,7 +47,14 @@ from dask.base import is_dask_collection, tokenize
 from dask.core import flatten
 from dask.delayed import Delayed, unpack_collections
 from dask.highlevelgraph import HighLevelGraph
-from dask.utils import apply, derived_from, funcname, is_arraylike, is_cupy_type
+from dask.utils import (
+    apply,
+    cached_cumsum,
+    derived_from,
+    funcname,
+    is_arraylike,
+    is_cupy_type,
+)
 
 # save built-in for histogram functions which use range as a kwarg.
 _range = range
@@ -65,6 +74,21 @@ def array(x, dtype=None, ndmin=None, *, like=None):
 def result_type(*args):
     args = [a if is_scalar_for_elemwise(a) else a.dtype for a in args]
     return np.result_type(*args)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def astype(x, dtype, /, *, copy=True, device=None):
+    if not is_dask_collection(x):
+        x = asarray(x)
+    device_kwargs = {} if device is None else {"device": device}
+    return x.astype(dtype, copy=copy, **device_kwargs)
+
+
+@derived_from(np, ua_args=["casting"])
+def can_cast(from_, to, /):
+    if not isinstance(from_, type) and hasattr(from_, "dtype"):
+        from_ = from_.dtype
+    return bool(np.can_cast(from_, to))
 
 
 @derived_from(np)
@@ -166,6 +190,21 @@ def dstack(tup, allow_unknown_chunksizes=False):
     return concatenate(tup, axis=2, allow_unknown_chunksizes=allow_unknown_chunksizes)
 
 
+@derived_from(np, skip=not NUMPY_GE_210)
+def unstack(x, /, *, axis=0):
+    x = asarray(x)
+    if x.ndim == 0:
+        raise ValueError("Input array must be at least 1-dimensional")
+    return tuple(moveaxis(x, axis, 0))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def matrix_transpose(x, /):
+    if x.ndim < 2:
+        raise ValueError("Input array must be at least 2-dimensional")
+    return swapaxes(x, -1, -2)
+
+
 @derived_from(np)
 def swapaxes(a, axis1, axis2):
     if axis1 == axis2:
@@ -183,7 +222,7 @@ def swapaxes(a, axis1, axis2):
 
 @derived_from(np)
 def transpose(a, axes=None):
-    if axes:
+    if axes is not None:
         if len(axes) != a.ndim:
             raise ValueError("axes don't match array")
         axes = tuple(d + a.ndim if d < 0 else d for d in axes)
@@ -192,6 +231,11 @@ def transpose(a, axes=None):
     return blockwise(
         np.transpose, axes, a, tuple(range(a.ndim)), dtype=a.dtype, axes=axes
     )
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def permute_dims(x, /, axes):
+    return transpose(x, axes)
 
 
 def flip(m, axis=None):
@@ -345,7 +389,7 @@ def tensordot(lhs, rhs, axes=2):
         return intermediate
     else:
         left_axes = [ax if ax >= 0 else lhs.ndim + ax for ax in left_axes]
-        return intermediate.sum(axis=left_axes)
+        return intermediate.sum(axis=left_axes, dtype=dt)
 
 
 @derived_from(np, ua_args=["out"])
@@ -447,6 +491,7 @@ def matmul(a, b):
     # of `a`, last dimension of `b` is `b` specific
     rhs_ind = tuple(range(a.ndim - 2)) + (lhs_ind[-1], a.ndim)
 
+    dt = result_type(a, b)
     out = blockwise(
         _matmul,
         out_ind,
@@ -455,7 +500,7 @@ def matmul(a, b):
         b,
         rhs_ind,
         adjust_chunks={lhs_ind[-1]: 1},
-        dtype=result_type(a, b),
+        dtype=dt,
         concatenate=False,
     )
 
@@ -464,8 +509,9 @@ def matmul(a, b):
     # blockwise (without contraction) followed by reduction. More about
     # this issue: https://github.com/dask/dask/issues/6874
 
-    # We will also perform the reduction without concatenation
-    out = _sum_wo_cat(out, axis=-2)
+    # We will also perform the reduction without concatenation, preserving
+    # the promoted input dtype instead of applying sum's default widening.
+    out = _sum_wo_cat(out, axis=-2, dtype=dt)
 
     if a_is_1d:
         out = out.squeeze(-2)
@@ -813,10 +859,24 @@ def searchsorted(a, v, side="left", sorter=None):
     if a.ndim != 1:
         raise ValueError("Input array a must be one dimensional")
 
+    if isinstance(v, (int, float)):
+        # Use Array API weak-scalar promotion rules for Python scalars
+        v = asarray(v, dtype=result_type(a, v), like=meta_from_array(a))
+    elif not isinstance(v, Array):
+        v = asarray(v, like=meta_from_array(a))
+
+    if v.ndim == 0:
+        # Dask arrays don't support 0-d broadcasting against blockwise outputs
+        return searchsorted(a, v[None], side=side, sorter=sorter)[0]
+
     if sorter is not None:
-        raise NotImplementedError(
-            "da.searchsorted with a sorter argument is not supported"
-        )
+        if not isinstance(sorter, Array):
+            sorter = asarray(sorter, like=meta_from_array(a))
+        if sorter.ndim != 1:
+            raise ValueError("sorter must be one dimensional")
+        if sorter.shape != a.shape:
+            raise ValueError("sorter and a must have the same shape")
+        a = a[sorter]
 
     # call np.searchsorted for each pair of blocks in a and v
     meta = np.searchsorted(a._meta, v._meta)
@@ -847,6 +907,125 @@ def searchsorted(a, v, side="left", sorter=None):
     out[out == -1] = 0
 
     return out
+
+
+def sort(x, /, *, axis=-1, descending=False, stable=True):
+    """
+    Returns a sorted copy of an input array.
+
+    Parameters
+    ----------
+    x : array_like
+        Input array.
+    axis : int, default: -1
+        Axis along which to sort. Negative values count backward from the
+        last axis.
+    descending : bool, default: False
+        If ``True``, sort in descending order.
+    stable : bool, default: True
+        If ``True``, preserve the relative order of elements that compare
+        equal.
+
+    Returns
+    -------
+    dask.array.Array
+        Sorted array with the same shape and dtype as ``x``.
+
+    Notes
+    -----
+    Dask requires the entire target axis to be held in a single chunk. This
+    function automatically rechunks ``x`` so that ``axis`` consists of a
+    single chunk; other axes may also be rechunked automatically to avoid
+    oversized chunks. This can be very memory-intensive and may cause
+    out-of-memory errors for large arrays.
+
+    If you only need a few elements from the start or end of the sorted
+    result, prefer :func:`dask.array.topk`, which avoids holding the whole
+    array in a single chunk along the sorted axis and allows for better
+    parallelism.
+
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([[3, 1, 2], [1, 1, 0]], chunks=(1, 1))
+    >>> da.sort(x, axis=-1).compute().tolist()
+    [[1, 2, 3], [0, 1, 1]]
+    """
+    x = asarray(x)
+    axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x
+    return apply_gufunc(
+        partial(chunk.sort_chunk, descending=descending, stable=stable),
+        "(i)->(i)",
+        x,
+        axis=axis,
+        output_dtypes=x.dtype,
+        allow_rechunk=True,
+    )
+
+
+def argsort(x, /, *, axis=-1, descending=False, stable=True):
+    """
+    Returns the indices that sort an array along a specified axis.
+
+    Parameters
+    ----------
+    x : array_like
+        Input array.
+    axis : int, default: -1
+        Axis along which to sort. Negative values count backward from the
+        last axis.
+    descending : bool, default: False
+        If ``True``, sort in descending order.
+    stable : bool, default: True
+        If ``True``, preserve the relative order of elements that compare
+        equal.
+
+    Returns
+    -------
+    dask.array.Array
+        Array of indices with the same shape as ``x`` and the default array
+        index dtype.
+
+    Notes
+    -----
+    Dask requires the entire target axis to be held in a single chunk. This
+    function automatically rechunks ``x`` so that ``axis`` consists of a
+    single chunk; other axes may also be rechunked automatically to avoid
+    oversized chunks. This can be very memory-intensive and may cause
+    out-of-memory errors for large arrays.
+
+    If you only need indices of a few elements from the start or end of
+    the sorted result, prefer :func:`dask.array.argtopk`, which avoids
+    holding the whole array in a single chunk along the sorted axis and
+    allows for better parallelism.
+
+    NaN values are placed at the end for ascending order and at the
+    beginning for descending order.
+
+    Examples
+    --------
+    >>> import dask.array as da
+    >>> x = da.from_array([[3, 1, 2], [1, 1, 0]], chunks=(1, 1))
+    >>> da.argsort(x, axis=-1).compute().tolist()
+    [[1, 2, 0], [2, 0, 1]]
+    """
+    x = asarray(x)
+    axis = validate_axis(axis, x.ndim)
+    if x.shape[axis] == 0:
+        return x.astype(np.intp)
+    return apply_gufunc(
+        partial(chunk.argsort_chunk, descending=descending, stable=stable),
+        "(i)->(i)",
+        x,
+        axis=axis,
+        output_dtypes=np.intp,
+        allow_rechunk=True,
+    )
 
 
 def _histogram_bin_edges(bins_range):
@@ -1885,6 +2064,51 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
     return result
 
 
+class UniqueAllResult(NamedTuple):
+    values: Array
+    indices: Array
+    inverse_indices: Array
+    counts: Array
+
+
+class UniqueCountsResult(NamedTuple):
+    values: Array
+    counts: Array
+
+
+class UniqueInverseResult(NamedTuple):
+    values: Array
+    inverse_indices: Array
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_values(x, /):
+    return unique(x)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_counts(x, /):
+    values, counts = unique(x, return_counts=True)
+    return UniqueCountsResult(values, counts)
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_inverse(x, /):
+    values, inverse_indices = unique(x, return_inverse=True)
+    # da.unique only reshapes inverse_indices to x.shape on NumPy >= 2.0.
+    # The Array API standard always requires the shape of x.
+    return UniqueInverseResult(values, inverse_indices.reshape(x.shape))
+
+
+@derived_from(np, skip=not NUMPY_GE_200)
+def unique_all(x, /):
+    values, indices, inverse_indices, counts = unique(
+        x, return_index=True, return_inverse=True, return_counts=True
+    )
+    inverse_indices = inverse_indices.reshape(x.shape)
+    return UniqueAllResult(values, indices, inverse_indices, counts)
+
+
 def _isin_kernel(element, test_elements, assume_unique=False):
     values = np.isin(element.ravel(), test_elements, assume_unique=assume_unique)
     return values.reshape(element.shape + (1,) * test_elements.ndim)
@@ -1980,11 +2204,13 @@ def ravel(array_like):
 
 @derived_from(np)
 def expand_dims(a, axis):
-    if type(axis) not in (tuple, list):
+    if not isinstance(axis, (tuple, list)):
         axis = (axis,)
 
     out_ndim = len(axis) + a.ndim
     axis = validate_axis(axis, out_ndim)
+    if len(axis) != len(set(axis)):
+        raise ValueError("duplicate axes not allowed")
 
     shape_it = iter(a.shape)
     shape = [1 if ax in axis else next(shape_it) for ax in range(out_ndim)]
@@ -2595,9 +2821,50 @@ def triu(m, k=0):
     return where(mask, np.zeros_like(m, shape=(1,)), m)
 
 
+def _count_tril(stop: int, k: int, m: int) -> int:
+    """Count the elements on or below the k-th diagonal among the first ``stop``
+    elements, in C order, of an array with ``m`` columns.
+    """
+    if m == 0:
+        return 0
+
+    def triangle(x: int) -> int:
+        return x * (x + 1) // 2 if x > 0 else 0
+
+    # Row i has clip(i + k + 1, 0, m) such elements, all at the start of the row
+    nrows, ncols = divmod(stop, m)
+    full_rows = (
+        triangle(nrows + k) - triangle(k) - triangle(nrows + k - m) + triangle(k - m)
+    )
+    return full_rows + min(max(nrows + k + 1, 0), ncols)
+
+
+def _tri_nonzero(mask: Array, k: int, upper: bool) -> tuple[Array, ...]:
+    """``nonzero(mask)`` with known chunks, where ``mask`` is ``tri(..., k=k)`` or,
+    if ``upper`` is True, its complement.
+    """
+    m = int(mask.shape[1])
+    k = math.floor(k)
+
+    # Every output chunk holds the matches of one chunk of the flattened mask
+    counts = []
+    for start, stop in sliding_window(
+        2, cached_cumsum(mask.ravel().chunks[0], initial_zero=True)
+    ):
+        start, stop = int(start), int(stop)
+        count = _count_tril(stop, k, m) - _count_tril(start, k, m)
+        counts.append(stop - start - count if upper else count)
+
+    out = nonzero(mask)
+    for ind in out:
+        ind._chunks = (tuple(counts),)
+    return out
+
+
 @derived_from(np)
 def tril_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(tri(n, m, k=k, dtype=bool, chunks=chunks))
+    mask = tri(n, m, k=k, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k, upper=False)
 
 
 @derived_from(np)
@@ -2609,7 +2876,8 @@ def tril_indices_from(arr, k=0):
 
 @derived_from(np)
 def triu_indices(n, k=0, m=None, chunks="auto"):
-    return nonzero(~tri(n, m, k=k - 1, dtype=bool, chunks=chunks))
+    mask = ~tri(n, m, k=k - 1, dtype=bool, chunks=chunks)
+    return _tri_nonzero(mask, k=k - 1, upper=True)
 
 
 @derived_from(np)

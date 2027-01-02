@@ -616,6 +616,37 @@ def test_derived_from():
 
     assert "extra docstring\n\n" in Zap.f.__doc__
 
+    class Qux:
+        # ua_args repeats "b", which is already detected as unsupported
+        # from the signature, so it must only be marked once.
+        @derived_from(Foo, ua_args=["b"])
+        def f(a, c):
+            pass
+
+    [b_arg] = [line for line in Qux.f.__doc__.split("\n") if "b:" in line]
+    assert b_arg.count("Not supported in Dask") == 1
+
+    class Skipped:
+        @derived_from(Foo, skip=True)
+        def f(a, c):
+            "hand-written docstring"
+
+    assert Skipped.f.__doc__ == "hand-written docstring"
+
+    class Skipped2:
+        @derived_from(Foo, skip=True)
+        def f(a, c):
+            pass
+
+    assert Skipped2.f.__doc__ is None
+
+    class NotSkipped:
+        @derived_from(Foo, skip=False)
+        def f(a, c):
+            pass
+
+    assert NotSkipped.f.__doc__.strip().startswith("A super docstring")
+
 
 @pytest.mark.parametrize(
     "decorator",
