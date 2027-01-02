@@ -117,6 +117,36 @@ def test_clip_broadcast():
     assert_eq(result, np.clip(np_x, np_min, np_max))
 
 
+def test_clip_float_bounds_integer_array():
+    np_x = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
+    x = da.from_array(np_x, chunks=2)
+
+    result = da.clip(x, 1.5, 2.5)
+
+    assert result.dtype == np_x.dtype
+    assert_eq(
+        result,
+        np.clip(
+            np_x, np.asarray(1.5, dtype=np_x.dtype), np.asarray(2.5, dtype=np_x.dtype)
+        ),
+    )
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+def test_clip_float_array_bounds(dtype):
+    np_x = np.array([-3, -1, 0, 2, 5], dtype=dtype)
+    np_min = np.array([0.5, 1.5, 0.5, 1.5, 0.5], dtype=dtype)
+    np_max = np.array([2.5, 4.5, 2.5, 4.5, 2.5], dtype=dtype)
+    x = da.from_array(np_x, chunks=1)
+    lower = da.from_array(np_min, chunks=1)
+    upper = da.from_array(np_max, chunks=1)
+
+    result = da.clip(x, lower, upper)
+
+    assert result.dtype == np.dtype(dtype)
+    assert_eq(result, np.clip(np_x, np_min, np_max))
+
+
 def test_clip_scalar_array_broadcast():
     np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
     np_min = np.array([[-2], [-4], [1]], dtype=np.int64)
