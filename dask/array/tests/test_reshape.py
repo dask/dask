@@ -5,7 +5,9 @@ import pytest
 
 import dask.array as da
 from dask.array import from_array
+from dask.array.numpy_compat import NUMPY_GE_210
 from dask.array.reshape import (
+    _reshape_block,
     _smooth_chunks,
     contract_tuple,
     expand_tuple,
@@ -89,6 +91,72 @@ def test_reshape_unknown_sizes():
         a.reshape((60, -1, -1))
     with pytest.raises(ValueError):
         A.reshape((60, -1, -1))
+
+
+def test_reshape_copy():
+    array = np.arange(12)
+
+    view = _reshape_block(array, (3, 4))
+    assert np.shares_memory(array, view)
+
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        _reshape_block(array.reshape((3, 4)).T, (12,))
+
+    dask_array = da.from_array(array, chunks=4)
+    assert_eq(dask_array.reshape((3, 4), copy=False), array.reshape((3, 4)))
+    assert_eq(dask_array.reshape((3, 4), copy=True), array.reshape((3, 4)))
+
+    assert_eq(da.asarray(False).reshape((1,), copy=False), np.array([False]))
+    if NUMPY_GE_210:
+        # Scalar dask arrays may have numpy.generic blocks (e.g. after indexing)
+        scalar = da.from_array(np.array([False]), chunks=1)[0]
+        assert_eq(scalar.reshape((1,), copy=False), np.array([False]))
+    assert_eq(da.zeros((0,), chunks=(0,)).reshape((0,), copy=False), np.zeros(0))
+
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        da.from_array(array.reshape((3, 4)), chunks=(2, 2)).reshape((12,), copy=False)
+
+    # copy=False is only detected when a block cannot be reshaped as a view
+    transposed = da.from_array(array.reshape((3, 4)), chunks=(3, 4)).T
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        transposed.reshape((12,), copy=False).compute()
+
+    # merge_chunks=False forces a rechunk, which is incompatible with copy=False
+    multidim = da.from_array(np.arange(24).reshape((2, 3, 4)), chunks=(2, 3, 2))
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        multidim.reshape((24,), merge_chunks=False, copy=False)
+
+
+def test_reshape_copy_true_noop():
+    np_x = np.arange(12)
+    x = da.from_array(np_x, chunks=4)
+
+    default = x.reshape((3, 4))
+    result = x.reshape((3, 4), copy=True)
+    assert result is not x
+    assert result.name == default.name
+    assert result.dask == default.dask
+    assert_eq(result, np_x.reshape((3, 4)))
+
+    # Shape-preserving and unknown-size fastpaths return distinct collections
+    # sharing the input graph instead of adding copy tasks.
+    same = x.reshape(x.shape, copy=True)
+    assert same is not x
+    assert same.name == x.name
+    assert same.dask is x.dask
+    assert_eq(same, np_x)
+
+    unknown = da.from_array(np_x, chunks=4)
+    unknown = unknown[unknown % 2 == 0]
+    result = unknown.reshape((-1,), copy=True)
+    assert result is not unknown
+    assert result.name == unknown.name
+    assert result.dask is unknown.dask
+    assert_eq(result, np_x[::2])
+
+    # Mutating the original collection must not affect the copy=True result.
+    x[0] = 99
+    assert_eq(same, np_x)
 
 
 @pytest.mark.parametrize(
