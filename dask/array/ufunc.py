@@ -277,24 +277,15 @@ abs = absolute
 def _clip_bound(bound, dtype):
     if bound is None:
         return None
+    if (
+        type(bound) in (int, float)
+        or np.isscalar(bound)
+        or isinstance(bound, np.ndarray)
+        and bound.ndim == 0
+    ):
+        return np.asarray(bound, dtype=dtype)[()]
 
-    if type(bound) is int and np.issubdtype(dtype, np.integer):
-        # Preserve weak scalar promotion. In particular, a uint64 array
-        # combined with an int64 bound would otherwise be promoted to float64,
-        # losing precision before casting back to the array's dtype.
-        info = np.iinfo(dtype)
-        if info.min <= bound <= info.max:
-            return np.asarray(bound, dtype=dtype)[()]
-        return np.asarray(bound)
-
-    if np.isscalar(bound) or (isinstance(bound, np.ndarray) and bound.ndim == 0):
-        try:
-            return np.asarray(bound, dtype=dtype)[()]
-        except OverflowError:
-            return bound
-
-    bound = asarray(bound)
-    return bound.astype(dtype) if bound.dtype != dtype else bound
+    return asarray(bound)
 
 
 @derived_from(np)
@@ -329,11 +320,11 @@ def clip(
         max = a_max
 
     x = asarray(x)
+    if dtype is None:
+        dtype = x.dtype
+    min = _clip_bound(min, dtype)
+    max = _clip_bound(max, dtype)
 
-    x_dtype = x.dtype
-    min = _clip_bound(min, x_dtype)
-    max = _clip_bound(max, x_dtype)
-    result_dtype = x_dtype if dtype is None else np.dtype(dtype)
     return elemwise(
         np.clip,
         x,
@@ -341,7 +332,7 @@ def clip(
         max,
         out=out,
         where=where,
-        dtype=result_dtype,
+        dtype=dtype,
     )
 
 
