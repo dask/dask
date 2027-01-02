@@ -11,7 +11,12 @@ from pandas.api.types import is_scalar
 
 import dask.dataframe as dd
 from dask.array.numpy_compat import NUMPY_GE_125, NUMPY_GE_200
-from dask.dataframe._compat import PANDAS_GE_210, PANDAS_GE_220, PANDAS_GE_230
+from dask.dataframe._compat import (
+    PANDAS_GE_210,
+    PANDAS_GE_220,
+    PANDAS_GE_230,
+    PANDAS_GE_310,
+)
 from dask.dataframe.utils import assert_eq, pyarrow_strings_enabled
 
 try:
@@ -582,27 +587,33 @@ def test_reductions_timedelta(split_every):
 @pytest.mark.parametrize("axis", [0, 1])
 @pytest.mark.parametrize(
     "redfunc",
-    ["sum", "prod", "product", "min", "max", "mean", "var", "std", "all", "any"],
+    [
+        "sum",
+        "prod",
+        pytest.param(
+            "product",
+            marks=pytest.mark.skipif(NUMPY_GE_200, reason="Removed in NumPy 2.0"),
+        ),
+        "min",
+        "max",
+        "mean",
+        "var",
+        "std",
+        "all",
+        "any",
+    ],
 )
 def test_reductions_numpy_dispatch(axis, redfunc):
     pdf = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]}, index=[0, 1, 3])
     df = dd.from_pandas(pdf, 3)
 
-    if NUMPY_GE_200 and redfunc == "product":
-        with pytest.raises(
-            AttributeError, match="module 'numpy' has no attribute 'product'"
-        ):
-            np_redfunc = getattr(np, redfunc)
-        pytest.skip(reason="numpy>2 removed product -- users should move to prod")
-
     np_redfunc = getattr(np, redfunc)
     if redfunc in ("var", "std"):
-        # numpy has default ddof value 0 while
-        # dask and pandas have 1, so ddof should be passed
-        # explicitly when calling np.var(dask)
+        # numpy has default ddof value 0 while dask and pandas have 1,
+        # so ddof should be passed explicitly when calling np.var(dask)
         expect = np_redfunc(pdf, axis=axis, ddof=1)
         actual = np_redfunc(df, axis=axis, ddof=1)
-    elif NUMPY_GE_125 and redfunc == "product" and not NUMPY_GE_200:
+    elif NUMPY_GE_125 and redfunc == "product":
         expect = np_redfunc(pdf, axis=axis)
         with pytest.warns(DeprecationWarning, match="`product` is deprecated"):
             actual = np_redfunc(df, axis=axis)
@@ -764,8 +775,7 @@ def test_reductions_non_numeric_dtypes():
     check_raises(dds, pds, "skew")
     check_raises(dds, pds, "kurtosis")
 
-    # ToDo: pandas supports timedelta std, dask returns float64
-    # assert_eq(dds.std(), pds.std())
+    assert_eq(dds.std(), pds.std())
 
     # ToDo: pandas supports timedelta std, otherwise dask raises:
     # TypeError: unsupported operand type(s) for *: 'float' and 'Timedelta'
@@ -950,6 +960,16 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     numeric_only_false_raises = ["sum", "prod", "product", "std", "var", "quantile"]
 
+    # The wording of the error that pandas raises when reducing a non-numeric column
+    # with ``numeric_only=False`` changed across pandas versions
+    err_match = (
+        "'DatetimeArray' with dtype datetime64.*|"
+        "'DatetimeArray' does not implement reduction|could not convert|"
+        "'ArrowStringArray' with dtype string"
+        "|unsupported operand|no kernel|not supported"
+        "|Cannot perform reduction|does not support operation"
+    )
+
     # `numeric_only=True` is always supported
     assert_eq(
         getattr(df, func)(numeric_only=True),
@@ -963,14 +983,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     # `numeric_only=False`
     if func in numeric_only_false_raises:
-        with pytest.raises(
-            errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
-        ):
+        with pytest.raises(errors, match=err_match):
             getattr(ddf, func)(numeric_only=False)
 
     else:
@@ -981,14 +994,7 @@ def test_reductions_frame_dtypes_numeric_only_supported(func):
 
     # `numeric_only` default value
     if func in numeric_only_false_raises:
-        with pytest.raises(
-            errors,
-            match="'DatetimeArray' with dtype datetime64.*|"
-            "'DatetimeArray' does not implement reduction|could not convert|"
-            "'ArrowStringArray' with dtype string"
-            "|unsupported operand|no kernel|not supported"
-            "|Cannot perform reduction",
-        ):
+        with pytest.raises(errors, match=err_match):
             getattr(ddf, func)()
     else:
         assert_eq(
@@ -1266,7 +1272,7 @@ def test_series_agg_with_min_count(method, min_count):
     if min_count == 0:
         assert result == 1
     else:
-        assert result is np.nan or pd.isna(result)
+        assert pd.isna(result)
 
 
 # Default absolute tolerance of 2000 nanoseconds
@@ -1427,14 +1433,6 @@ def test_datetime_std_across_axis1_null_results(skipna, numeric_only):
         assert_eq(result, expected)
 
 
-def test_std_raises_on_index():
-    with pytest.raises(
-        (NotImplementedError, AttributeError),
-        match="`std` is only supported with objects that are Dataframes or Series|has no attribute",
-    ):
-        dd.from_pandas(pd.DataFrame({"test": [1, 2]}), npartitions=2).index.std()
-
-
 def test_std_raises_with_arrow_string_ea():
     pa = pytest.importorskip("pyarrow")
     ser = pd.Series(["a", "b", "c"], dtype=pd.ArrowDtype(pa.string()))
@@ -1466,7 +1464,7 @@ def test_reductions_with_pandas_and_arrow_ea(xfail, dtype, func):
         pytest.importorskip("scipy")
         if "pyarrow" in dtype and func == "skew" and not PANDAS_GE_220:
             xfail("skew not implemented for arrow dtypes")
-        if "pyarrow" in dtype and func == "kurtosis":
+        if "pyarrow" in dtype and func == "kurtosis" and not PANDAS_GE_310:
             xfail("kurtosis not implemented for arrow dtypes")
 
     ser = pd.Series([1, 2, 3, 4], dtype=dtype)

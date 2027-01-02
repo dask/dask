@@ -27,10 +27,7 @@ again, due to lack of pixi-build support for SCM versioning in fsspec; the s3fs 
 pins the fsspec version which fails to match the current fsspec recipe. This s3fs recipe
 works around the problem by removing the fsspec pin.
 
-## Recipes used by the `py314t` environment
-### brotli
-Creates non-importable conda-package `brotli-python=1.2.0`.
-brotli is an optional dependency of urllib3, which is in turn a dependency of requests,
-which is in turn an optional dependency of fsspec.
-As of 1.2.0, brotli does not release the GIL on import in Python 3.14t.
-This causes `import requests` to lock the GIL.
+## Recipes used for testing only
+### array-api-tests
+Builds a conda package from the `data-apis/array-api-tests` git repository, pinned to a
+git tag, and installs its test suite under `$PREFIX/share/array-api-tests`.

@@ -208,7 +208,7 @@ def normalize_object(o):
 
     try:
         return _normalize_pickle(o)
-    except Exception:
+    except Exception:  # noqa: BLE001
         _maybe_raise_nondeterministic(
             f"Object {o!r} cannot be deterministically hashed. This likely "
             "indicates that the object cannot be serialized deterministically."
@@ -216,7 +216,7 @@ def normalize_object(o):
         return uuid.uuid4().hex
 
 
-_seen_objects = set()
+_seen_objects: set[object] = set()
 
 
 def _normalize_pure_object(o: object) -> tuple[str, int]:
@@ -244,13 +244,13 @@ def _normalize_pickle(o: object) -> tuple:
                 out = cloudpickle.dumps(o, protocol=5, buffer_callback=buffers.append)
             pickle.loads(out, buffers=buffers)
             pik2 = hash_buffer_hex(out)
-        except Exception:
+        except Exception:  # noqa: BLE001
             buffers.clear()
             try:
                 out = cloudpickle.dumps(o, protocol=5, buffer_callback=buffers.append)
                 pickle.loads(out, buffers=buffers)
                 pik2 = hash_buffer_hex(out)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 break
         if pik and pik2 and pik == pik2:
             break
@@ -442,6 +442,7 @@ def register_numpy():
     def normalize_array(x):
         if not x.shape:
             return (x.item(), x.dtype)
+
         if x.dtype.hasobject:
             try:
                 try:
@@ -456,22 +457,23 @@ def register_numpy():
                     data = hash_buffer_hex(b"-".join(x.flat))
             except (TypeError, UnicodeDecodeError):
                 return normalize_object(x)
-        else:
-            try:
-                data = hash_buffer_hex(x.ravel(order="K").view("i1"))
-            except (BufferError, AttributeError, ValueError):
-                data = hash_buffer_hex(x.copy().ravel(order="K").view("i1"))
-        return (data, x.dtype, x.shape)
+            return (data, x.dtype, x.shape)
 
-    @normalize_token.register(np.memmap)
-    def normalize_mmap(mm):
-        return hash_buffer_hex(np.ascontiguousarray(mm))
+        # C- and F-contiguous arrays are hashed without a copy; all others in C order.
+        # The order is part of the token; otherwise ``x`` and ``x.T`` would collide.
+        # Don't use the strides instead, as pickling can change them.
+        order = "F" if x.flags.fnc else "C"
+        try:
+            data = hash_buffer_hex(x.ravel(order=order).view("i1"))
+        except (BufferError, AttributeError, ValueError):
+            data = hash_buffer_hex(x.copy().ravel(order=order).view("i1"))
+        return (data, order, x.dtype, x.shape)
 
     @normalize_token.register(np.ufunc)
     def normalize_ufunc(func):
         try:
             return _normalize_pickle(func)
-        except Exception:
+        except Exception:  # noqa: BLE001
             _maybe_raise_nondeterministic(
                 f"Cannot tokenize numpy ufunc {func!r}. Please use functions "
                 "of the dask.array.ufunc module instead. See also "

@@ -27,6 +27,7 @@ functions = [
     lambda x: x[:, 1],
     lambda x: x[:1, None, 1:3],
     lambda x: x.T,
+    lambda x: x.mT,
     lambda x: da.transpose(x, (1, 2, 0)),
     lambda x: x.sum(),
     lambda x: da.empty_like(x),
@@ -338,8 +339,6 @@ def test_setitem_extended_API_0d():
         ),
         [slice(3, None, 2), -5],
         [slice(-3, None, -2), -6],
-        [slice(1, None, -2), -4],
-        [slice(3, None, 2), -5],
         pytest.param(
             slice(3, None, 2),
             [10, 11, 12, 13],

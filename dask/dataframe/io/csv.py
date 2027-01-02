@@ -116,7 +116,7 @@ def coerce_dtypes(df, dtypes):
             else:
                 try:
                     df[c] = df[c].astype(dtypes[c])
-                except Exception as e:
+                except (OverflowError, TypeError, ValueError) as e:
                     bad_dtypes.append((c, actual, desired))
                     errors.append((c, e))
 
@@ -335,14 +335,15 @@ def _read_csv(
     _columns = full_columns
     project_after_read = False
     if columns is not None and columns != full_columns:
-        if kwargs:
+        if colname is not None or (kwargs and kwargs != {"header": "infer"}):
             # To be safe, if any kwargs are defined, avoid
             # changing `usecols` here. Instead, we can just
             # select columns after the read
             project_after_read = True
         else:
-            _columns = columns
+            _columns = [c for c in full_columns if c in columns]
             rest_kwargs["usecols"] = _columns
+            project_after_read = _columns != columns
 
     # Call `pandas_read_text`
     df = pandas_read_text(
@@ -450,7 +451,7 @@ def read_pandas(
     ):
         raise ValueError(
             "Keywords 'index' and 'index_col' not supported, except for "
-            "'index_col=False'. Use dd.{reader_name}(...).set_index('my-index') instead"
+            f"'index_col=False'. Use dd.{reader_name}(...).set_index('my-index') instead"
         )
     for kw in ["iterator", "chunksize"]:
         if kw in kwargs:
@@ -934,7 +935,7 @@ def to_csv(
         )
     if compute:
         if compute_kwargs is None:
-            compute_kwargs = dict()
+            compute_kwargs = {}
 
         if scheduler is not None:
             warn(

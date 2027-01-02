@@ -9,13 +9,14 @@ import pickle
 import re
 import sys
 import traceback
+import types
 import uuid
 import warnings
 from bisect import bisect
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from functools import lru_cache, partial, reduce, wraps
-from itertools import product, zip_longest
+from itertools import pairwise, product, zip_longest
 from numbers import Integral, Number
 from operator import add, mul
 from threading import Lock
@@ -26,11 +27,6 @@ from numpy.typing import ArrayLike
 from packaging.version import Version
 from tlz import accumulate, concat, first, partition
 from toolz import frequencies
-
-from dask._compatibility import import_optional_dependency
-from dask.core import flatten
-
-xr = import_optional_dependency("xarray", errors="ignore")
 
 from dask import compute, config, core
 from dask._task_spec import Alias, List, Task, TaskRef
@@ -64,7 +60,7 @@ from dask.base import (
 from dask.blockwise import BlockwiseDep, broadcast_dimensions
 from dask.blockwise import blockwise as core_blockwise
 from dask.context import globalmethod
-from dask.core import quote, reshapelist
+from dask.core import flatten, quote, reshapelist
 from dask.delayed import Delayed, delayed
 from dask.highlevelgraph import HighLevelGraph, MaterializedLayer
 from dask.layers import ArrayBlockIdDep, ArraySliceDep, ArrayValuesDep
@@ -178,7 +174,7 @@ def getter_inline(a, b, asarray=True, lock=None):
 from dask.array.optimization import fuse_slice, optimize
 
 # __array_function__ dict for mapping aliases and mismatching names
-_HANDLED_FUNCTIONS = {}
+_HANDLED_FUNCTIONS: dict[Callable, Callable] = {}
 
 
 def implements(*numpy_functions):
@@ -209,23 +205,21 @@ def _should_delegate(self, other) -> bool:
     This implementation follows NEP-13:
     https://numpy.org/neps/nep-0013-ufunc-overrides.html#behavior-in-combination-with-python-s-binary-operations
     """
-    if hasattr(other, "__array_ufunc__") and other.__array_ufunc__ is None:
-        return True
-    elif (
-        hasattr(other, "__array_ufunc__")
-        and not is_valid_array_chunk(other)
-        # don't delegate to our own parent classes
-        and not isinstance(self, type(other))
-        and type(self) is not type(other)
-    ):
-        return True
-    elif (
-        not hasattr(other, "__array_ufunc__")
-        and hasattr(other, "__array_priority__")
-        and other.__array_priority__ > self.__array_priority__
-    ):
-        return True
-    return False
+    return (
+        (hasattr(other, "__array_ufunc__") and other.__array_ufunc__ is None)
+        or (
+            hasattr(other, "__array_ufunc__")
+            and not is_valid_array_chunk(other)
+            # don't delegate to our own parent classes
+            and not isinstance(self, type(other))
+            and type(self) is not type(other)
+        )
+        or (
+            not hasattr(other, "__array_ufunc__")
+            and hasattr(other, "__array_priority__")
+            and other.__array_priority__ > self.__array_priority__
+        )
+    )
 
 
 def check_if_handled_given_other(f):
@@ -432,9 +426,9 @@ def _concatenate2(arrays, axes=None):
         # arrays when that's not supported by the array library (e.g., CuPy).
         keys = list(arrays[0].keys())
         assert all(list(a.keys()) == keys for a in arrays)
-        ret = dict()
+        ret = {}
         for k in keys:
-            ret[k] = concatenate(list(a[k] for a in arrays), axis=axes[0])
+            ret[k] = concatenate([a[k] for a in arrays], axis=axes[0])
         return ret
     else:
         return concatenate(arrays, axis=axes[0])
@@ -489,7 +483,7 @@ def apply_infer_dtype(func, args, kwargs, funcname, suggest_dtype="dtype", nout=
     except Exception as e:
         if isinstance(e, OverflowError):
             raise
-        exc_type, exc_value, exc_traceback = sys.exc_info()
+        _exc_type, _exc_value, exc_traceback = sys.exc_info()
         tb = "".join(traceback.format_tb(exc_traceback))
         suggest = (
             (
@@ -527,11 +521,13 @@ def normalize_arg(x):
     """
     if is_dask_collection(x):
         return x
-    elif isinstance(x, str) and re.match(r"_\d+", x):
-        return delayed(x)
-    elif isinstance(x, list) and len(x) >= 10:
-        return delayed(x)
-    elif sizeof(x) > 1e6:
+    elif (
+        isinstance(x, str)
+        and re.match(r"_\d+", x)
+        or isinstance(x, list)
+        and len(x) >= 10
+        or sizeof(x) > 1e6
+    ):
         return delayed(x)
     else:
         return x
@@ -836,10 +832,8 @@ def map_blocks(
     original_kwargs = kwargs
 
     if dtype is None and meta is None:
-        try:
+        with contextlib.suppress(Exception):
             meta = compute_meta(func, dtype, *args, **kwargs)
-        except Exception:
-            pass
 
         dtype = apply_infer_dtype(func, args, original_kwargs, "map_blocks")
 
@@ -1226,7 +1220,7 @@ def store(
                 slices = ArraySliceDep(s.chunks)
                 arrays.append(
                     s.map_blocks(
-                        load_chunk,  # type: ignore[arg-type]
+                        load_chunk,
                         # Note: slices / BlockwiseDep have to be passed by arg, not by kwarg
                         slices,
                         lock=lock,
@@ -1326,7 +1320,9 @@ class Array(DaskMethodsMixin):
     dask.array.from_array
     """
 
-    __slots__ = "dask", "__name", "_cached_keys", "__chunks", "_meta", "__dict__"
+    __slots__ = "__chunks", "__dict__", "__name", "_cached_keys", "_meta", "dask"
+
+    _cached_keys: NestedKeys | None
 
     def __new__(cls, dask, name, chunks, dtype=None, meta=None, shape=None):
         self = super().__new__(cls)
@@ -1526,6 +1522,42 @@ class Array(DaskMethodsMixin):
         else:
             dtype = self._meta.dtype
         return dtype
+
+    @property
+    def device(self):
+        """Device on which the array is stored.
+
+        This property returns the ``device`` attribute of the array's meta
+        object, delegating to the underlying array library. If the underlying
+        array library does not expose a ``device`` attribute, an
+        :class:`AttributeError` is raised.
+
+        Returns
+        -------
+        device
+            The device object of the underlying array library.
+
+        Raises
+        ------
+        AttributeError
+            If the underlying array library does not expose a ``device``
+            attribute.
+
+        .. warning::
+
+            Device objects are specific to the wrapped array library. Dask
+            does not validate or normalize them, and their meaning may be
+            unreliable across processes or hosts, or they may be outright
+            unserializable.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.device  # doctest: +SKIP
+        'cpu'
+        """
+        return self._meta.device
 
     @property
     def _chunks(self):
@@ -1781,6 +1813,47 @@ class Array(DaskMethodsMixin):
 
         return da_func(*args, **kwargs)
 
+    def __array_namespace__(
+        self, /, *, api_version: str | None = None
+    ) -> types.ModuleType:
+        """Return the `Array API <https://data-apis.org/array-api/>`_ namespace for
+        dask.array.
+
+        Parameters
+        ----------
+        api_version : str, optional
+            The Array API specification version, in ``'YYYY.MM'`` format. If ``None``,
+            the namespace for the latest supported version is returned. Only
+            :data:`dask.array.__array_api_version__` is supported.
+
+        Returns
+        -------
+        module
+            The :mod:`dask.array` module.
+
+        Raises
+        ------
+        ValueError
+            If ``api_version`` is unsupported.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.__array_namespace__() is da
+        True
+        >>> x.__array_namespace__(api_version="2025.12") is da
+        True
+        """
+        import dask.array as da
+
+        if api_version not in (None, da.__array_api_version__):
+            raise ValueError(
+                f"Unsupported Array API version: {api_version!r}. "
+                f"Supported version is {da.__array_api_version__!r}."
+            )
+        return da
+
     @property
     def _elemwise(self):
         return elemwise
@@ -1856,6 +1929,56 @@ class Array(DaskMethodsMixin):
         from dask.dataframe import from_dask_array
 
         return from_dask_array(self, columns=columns, index=index, meta=meta)
+
+    def to_device(self, device, /, *, stream=None):
+        """Copy the array to the specified device.
+
+        This method applies the underlying array library's ``to_device`` method
+        to every block through :meth:`Array.map_blocks`.
+
+        Parameters
+        ----------
+        device : device
+            The device to copy the array to, as defined by the underlying array
+            library.
+        stream : object, optional
+            Stream to use during the copy, as defined by the underlying array
+            library.
+
+        Returns
+        -------
+        Array
+            An array with the same data and dtype, located on ``device``.
+
+        Raises
+        ------
+        AttributeError
+            If the underlying array library does not implement ``to_device``.
+        TypeError
+            If the underlying array library does not accept ``device`` or
+            ``stream``.
+
+        .. warning::
+
+            The ``device`` and ``stream`` objects are stored in the task graph
+            and sent to workers. Device objects are specific to the wrapped
+            array library and may be unreliable across processes or hosts, or
+            could be outright unserializable.
+
+        See Also
+        --------
+        Array.device : device on which the array resides
+        dask.array.Array.map_blocks : map a function over blocks
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> y = x.to_device("cpu")  # doctest: +SKIP
+        """
+        return self.map_blocks(
+            chunk.to_device, device=device, stream=stream, dtype=self.dtype
+        )
 
     def to_backend(self, backend: str | None = None, **kwargs):
         """Move to a new Array backend
@@ -2022,23 +2145,24 @@ class Array(DaskMethodsMixin):
             if isinstance(i, Array):
                 dependencies.add(i.name)
 
+        arr = self
         if any(isinstance(i, Array) and i.dtype.kind in "iu" for i in index2):
-            self, index2 = slice_with_int_dask_array(self, index2)
+            arr, index2 = slice_with_int_dask_array(arr, index2)
         if any(isinstance(i, Array) and i.dtype == bool for i in index2):
-            self, index2 = slice_with_bool_dask_array(self, index2)
+            arr, index2 = slice_with_bool_dask_array(arr, index2)
 
         if all(isinstance(i, slice) and i == slice(None) for i in index2):
-            return self
+            return arr
 
-        out = "getitem-" + tokenize(self, index2)
+        out = "getitem-" + tokenize(arr, index2)
         try:
-            dsk, chunks = slice_array(out, self.name, self.chunks, index2)
+            dsk, chunks = slice_array(out, arr.name, arr.chunks, index2)
         except SlicingNoop:
-            return self
+            return arr
 
-        graph = HighLevelGraph.from_collections(out, dsk, dependencies=[self])
+        graph = HighLevelGraph.from_collections(out, dsk, dependencies=[arr])
 
-        meta = meta_from_array(self._meta, ndim=len(chunks))
+        meta = meta_from_array(arr._meta, ndim=len(chunks))
         if np.isscalar(meta):
             meta = np.array(meta)
 
@@ -2201,7 +2325,49 @@ class Array(DaskMethodsMixin):
 
     @property
     def T(self):
+        """Shorthand for .transpose()"""
         return self.transpose()
+
+    @property
+    def mT(self):
+        """Transpose of a matrix (or a stack of matrices).
+
+        For an array of shape ``(..., M, N)``, the returned array has shape
+        ``(..., N, M)``, with the last two axes swapped. For a 2D array this
+        is equivalent to ``.T``.
+
+        Returns
+        -------
+        Array
+            Array whose last two axes are transposed.
+
+        Raises
+        ------
+        ValueError
+            If the array has fewer than two dimensions.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.arange(6, chunks=2).reshape((2, 3))
+        >>> x.mT.shape
+        (3, 2)
+        >>> x.mT.compute()
+        array([[0, 3],
+               [1, 4],
+               [2, 5]])
+        >>> y = da.arange(24, chunks=6).reshape((2, 3, 4))
+        >>> y.mT.shape
+        (2, 4, 3)
+
+        See Also
+        --------
+        dask.array.matrix_transpose : equivalent function
+        dask.array.Array.T : reverse the order of all axes
+        """
+        from dask.array.routines import matrix_transpose
+
+        return matrix_transpose(self)
 
     def transpose(self, *axes):
         """Reverse or permute the axes of an array. Return the modified array.
@@ -2320,18 +2486,22 @@ class Array(DaskMethodsMixin):
                 Dask does not respect the contiguous memory layout of the array,
                 and will ignore the ``order`` keyword argument.
                 The default order is 'C' contiguous.
+        device : device, optional
+            The device on which to place the returned array. Forwarded to the
+            underlying array library, which must support the ``device`` keyword
+            (NumPy >= 2.1). Default is ``None``.
         """
         kwargs.pop("order", None)  # `order` is not respected, so we remove this kwarg
         # Scalars don't take `casting` or `copy` kwargs - as such we only pass
         # them to `map_blocks` if specified by user (different than defaults).
-        extra = set(kwargs) - {"casting", "copy"}
+        extra = set(kwargs) - {"casting", "copy", "device"}
         if extra:
             raise TypeError(
                 f"astype does not take the following keyword arguments: {list(extra)}"
             )
         casting = kwargs.get("casting", "unsafe")
         dtype = np.dtype(dtype)
-        if self.dtype == dtype:
+        if self.dtype == dtype and kwargs.get("device") is None:
             return self
         elif not np.can_cast(self.dtype, dtype, casting=casting):
             raise TypeError(
@@ -3211,14 +3381,17 @@ def normalize_chunks(chunks, shape=None, limit=None, dtype=None, previous_chunks
                 "zero length dimensions with 0(s) in chunks"
             )
 
-    if not allints and shape is not None:
-        if not all(
+    if (
+        not allints
+        and shape is not None
+        and not all(
             c == s or (math.isnan(c) or math.isnan(s))
             for c, s in zip(map(sum, chunks), shape)
-        ):
-            raise ValueError(
-                f"Chunks do not add up to shape. Got chunks={chunks}, shape={shape}"
-            )
+        )
+    ):
+        raise ValueError(
+            f"Chunks do not add up to shape. Got chunks={chunks}, shape={shape}"
+        )
     if allints or isinstance(sum(sum(_) for _ in chunks), int):
         # Fastpath for when we already know chunks contains only integers
         return tuple(tuple(ch) for ch in chunks)
@@ -3629,10 +3802,10 @@ def from_array(
     >>> a = da.from_array(x, chunks=((67, 33), (6,)))
     """
     if isinstance(x, Array):
-        raise ValueError(
+        raise TypeError(
             "Array is already a dask array. Use 'asarray' or 'rechunk' instead."
         )
-
+    xr = sys.modules.get("xarray")
     if xr is not None and isinstance(x, xr.DataArray) and x.chunks is not None:
         if isinstance(x.data, Array):
             return x.data
@@ -3859,7 +4032,7 @@ def _write_dask_to_existing_zarr(
     ):
         if len(dw) >= 1:
             nominal_dask_chunk_size = dw[0]
-            if not nominal_dask_chunk_size % zw == 0:
+            if nominal_dask_chunk_size % zw != 0:
                 safe_chunk_size = np.prod(zarr_write_chunks) * max(1, z.dtype.itemsize)
                 msg = (
                     f"The input Dask array will be rechunked along axis {ax} with chunk size "
@@ -4393,7 +4566,7 @@ def unify_chunks(*args, **kwargs):
         return dict(zip(inds[0], arrays[0].chunks)), arrays
 
     nameinds = []
-    blockdim_dict = dict()
+    blockdim_dict = {}
     max_parts = 0
     for a, ind in arginds:
         if ind is not None:
@@ -4610,7 +4783,7 @@ def block(arrays, allow_unknown_chunksizes=False):
         f_reduce=lambda xs, axis: concatenate(
             list(xs), axis=axis, allow_unknown_chunksizes=allow_unknown_chunksizes
         ),
-        f_kwargs=lambda axis: dict(axis=(axis + 1)),
+        f_kwargs=lambda axis: {"axis": (axis + 1)},
         axis=first_axis,
     )
 
@@ -4853,7 +5026,14 @@ def _as_dtype(a, dtype):
 
 
 def asarray(
-    a, allow_unknown_chunksizes=False, dtype=None, order=None, *, like=None, **kwargs
+    a,
+    allow_unknown_chunksizes=False,
+    dtype=None,
+    order=None,
+    *,
+    like=None,
+    device=None,
+    **kwargs,
 ):
     """Convert the input to a dask array.
 
@@ -4884,6 +5064,10 @@ def asarray(
         argument. If ``like`` is a Dask array, the chunk type of the
         resulting array will be defined by the chunk type of ``like``.
         Requires NumPy 1.20.0 or higher.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library, which may not support
+        it.
 
     Returns
     -------
@@ -4906,31 +5090,52 @@ def asarray(
         `order` is ignored if `a` is an `Array`, has the attribute ``to_dask_array``,
         or is a list or tuple of `Array`'s.
     """
+    device_kwargs = {} if device is None else {"device": device}
+
+    def maybe_to_device(x):
+        return x if device is None else x.to_device(device)
+
     if like is None:
         if isinstance(a, Array):
-            return _as_dtype(a, dtype)
+            return maybe_to_device(_as_dtype(a, dtype))
         elif hasattr(a, "to_dask_array"):
-            return _as_dtype(a.to_dask_array(), dtype)
+            return maybe_to_device(_as_dtype(a.to_dask_array(), dtype))
         elif type(a).__module__.split(".")[0] == "xarray" and hasattr(a, "data"):
-            return _as_dtype(asarray(a.data, order=order), dtype)
+            return _as_dtype(asarray(a.data, order=order, device=device), dtype)
         elif isinstance(a, (list, tuple)) and any(isinstance(i, Array) for i in a):
-            return _as_dtype(
-                stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
+            return maybe_to_device(
+                _as_dtype(
+                    stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
+                )
             )
-        elif not isinstance(getattr(a, "shape", None), Iterable):
-            a = np.asarray(a, dtype=dtype, order=order)
+        elif not isinstance(getattr(a, "shape", None), Iterable) or (
+            type(a) is np.ndarray and device is not None
+        ):
+            a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
+            a = from_array(a, getitem=getter_inline, **kwargs)
+            return _as_dtype(a, dtype)
+
+        a = from_array(a, getitem=getter_inline, **kwargs)
+        return maybe_to_device(_as_dtype(a, dtype))
     else:
         like_meta = meta_from_array(like)
         if isinstance(a, Array):
             return a.map_blocks(
                 # Pass the dtype parameter to np.asarray, not to map_blocks
-                partial(asarray_safe, like=like_meta, dtype=dtype, order=order)
+                partial(
+                    asarray_safe,
+                    like=like_meta,
+                    dtype=dtype,
+                    order=order,
+                    **device_kwargs,
+                )
             )
         else:
-            a = asarray_safe(a, like=like_meta, dtype=dtype, order=order)
-
-    a = from_array(a, getitem=getter_inline, **kwargs)
-    return _as_dtype(a, dtype)
+            a = asarray_safe(
+                a, like=like_meta, dtype=dtype, order=order, **device_kwargs
+            )
+            a = from_array(a, getitem=getter_inline, **kwargs)
+            return _as_dtype(a, dtype)
 
 
 def asanyarray(a, dtype=None, order=None, *, like=None, inline_array=False):
@@ -5051,9 +5256,12 @@ def is_scalar_for_elemwise(arg):
     )
 
 
+@derived_from(np)
 def broadcast_shapes(*shapes):
     """
     Determines output shape from broadcasting arrays.
+
+    This function differs from np.broadcast_shapes as it needs to handle NaNs.
 
     Parameters
     ----------
@@ -5175,9 +5383,7 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
         ]
         try:
             dtype = apply_infer_dtype(op, vals, {}, "elemwise", suggest_dtype=False)
-        except OverflowError:
-            raise
-        except Exception:
+        except (TypeError, ValueError):
             return NotImplemented
         need_enforce_dtype = any(
             not is_scalar_for_elemwise(a) and a.ndim == 0 for a in args
@@ -5186,7 +5392,7 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
     if not name:
         name = f"{funcname(op)}-{tokenize(op, dtype, *args, where)}"
 
-    blockwise_kwargs = dict(dtype=dtype, name=name, token=funcname(op).strip("_"))
+    blockwise_kwargs = {"dtype": dtype, "name": name, "token": funcname(op).strip("_")}
 
     if where is not True:
         blockwise_kwargs["elemwise_where_function"] = op
@@ -5962,9 +6168,7 @@ def _vindex_array(x, dict_indexes):
         for okey in other_blocks:
             merge_inputs = defaultdict(list)
             merge_indexer = defaultdict(list)
-            for i, (start, stop) in enumerate(
-                zip(key_bounds[:-1], key_bounds[1:], strict=True)
-            ):
+            for i, (start, stop) in enumerate(pairwise(key_bounds)):
                 slicer = slice(start, stop)
                 key = sorted_keys[start]
                 outblock, *input_blocks = np.unravel_index(key, ravel_shape)
@@ -5980,7 +6184,7 @@ def _vindex_array(x, dict_indexes):
                 merge_inputs[outblock].append(TaskRef(keyname(name, i, okey)))
                 merge_indexer[outblock].append(sorted_outblock_idx[slicer])
 
-            for i in merge_inputs.keys():
+            for i in merge_inputs:
                 k = keyname(vindex_merge_name, i, okey)
                 dsk[k] = Task(
                     k,
