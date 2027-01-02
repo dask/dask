@@ -8,6 +8,7 @@ import numpy as np
 
 from dask import core
 from dask.array.core import Array, apply_infer_dtype, asarray, blockwise, elemwise
+from dask.array.numpy_compat import NUMPY_GE_200
 from dask.base import is_dask_collection
 from dask.highlevelgraph import HighLevelGraph
 from dask.tokenize import normalize_token
@@ -279,6 +280,8 @@ def _clip_bound(bound, dtype):
     # promotion so they do not promote the result (including on NumPy < 2).
     # Out-of-range or differently typed bounds are left unchanged; their
     # promotion behavior is unspecified by the Array API.
+    if isinstance(bound, np.ndarray) and bound.ndim == 0:
+        bound = bound[()]
     if type(bound) is int and np.issubdtype(dtype, np.integer):
         info = np.iinfo(dtype)
         if info.min <= bound <= info.max:
@@ -293,6 +296,14 @@ def _clip_bound(bound, dtype):
     ):
         return np.asarray(bound, dtype=dtype)[()]
     return bound
+
+
+def _clip_min_max(x, min, max):
+    if min is not None:
+        x = np.maximum(x, min)
+    if max is not None:
+        x = np.minimum(x, max)
+    return x
 
 
 @derived_from(np)
@@ -330,6 +341,12 @@ def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
         # Array API requires NaN bounds to produce NaN.
         nan = np.asarray(np.nan, dtype=x_dtype)[()]
         return elemwise(np.multiply, x, nan, out=out, where=where, dtype=dtype)
+
+    if not NUMPY_GE_200 and any(
+        isinstance(b, Array) and b.ndim == 0 for b in (min, max)
+    ):
+        # NumPy < 2 fast path also ignores NaN in 0-D array bounds; ufuncs propagate it.
+        return elemwise(_clip_min_max, x, min, max, out=out, dtype=dtype)
 
     return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
 

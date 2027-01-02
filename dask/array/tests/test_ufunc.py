@@ -376,6 +376,8 @@ def test_clip_array_api(dtype):
         assert_eq(result, expected)
 
     assert_eq(da.clip(x, min=lower, max=upper), da.clip(x, lower, upper))
+    lower0 = da.from_array(np.asarray(lower, dtype=dtype), chunks=())
+    assert_eq(da.clip(x, lower0, None), np.clip(values, lower, None))
 
 
 @pytest.mark.normal_and_array_expr
@@ -429,6 +431,15 @@ def test_clip_nan_bounds():
             (0, np.nan),
             (np.nan, np.nan),
             (np.float32(np.nan), 2),
+        ]:
+            result = da.clip(x, lo, hi)
+            assert result.dtype == np.dtype(dtype)
+            assert_eq(result, np.full_like(np_x, np.nan))
+
+        for lo, hi in [
+            (np.array(np.nan, dtype=dtype), 2),
+            (None, np.array(np.nan, dtype=dtype)),
+            (da.from_array(np.array(np.nan, dtype=dtype), chunks=()), 2),
         ]:
             result = da.clip(x, lo, hi)
             assert result.dtype == np.dtype(dtype)

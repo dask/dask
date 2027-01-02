@@ -12,7 +12,8 @@ from dask._collections import new_collection
 from dask.array._array_expr._collection import Array, asarray, blockwise, elemwise
 from dask.array._array_expr._expr import ArrayExpr
 from dask.array.core import apply_infer_dtype
-from dask.array.ufunc import _clip_bound
+from dask.array.numpy_compat import NUMPY_GE_200
+from dask.array.ufunc import _clip_bound, _clip_min_max
 from dask.base import is_dask_collection
 from dask.tokenize import _tokenize_deterministic, normalize_token
 from dask.utils import derived_from, funcname
@@ -313,6 +314,12 @@ def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
         # Array API requires NaN bounds to produce NaN.
         nan = np.asarray(np.nan, dtype=x_dtype)[()]
         return elemwise(np.multiply, x, nan, out=out, where=where, dtype=dtype)
+
+    if not NUMPY_GE_200 and any(
+        isinstance(b, Array) and b.ndim == 0 for b in (min, max)
+    ):
+        # NumPy < 2 fast path also ignores NaN in 0-D array bounds; ufuncs propagate it.
+        return elemwise(_clip_min_max, x, min, max, out=out, dtype=dtype)
 
     return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
 
