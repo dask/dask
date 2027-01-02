@@ -13,6 +13,7 @@ from dask.array.reshape import (
     reshape_blockwise,
     reshape_rechunk,
 )
+from dask.array.numpy_compat import NUMPY_GE_210
 from dask.array.utils import assert_eq
 
 
@@ -119,6 +120,10 @@ def test_reshape_copy():
     assert_eq(unknown.reshape((-1,), copy=True), np.arange(0, 12, 2))
 
     assert_eq(da.asarray(False).reshape((1,), copy=False), np.array([False]))
+    if NUMPY_GE_210:
+        # Scalar dask arrays may have numpy.generic blocks (e.g. after indexing)
+        scalar = da.from_array(np.array([False]), chunks=1)[0]
+        assert_eq(scalar.reshape((1,), copy=False), np.array([False]))
     assert_eq(da.zeros((0,), chunks=(0,)).reshape((0,), copy=False), np.zeros(0))
 
     with pytest.raises(ValueError, match="Unable to avoid"):

@@ -280,7 +280,7 @@ def _reshape_block(x, shape, copy):
     if copy is True:
         return x.copy().reshape(shape)
     if copy is False:
-        if isinstance(x, np.ndarray) and NUMPY_GE_210:
+        if NUMPY_GE_210 and isinstance(x, (np.ndarray, np.generic)):
             return np.reshape(x, shape, copy=False)
         try:
             view = x.view()
