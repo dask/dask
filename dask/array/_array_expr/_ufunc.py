@@ -336,14 +336,15 @@ def clip(
     min = _clip_bound(min, dtype)
     max = _clip_bound(max, dtype)
 
-    if min is None and max is None:
-        return elemwise(np.positive, x, out=out, where=where, dtype=dtype)
-    elif min is None:
-        return elemwise(np.minimum, x, max, out=out, where=where, dtype=dtype)
-    elif max is None:
-        return elemwise(np.maximum, x, min, out=out, where=where, dtype=dtype)
-    else:
-        return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
+    return elemwise(
+        np.clip,
+        x,
+        min,
+        max,
+        out=out,
+        where=where,
+        dtype=dtype,
+    )
 
 
 # non-ufunc elementwise functions
