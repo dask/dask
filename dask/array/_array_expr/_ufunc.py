@@ -306,12 +306,14 @@ def clip(
     /,
     min=None,
     max=None,
+    out=None,
     *,
     a_min=None,
     a_max=None,
     amin=None,
     amax=None,
     dtype=None,
+    **kwargs,
 ):
     """Clamp each element of an array to the interval ``[min, max]``.
 
@@ -323,6 +325,8 @@ def clip(
         Lower bound. If ``None``, no lower bound is applied.
     max : int, float, array-like, optional
         Upper bound. If ``None``, no upper bound is applied.
+    out : dask.array.Array, optional
+        Output array in which to place the result.
     dtype : dtype, optional
         Output dtype. Defaults to the dtype of ``x``.
     """
@@ -343,29 +347,46 @@ def clip(
             raise TypeError("clip() got multiple values for argument 'max'")
         max = amax
 
+    where = kwargs.pop("where", True)
+    if kwargs:
+        key = next(iter(kwargs))
+        raise TypeError(f"clip() got an unexpected keyword argument {key!r}")
+
+    if not any(is_dask_collection(arg) for arg in (x, min, max)):
+        np_kwargs = {}
+        if out is not None:
+            np_kwargs["out"] = out
+        if dtype is not None:
+            np_kwargs["dtype"] = dtype
+        if where is not True:
+            np_kwargs["where"] = where
+        return np.clip(x, min, max, **np_kwargs)
+
     if not isinstance(x, Array):
+        if hasattr(x, "_elemwise"):
+            extra = {}
+            if out is not None:
+                extra["out"] = out
+            if dtype is not None:
+                extra["dtype"] = dtype
+            if where is not True:
+                extra["where"] = where
+            return x._elemwise(np.clip, x, min, max, **extra)
         x = asarray(x)
 
-    if min is None and max is None:
-        result = positive(x)
-    else:
-        x_dtype = x.dtype
-        min = _clip_bound(min, x_dtype)
-        max = _clip_bound(max, x_dtype)
-
-        if min is None:
-            result = minimum(x, max)
-        elif max is None:
-            result = maximum(x, min)
-        else:
-            result = minimum(maximum(x, min), max)
-
-        if result.dtype != x_dtype:
-            result = result.astype(x_dtype)
-
-    if dtype is not None and result.dtype != np.dtype(dtype):
-        result = result.astype(dtype)
-    return result
+    x_dtype = x.dtype
+    min = _clip_bound(min, x_dtype)
+    max = _clip_bound(max, x_dtype)
+    result_dtype = x_dtype if dtype is None else np.dtype(dtype)
+    return elemwise(
+        np.clip,
+        x,
+        min,
+        max,
+        out=out,
+        where=where,
+        dtype=result_dtype,
+    )
 
 
 # non-ufunc elementwise functions
