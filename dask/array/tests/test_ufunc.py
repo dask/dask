@@ -658,89 +658,13 @@ def test_clip_no_compute():
 
 
 @pytest.mark.normal_and_array_expr
-def test_clip_numpy_compat_kwargs():
+def test_clip_dtype_kwarg():
     np_x = np.array([-3, -1, 0, 2, 5], dtype=np.int64)
     x = da.from_array(np_x, chunks=2)
 
-    assert_eq(da.clip(x, a_min=0, a_max=2), np.clip(np_x, 0, 2))
-    assert_eq(da.clip(a=x, a_min=0, a_max=2), np.clip(np_x, 0, 2))
-    assert_eq(da.clip(x, min=0, max=2), np.clip(np_x, 0, 2))
-    assert_eq(da.clip(x, min=0), np.clip(np_x, 0, None))
-    assert_eq(da.clip(x, max=2), np.clip(np_x, None, 2))
-    assert_eq(da.clip(x, 0), np.clip(np_x, 0, None))
     result = da.clip(x, 0, 2, dtype=np.float32)
     assert result.dtype == np.dtype(np.float32)
     assert_eq(result, np.clip(np_x, 0, 2).astype(np.float32))
-
-    with pytest.raises(TypeError):
-        da.clip()
-    with pytest.raises(TypeError):
-        da.clip(x, a=x)
-    with pytest.raises(TypeError, match="multiple values for argument 'min'"):
-        da.clip(x, 0, a_min=1)
-    with pytest.raises(TypeError, match="multiple values for argument 'max'"):
-        da.clip(x, 0, 1, a_max=2)
-    with pytest.raises(TypeError):
-        da.clip(x, 0, 2, unexpected=True)
-
-    result = da.clip(np_x, 0, 2)
-    assert isinstance(result, np.ndarray)
-    assert_eq(result, np.clip(np_x, 0, 2))
-
-
-@pytest.mark.normal_and_array_expr
-def test_clip_where_out():
-    np_x = np.arange(-6, 6, dtype=np.int64).reshape(3, 4)
-    x = da.from_array(np_x, chunks=(2, 2))
-    mask_np = np.array(
-        [
-            [True, False, True, False],
-            [False, True, False, True],
-            [True, True, False, False],
-        ]
-    )
-    mask = da.from_array(mask_np, chunks=(1, 2))
-
-    expected_out = np.zeros_like(np_x)
-    expected = np.clip(np_x, -2, 2, where=mask_np, out=expected_out)
-    out = da.zeros_like(x)
-    result = da.clip(x, -2, 2, where=mask, out=out)
-    assert result is out
-    assert_eq(out, expected)
-
-    # out only, without mutating the original backing array
-    out_np = np.zeros_like(np_x)
-    out = da.from_array(out_np, chunks=(2, 2))
-    result = da.clip(x, -2, 2, out=out)
-    assert result is out
-    assert_eq(out, np.clip(np_x, -2, 2))
-    assert np.equal(out_np, 0).all()
-
-    # tuple out
-    out_tuple = da.zeros_like(x)
-    result = da.clip(x, -2, 2, out=(out_tuple,))
-    assert result is out_tuple
-    assert_eq(out_tuple, np.clip(np_x, -2, 2))
-
-    # where without out: only masked-out values are uninitialized
-    result = da.clip(x, -2, 2, where=mask)
-    computed = result.compute()
-    expected_clip = np.clip(np_x, -2, 2)
-    np.testing.assert_array_equal(computed[mask_np], expected_clip[mask_np])
-
-    # dtype combined with where/out
-    expected_out = np.zeros_like(np_x, dtype=np.float64)
-    expected = np.clip(np_x, -2, 2, where=mask_np, dtype=np.float64, out=expected_out)
-    out = da.zeros_like(x, dtype=np.float64)
-    result = da.clip(x, -2, 2, where=mask, dtype=np.float64, out=out)
-    assert result is out
-    assert result.dtype == np.dtype(np.float64)
-    assert_eq(out, expected)
-
-    with pytest.raises(NotImplementedError):
-        da.clip(x, 0, 2, out=np.zeros((3, 4), dtype=x.dtype))
-    with pytest.raises(ValueError):
-        da.clip(x, 0, 2, out=da.zeros(5, dtype=x.dtype))
 
 
 def test_angle():

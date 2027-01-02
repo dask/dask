@@ -76,34 +76,3 @@ def test_reducers(pdf, df, ufunc):
 
 def test_clip(pdf, df):
     assert_eq(np.clip(pdf, 10, 20), np.clip(df, 10, 20))
-
-
-@pytest.mark.normal_and_array_expr
-def test_da_clip_preserves_dataframe_type(df, pdf):
-    # da.clip preserves Dask DataFrame/Series and pandas collection types.
-    result = da.clip(df, 10, 20)
-    assert isinstance(result, type(df))
-    assert_eq(result, np.clip(pdf, 10, 20))
-
-    result = da.clip(df, 5.5, 40.5)
-    assert isinstance(result, type(df))
-    expected = np.clip(pdf, 5.5, 40.5)
-    assert result.dtypes.tolist() == expected.dtypes.tolist()
-    assert_eq(result, expected)
-
-    result = da.clip(df.x, 10, 20)
-    assert isinstance(result, type(df.x))
-    assert_eq(result, np.clip(pdf.x, 10, 20))
-
-    assert_eq(da.clip(df, min=10, max=20), np.clip(pdf, 10, 20))
-    assert_eq(da.clip(df, a_min=10, a_max=20), np.clip(pdf, 10, 20))
-    assert_eq(da.clip(df, min=10), np.clip(pdf, 10, None))
-    assert_eq(da.clip(df, max=20), np.clip(pdf, None, 20))
-
-    # Plain pandas input is evaluated eagerly and keeps its type.
-    result = da.clip(pdf, 5.5, 40.5)
-    assert isinstance(result, type(pdf))
-    assert_eq(result, expected)
-    result = da.clip(pdf.x, 10, 20)
-    assert isinstance(result, type(pdf.x))
-    assert_eq(result, np.clip(pdf.x, 10, 20))

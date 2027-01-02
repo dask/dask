@@ -305,36 +305,7 @@ def _clip_bound(bound, dtype):
 
 
 @derived_from(np)
-def clip(
-    # Array API parameters
-    x=None,
-    /,
-    min=None,
-    max=None,
-    # NumPy parameters
-    out=None,
-    *,
-    a=None,
-    a_min=None,
-    a_max=None,
-    dtype=None,
-    where=True,
-):
-    if a is not None:
-        if x is not None:
-            raise TypeError("clip() got multiple values for argument 'x'")
-        x = a
-    if x is None:
-        raise TypeError("clip() missing 1 required positional argument: 'x'")
-    if a_min is not None:
-        if min is not None:
-            raise TypeError("clip() got multiple values for argument 'min'")
-        min = a_min
-    if a_max is not None:
-        if max is not None:
-            raise TypeError("clip() got multiple values for argument 'max'")
-        max = a_max
-
+def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
     if not isinstance(x, Array):
         # Preserve wrap_elemwise dispatch for dask.dataframe collections and
         # eager NumPy/pandas behavior for non-dask inputs.

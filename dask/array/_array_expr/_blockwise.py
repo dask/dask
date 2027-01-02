@@ -213,12 +213,11 @@ class Blockwise(ArrayExpr):
 
 
 class Elemwise(Blockwise):
-    _parameters: ClassVar[list[str]] = ["op", "dtype", "name", "where", "out"]
+    _parameters: ClassVar[list[str]] = ["op", "dtype", "name", "where"]
     _defaults: ClassVar[dict[str, Any]] = {
         "dtype": None,
         "name": None,
         "where": True,
-        "out": None,
     }
     align_arrays = True
     new_axes: ClassVar[dict] = {}
@@ -227,10 +226,9 @@ class Elemwise(Blockwise):
 
     @cached_property
     def _meta(self):
-        args = self.elemwise_args
-        if self.where is not True:
-            args = (*args, self.where, self.out)
-        return compute_meta(self._info[0], self.dtype, *args, **self.kwargs)
+        return compute_meta(
+            self._info[0], self.dtype, *self.elemwise_args, **self.kwargs
+        )
 
     @property
     def elemwise_args(self):
@@ -240,13 +238,11 @@ class Elemwise(Blockwise):
         if self.align_arrays:
             _, arrays, changed = unify_chunks_expr(*self.args)
             if changed:
-                n = len(self.elemwise_args)
-                params = list(self.operands[: len(self._parameters)])
                 if self.where is not True:
-                    params[3] = arrays[n]
-                    params[4] = arrays[n + 1]
-                return type(self)(*params, *arrays[:n])
-        return None
+                    operands = (*self.operands[:3], arrays[-1], *arrays[:-1])
+                else:
+                    operands = (*self.operands[:4], *arrays)
+                return type(self)(*operands)
 
     @property
     def out_ind(self):
@@ -259,8 +255,6 @@ class Elemwise(Blockwise):
             shapes.append(shape)
         if isinstance(self.where, ArrayExpr):
             shapes.append(self.where.shape)
-        if isinstance(self.out, ArrayExpr):
-            shapes.append(self.out.shape)
 
         shapes = [s if isinstance(s, Iterable) else () for s in shapes]
         out_ndim = len(
@@ -337,9 +331,6 @@ class Elemwise(Blockwise):
     @property
     def args(self):
         # for Blockwise rather than Elemwise
-        args = list(self.elemwise_args)
-        if self.where is not True:
-            args.extend([self.where, self.out])
         return tuple(
             toolz.concat(
                 (
@@ -350,7 +341,8 @@ class Elemwise(Blockwise):
                         else None
                     ),
                 )
-                for a in args
+                for a in self.elemwise_args
+                + ([self.where] if self.where is not True else [])
             )
         )
 
