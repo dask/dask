@@ -2036,14 +2036,26 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False):
     if return_index:
         result.append(out["indices"])
     if return_inverse:
-        # Using the returned unique values and arange of unknown length, find
-        # each value matching a unique value and replace it with its
-        # corresponding index or `0`. There should be only one entry for this
-        # index in axis `1` (the one of unknown length). Reduce axis `1`
-        # through summing to get an array with known dimensionality and the
-        # mapping of the original values.
-        matches = (ar[:, None] == out["values"][None, :]).astype(np.intp)
-        inverse = (matches * out["inverse"]).sum(axis=1)
+        if type(meta) is np.ndarray and ar.dtype.kind in "biu":
+            # Integer and Boolean values have a total order and no NaNs.
+            # Their sorted unique values allow binary search instead of
+            # constructing a (chunk size, number of unique values) matrix.
+            inverse = blockwise(
+                np.searchsorted,
+                "i",
+                out["values"],
+                "j",
+                ar,
+                "i",
+                concatenate=True,
+                dtype=np.intp,
+                meta=np.empty(0, dtype=np.intp),
+            )
+        else:
+            # Retain the equality-based mapping for other dtypes/backends.
+            # Reduce the unknown-length unique-value axis to obtain indices.
+            matches = (ar[:, None] == out["values"][None, :]).astype(np.intp)
+            inverse = (matches * out["inverse"]).sum(axis=1)
         if NUMPY_GE_200:
             inverse = inverse.reshape(orig_shape)
         result.append(inverse)
