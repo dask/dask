@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import decimal
+import itertools
 import operator
 import pathlib
 import pickle
@@ -23,7 +24,7 @@ from dask._compatibility import PY_VERSION
 from dask.core import flatten, literal
 from dask.tokenize import TokenizationError, normalize_token, tokenize
 from dask.utils import tmpfile
-from dask.utils_test import assert_scipy_sparse_matrix_deprecated, import_or_none
+from dask.utils_test import import_or_none
 
 da = import_or_none("dask.array")
 dd = import_or_none("dask.dataframe")
@@ -1056,31 +1057,32 @@ def test_tokenize_numpy_matrix():
 
 
 @pytest.mark.skipif("not sp")
-@pytest.mark.parametrize("cls_name", ("dok",))
-def test_tokenize_dense_sparse_array(cls_name):
-    rng = np.random.RandomState(1234)
+def test_tokenize_dense_sparse_array():
+    import scipy
 
-    with assert_scipy_sparse_matrix_deprecated():
-        a = sp.rand(10, 100, random_state=rng).asformat(cls_name)
-        b = a.copy()
+    rng = np.random.default_rng(1234)
+    if Version(scipy.__version__) >= Version("1.15"):
+        base = sp.random_array((10, 100), rng=rng)
+    else:
+        base = sp.rand(10, 100, random_state=rng)
 
-        assert check_tokenize(a) == check_tokenize(b)
+    a = base.asformat("dok")
+    b = a.copy()
+    assert check_tokenize(a) == check_tokenize(b)
 
-        # modifying the data values
-        if hasattr(b, "data"):
-            b.data[:10] = 1
-        elif cls_name == "dok":
-            b[3, 3] = 1
-        else:
-            raise ValueError
-        check_tokenize(b)
-        assert check_tokenize(a) != check_tokenize(b)
+    # modifying the data values
+    if hasattr(b, "data"):
+        b.data[:10] = 1
+    else:
+        b[3, 3] = 1
+    check_tokenize(b)
+    assert check_tokenize(a) != check_tokenize(b)
 
-        # modifying the data indices
-        b = a.copy().asformat("coo")
-        b.row[:10] = np.arange(10)
-        b = b.asformat(cls_name)
-        assert check_tokenize(a) != check_tokenize(b)
+    # modifying the data indices
+    b = a.copy().asformat("coo")
+    b.row[:10] = np.arange(10)
+    b = b.asformat("dok")
+    assert check_tokenize(a) != check_tokenize(b)
 
 
 def test_tokenize_circular_recursion():
@@ -1539,3 +1541,46 @@ def test_tokenize_range_index():
     # potentially huge arange buffer
     large = pd.RangeIndex(0, 1000000)
     assert_no_hashes(normalize_token(large))
+
+
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_array_memory_order():
+    x = np.arange(9).reshape(3, 3)
+    # Same bytes in memory, different values
+    assert check_tokenize(x) != check_tokenize(x.T)
+    y = np.arange(8).reshape(2, 2, 2)
+    tokens = {check_tokenize(y.transpose(p)) for p in itertools.permutations(range(3))}
+    assert len(tokens) == 6
+    # The token of a slice does not depend on the array it was cut from
+    for a in (x, x.T, np.asfortranarray(y)):
+        assert check_tokenize(a[::2]) == check_tokenize(a[::2].copy())
+
+
+@pytest.mark.skipif("not np")
+def test_tokenize_numpy_memmap_dtype_shape(tmp_path):
+    fn = str(tmp_path / "data")
+    np.arange(12, dtype="i4").tofile(fn)
+    a = np.memmap(fn, dtype="i4", mode="r", shape=(3, 4))
+    b = np.memmap(fn, dtype="i4", mode="r", shape=(4, 3))
+    c = np.memmap(fn, dtype="f4", mode="r", shape=(3, 4))
+    assert len({check_tokenize(a), check_tokenize(b), check_tokenize(c)}) == 3
+
+
+@pytest.mark.skipif("not np")
+@pytest.mark.parametrize("order", ["C", "F"])
+@pytest.mark.parametrize("memmap", [False, True])
+def test_tokenize_numpy_contiguous_no_copy(tmp_path, monkeypatch, order, memmap):
+    if memmap:
+        x = np.memmap(
+            tmp_path / "data", dtype="i4", mode="w+", shape=(3, 4), order=order
+        )
+    else:
+        x = np.ones((3, 4), dtype="i4", order=order)
+
+    hashed = []
+    monkeypatch.setattr(
+        "dask.tokenize.hash_buffer_hex", lambda b: hashed.append(b) or ""
+    )
+    tokenize(x)
+    assert len(hashed) == 1
+    assert np.shares_memory(hashed[0], x)

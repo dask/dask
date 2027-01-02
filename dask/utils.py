@@ -882,7 +882,9 @@ def ignore_warning(doc, cls, name, extra="", skipblocks=0, inconsistencies=None)
 def unsupported_arguments(doc, args):
     """Mark unsupported arguments with a disclaimer"""
     lines = doc.split("\n")
-    for arg in args:
+    # Deduplicate: ua_args may repeat an argument already detected
+    # from the original signature, which would mark it twice.
+    for arg in dict.fromkeys(args):
         subset = [
             (i, line)
             for i, line in enumerate(lines)
@@ -960,7 +962,12 @@ def _derived_from(
 
 
 def derived_from(
-    original_klass, version=None, ua_args=None, skipblocks=0, inconsistencies=None
+    original_klass,
+    version=None,
+    ua_args=None,
+    skipblocks=0,
+    inconsistencies=None,
+    skip=False,
 ):
     """Decorator to attach original class's docstring to the wrapped method.
 
@@ -984,10 +991,15 @@ def derived_from(
     inconsistencies: list
         List of known inconsistencies with method whose docstrings are being
         copied.
+    skip : bool, optional
+        If True, leave the method's docstring untouched. Useful when the original only
+        exists on newer versions of the base package, e.g. ``skip=not NUMPY_GE_200``.
     """
     ua_args = ua_args or []
 
     def wrapper(method):
+        if skip:
+            return method
         try:
             extra = getattr(method, "__doc__", None) or ""
             method.__doc__ = _derived_from(

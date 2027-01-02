@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import itertools
 import pickle
-import sys
 import warnings
 from numbers import Number
 
@@ -15,6 +14,7 @@ from dask.delayed import delayed
 np = pytest.importorskip("numpy")
 
 import dask.array as da
+from dask._compatibility import WINDOWS
 from dask.array.numpy_compat import NUMPY_GE_200, NUMPY_GE_220, AxisError
 from dask.array.utils import allclose, assert_eq, same_keys
 
@@ -158,6 +158,53 @@ def test_swapaxes():
 
     assert d.swapaxes(0, 1).name == d.swapaxes(0, 1).name
     assert d.swapaxes(0, 1).name != d.swapaxes(1, 0).name
+
+
+@pytest.mark.parametrize("shape,chunks", [((3, 4), (2, 3)), ((2, 3, 4), (1, 2, 2))])
+def test_matrix_transpose(shape, chunks):
+    np_x = np.arange(np.prod(shape)).reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    assert_eq(da.matrix_transpose(x), np.swapaxes(np_x, -1, -2))
+
+
+def test_matrix_transpose_linalg_alias():
+    # Required by Array API
+    assert da.linalg.matrix_transpose is da.matrix_transpose
+
+
+@pytest.mark.parametrize("shape", [(), (4,)])
+def test_matrix_transpose_invalid_ndim(shape):
+    x = da.ones(shape, chunks=2)
+    with pytest.raises(ValueError, match="at least 2-dimensional"):
+        da.matrix_transpose(x)
+
+
+@pytest.mark.parametrize("axis", [0, 1, -1])
+def test_unstack(axis):
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    result = da.unstack(x, axis=axis)
+    assert isinstance(result, tuple)
+    expected = tuple(np.moveaxis(np_x, axis, 0))
+    assert len(result) == len(expected)
+    for r, e in zip(result, expected):
+        assert_eq(r, e)
+
+
+def test_unstack_numpy_input():
+    # NumPy input must return Dask arrays, like the other wrappers
+    result = da.unstack(np.arange(6).reshape(2, 3))
+    assert all(isinstance(part, da.Array) for part in result)
+    assert_eq(result[0], np.array([0, 1, 2]))
+    assert_eq(result[1], np.array([3, 4, 5]))
+
+
+def test_unstack_invalid_inputs():
+    with pytest.raises(ValueError, match="at least 1-dimensional"):
+        da.unstack(da.ones(()))
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(AxisError):
+        da.unstack(x, axis=2)
 
 
 @pytest.mark.parametrize("funcname", ["moveaxis", "rollaxis"])
@@ -344,6 +391,76 @@ def test_matmul(x_shape, y_shape, x_chunks, y_chunks):
             assert_eq(expected, da.matmul(d1, d2))
 
 
+@pytest.mark.parametrize(
+    ("x_shape", "y_shape"),
+    [
+        ((2, 3), (3, 4)),
+        ((2, 1), (1, 4)),
+        ((3,), (3,)),
+        ((3,), (3, 4)),
+        ((2, 3), (3,)),
+        ((2, 2, 3), (2, 3, 2)),
+    ],
+)
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.bool_,
+        np.int8,
+        np.uint8,
+        np.int16,
+        np.uint16,
+        np.int32,
+        np.uint32,
+        np.float32,
+        np.complex64,
+    ],
+)
+def test_matmul_preserves_input_dtype(dtype, x_shape, y_shape):
+    x = np.ones(x_shape, dtype=dtype)
+    y = np.ones(y_shape, dtype=dtype)
+    a = da.from_array(x, chunks=1)
+    b = da.from_array(y, chunks=1)
+    expected = np.matmul(x, y)
+    actual = da.matmul(a, b)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_dtype", "rhs_dtype"),
+    [
+        (np.bool_, np.int8),
+        (np.int8, np.uint8),
+        (np.int16, np.uint8),
+        (np.uint8, np.int16),
+        (np.int8, np.uint16),
+        (np.int32, np.uint8),
+        (np.int16, np.uint16),
+        (np.float32, np.int16),
+        (np.complex64, np.float32),
+    ],
+)
+@pytest.mark.parametrize(
+    ("x_shape", "y_shape"),
+    [
+        ((2, 3), (3, 4)),
+        ((2, 1), (1, 4)),
+        ((3,), (3,)),
+    ],
+)
+def test_matmul_preserves_promoted_dtype(lhs_dtype, rhs_dtype, x_shape, y_shape):
+    # Mixed dtypes whose promotion is narrower than Dask's default sum dtype
+    x = np.ones(x_shape, dtype=lhs_dtype)
+    y = np.ones(y_shape, dtype=rhs_dtype)
+    a = da.from_array(x, chunks=1)
+    b = da.from_array(y, chunks=1)
+    expected = np.matmul(x, y)
+    actual = da.matmul(a, b)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
 def test_tensordot():
     x = np.arange(400).reshape((20, 20))
     a = da.from_array(x, chunks=(5, 4))
@@ -360,6 +477,70 @@ def test_tensordot():
     # Increasing number of chunks warning
     with pytest.warns(da.PerformanceWarning):
         assert not same_keys(da.tensordot(a, b, axes=0), da.tensordot(a, b, axes=1))
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    [
+        np.bool_,
+        np.int8,
+        np.uint8,
+        np.int16,
+        np.uint16,
+        np.int32,
+        np.uint32,
+        np.float32,
+        np.complex64,
+    ],
+)
+# axes=0 exercises the empty reduction path
+# axes=2 exercises multiple contracted axes
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_input_dtype(dtype, axes):
+    x = np.ones((2, 2, 2), dtype=dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    expected = np.tensordot(x, x, axes=axes)
+    actual = da.tensordot(a, a, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_dtype", "rhs_dtype"),
+    [
+        (np.bool_, np.int8),
+        (np.int8, np.uint8),
+        (np.int16, np.uint8),
+        (np.uint8, np.int16),
+        (np.int8, np.uint16),
+        (np.int32, np.uint8),
+        (np.int16, np.uint16),
+        (np.float32, np.int16),
+        (np.complex64, np.float32),
+    ],
+)
+@pytest.mark.parametrize("axes", [0, 1, 2])
+def test_tensordot_preserves_promoted_dtype(lhs_dtype, rhs_dtype, axes):
+    # Mixed dtypes whose promotion is narrower than Dask's default sum dtype
+    x = np.ones((2, 2, 2), dtype=lhs_dtype)
+    y = np.ones((2, 2, 2), dtype=rhs_dtype)
+    a = da.from_array(x, chunks=(1, 1, 1))
+    b = da.from_array(y, chunks=(1, 1, 1))
+    expected = np.tensordot(x, y, axes=axes)
+    actual = da.tensordot(a, b, axes=axes)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
+def test_tensordot_preserves_input_dtype_scalar_result(dtype):
+    # 1-D inputs produce a 0-D result, exercising the scalar reduction path
+    x = np.ones((2,), dtype=dtype)
+    a = da.from_array(x, chunks=1)
+    expected = np.tensordot(x, x, axes=1)
+    actual = da.tensordot(a, a, axes=1)
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
 
 
 @pytest.mark.parametrize(
@@ -491,6 +672,97 @@ def test_apply_along_axis(func1d_name, func1d, specify_output_props, input_shape
         da.apply_along_axis(func1d, axis, d, dtype=output_dtype, shape=output_shape),
         np.apply_along_axis(func1d, axis, a),
     )
+
+
+@pytest.mark.parametrize(
+    "shape, chunks, axis",
+    [
+        ((8,), (2,), 0),
+        ((4, 5), (1, 2), 0),
+        ((4, 5), (1, 2), 1),
+        ((4, 5), (1, 2), -1),
+        ((3, 4, 5), (1, 2, 2), 1),
+        ((3, 4, 5), (1, 2, 2), -2),
+    ],
+)
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort(shape, chunks, axis, descending):
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 10, size=shape)
+    d = da.from_array(x, chunks=chunks)
+
+    expected_sort = np.sort(x, axis=axis)
+    if descending:
+        expected_sort = np.flip(expected_sort, axis=axis)
+
+    result_sort = da.sort(d, axis=axis, descending=descending)
+    assert_eq(result_sort, expected_sort)
+    assert result_sort.chunks[axis] == (shape[axis],)
+
+    result_argsort = da.argsort(d, axis=axis, descending=descending)
+    assert result_argsort.dtype == np.intp
+    assert result_argsort.shape == x.shape
+    assert result_argsort.chunks[axis] == (shape[axis],)
+    sorted_values = np.take_along_axis(x, result_argsort.compute(), axis=axis)
+    np.testing.assert_array_equal(sorted_values, expected_sort)
+
+
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort_stable(descending):
+    x = np.array([1, 1, 0, 2, 2, 0])
+    d = da.from_array(x, chunks=2)
+
+    expected_order = np.array(
+        [3, 4, 0, 1, 2, 5] if descending else [2, 5, 0, 1, 3, 4], dtype=np.intp
+    )
+    assert_eq(da.argsort(d, descending=descending, stable=True), expected_order)
+    expected_values = x[expected_order]
+    assert_eq(da.sort(d, descending=descending, stable=True), expected_values)
+
+
+def test_sort_descending_contiguous():
+    x = np.arange(24).reshape(4, 6)
+    d = da.from_array(x, chunks=(2, 2))
+    result = da.sort(d, axis=1, descending=True)
+
+    expected = np.sort(x, axis=1)[:, ::-1]
+    assert_eq(result, expected)
+
+    for block in da.compute(*result.to_delayed().ravel()):
+        assert block.flags.c_contiguous
+
+
+@pytest.mark.parametrize(
+    "shape, axis",
+    [
+        ((0,), 0),
+        ((0, 3), 0),
+        ((0, 3), 1),
+        ((3, 0), 1),
+        ((2, 0, 4), 1),
+        ((2, 0, 4), -1),
+    ],
+)
+@pytest.mark.parametrize("descending", [False, True])
+def test_sort_argsort_nd(shape, axis, descending):
+    rng = np.random.default_rng(0)
+    x = rng.integers(0, 10, size=shape)
+    d = da.from_array(x, chunks=1)
+
+    result_sort = da.sort(d, axis=axis, descending=descending)
+    assert_eq(result_sort, np.sort(x, axis=axis))
+
+    result_argsort = da.argsort(d, axis=axis, descending=descending)
+    assert result_argsort.dtype == np.intp
+    assert_eq(result_argsort, np.argsort(x, axis=axis))
+
+
+@pytest.mark.parametrize("func", [da.sort, da.argsort])
+@pytest.mark.parametrize("axis", [2, -3])
+def test_sort_invalid_axis(func, axis):
+    d = da.ones((2, 3), chunks=1)
+    with pytest.raises(AxisError):
+        func(d, axis=axis)
 
 
 @pytest.mark.parametrize(
@@ -749,9 +1021,113 @@ def test_searchsorted(a, a_chunks, v, v_chunks, side):
     assert_eq(out, np.searchsorted(a, v, side))
 
 
-def test_searchsorted_sorter_not_implemented():
-    with pytest.raises(NotImplementedError):
-        da.searchsorted(da.asarray([1, 0]), da.asarray([1]), sorter=da.asarray([1, 0]))
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize(
+    "scalar_kind", ["python_int", "python_float", "numpy_scalar", "zero_dim"]
+)
+@pytest.mark.parametrize("value", [-1, 2, 7])
+def test_searchsorted_scalar(side, scalar_kind, value):
+    a = np.array([0, 2, 2, 4, 6], dtype=np.float32)
+    ad = da.from_array(a, chunks=2)
+    if scalar_kind == "python_int":
+        v = value
+        np_v = value
+    elif scalar_kind == "python_float":
+        v = float(value)
+        np_v = float(value)
+    elif scalar_kind == "numpy_scalar":
+        v = np.float32(value)
+        np_v = v
+    else:
+        v = da.from_array(np.array(value, dtype=np.float32), chunks=())
+        np_v = np.float32(value)
+
+    out = da.searchsorted(ad, v, side=side)
+
+    assert isinstance(out, da.Array)
+    assert out.shape == ()
+    assert out.chunks == ()
+    assert_eq(out, np.searchsorted(a, np_v, side=side))
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("as_array", [False, True])
+def test_searchsorted_scalar_dtype(side, as_array):
+    # A Python float is converted to the array's dtype, so it rounds to 1.0
+    # in float32. An explicitly typed float64 array retains higher precision.
+    a = da.from_array(np.array([1.0], dtype=np.float32), chunks=1)
+    value = 1.0 + 2**-26
+    if as_array:
+        v = da.asarray(value, dtype=np.float64)
+    else:
+        v = value
+
+    out = da.searchsorted(a, v, side=side)
+
+    assert out.shape == ()
+    assert out.compute() == (1 if as_array or side == "right" else 0)
+
+
+def test_searchsorted_scalar_uint64_precision():
+    value = 2**63
+    a_np = np.array([value, value + 1], dtype=np.uint64)
+    a = da.from_array(a_np, chunks=1)
+
+    out = da.searchsorted(a, value + 1)
+
+    assert_eq(out, np.searchsorted(a_np, value + 1))
+
+
+def test_searchsorted_scalar_no_compute():
+    a = da.from_array(np.array([0, 2, 2, 4, 6], dtype=np.float32), chunks=2)
+    v = da.from_array(np.array(3.0, dtype=np.float32), chunks=())
+
+    def fail(*args, **kwargs):
+        raise AssertionError("compute() was called during graph construction")
+
+    with dask.config.set(scheduler=fail):
+        out_array = da.searchsorted(a, v)
+        out_scalar = da.searchsorted(a, 3.0, side="right")
+
+    assert out_array.shape == out_scalar.shape == ()
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("sorter_kind", ["numpy", "dask"])
+@pytest.mark.parametrize("scalar_v", [False, True])
+def test_searchsorted_sorter(side, sorter_kind, scalar_v):
+    a_np = np.array([30, -10, 20, 0, 10], dtype=np.int64)
+    sorter_np = np.argsort(a_np)
+    a = da.from_array(a_np, chunks=2)
+    sorter = sorter_np if sorter_kind == "numpy" else da.from_array(sorter_np, chunks=2)
+    if scalar_v:
+        v = 15
+        np_v = 15
+    else:
+        np_v = np.array([-20, 0, 10, 15, 30, 40])
+        v = da.from_array(np_v, chunks=2)
+
+    out = da.searchsorted(a, v, side=side, sorter=sorter)
+
+    assert_eq(out, np.searchsorted(a_np, np_v, side=side, sorter=sorter_np))
+
+
+def test_searchsorted_sorter_performance_warning():
+    a_np = np.arange(10)[::-1]
+    sorter_np = np.argsort(a_np)
+    a = da.from_array(a_np, chunks=1)
+    sorter = da.from_array(sorter_np, chunks=1)
+
+    with pytest.warns(da.PerformanceWarning, match="Increasing number of chunks"):
+        da.searchsorted(a, da.asarray([1]), sorter=sorter)
+
+
+def test_searchsorted_sorter_invalid():
+    a = da.asarray([1, 0], chunks=1)
+    with pytest.raises(ValueError, match="one dimensional"):
+        da.searchsorted(a, da.asarray([1]), sorter=da.asarray([[1, 0]]))
+    with pytest.raises(ValueError, match="same shape"):
+        da.searchsorted(a, da.asarray([1]), sorter=da.asarray([0]))
 
 
 def test_histogram():
@@ -1408,6 +1784,66 @@ def test_unique_rand(seed, shape, chunks):
     assert_eq(r_d[3], r_a[3])
 
 
+@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
+def test_array_api_unique_functions(shape, chunks):
+    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+    expected_values, expected_indices = np.unique(np_x.ravel(), return_index=True)
+    _, expected_inverse, expected_counts = np.unique(
+        np_x.ravel(), return_index=False, return_inverse=True, return_counts=True
+    )
+
+    assert_eq(da.unique_values(x), expected_values)
+
+    counts_res = da.unique_counts(x)
+    assert counts_res._fields == ("values", "counts")
+    assert_eq(counts_res.values, expected_values)
+    assert_eq(counts_res.counts, expected_counts)
+
+    inverse_res = da.unique_inverse(x)
+    assert inverse_res._fields == ("values", "inverse_indices")
+    assert_eq(inverse_res.values, expected_values)
+    assert_eq(inverse_res.inverse_indices, expected_inverse.reshape(shape))
+
+    all_res = da.unique_all(x)
+    assert all_res._fields == ("values", "indices", "inverse_indices", "counts")
+    assert_eq(all_res.values, expected_values)
+    assert_eq(all_res.indices, expected_indices)
+    assert_eq(all_res.inverse_indices, expected_inverse.reshape(shape))
+    assert_eq(all_res.counts, expected_counts)
+
+
+@pytest.mark.skipif(not NUMPY_GE_200, reason="Added in NumPy 2.0")
+@pytest.mark.parametrize("shape,chunks", [((6,), (3,)), ((2, 3), (1, 2))])
+def test_array_api_unique_functions_numpy2(shape, chunks):
+    np_x = np.array([3, 1, 3, 2, 1, 2])[: np.prod(shape)].reshape(shape)
+    x = da.from_array(np_x, chunks=chunks)
+
+    # Ordering is unspecified by the Array API standard and NumPy >= 2.3
+    # no longer sorts the result.
+    assert_eq(da.unique_values(x), np.sort(np.unique_values(np_x)))
+
+    da_counts = da.unique_counts(x)
+    np_counts = np.unique_counts(np_x)
+    assert da_counts._fields == np_counts._fields
+    assert_eq(da_counts.values, np_counts.values)
+    assert_eq(da_counts.counts, np_counts.counts)
+
+    da_inverse = da.unique_inverse(x)
+    np_inverse = np.unique_inverse(np_x)
+    assert da_inverse._fields == np_inverse._fields
+    assert_eq(da_inverse.values, np_inverse.values)
+    assert_eq(da_inverse.inverse_indices, np_inverse.inverse_indices)
+
+    da_all = da.unique_all(x)
+    np_all = np.unique_all(np_x)
+    assert da_all._fields == np_all._fields
+    assert_eq(da_all.values, np_all.values)
+    assert_eq(da_all.indices, np_all.indices)
+    assert_eq(da_all.inverse_indices, np_all.inverse_indices)
+    assert_eq(da_all.counts, np_all.counts)
+
+
 @pytest.mark.parametrize("seed", [23, 796])
 @pytest.mark.parametrize("low, high", [[0, 10]])
 @pytest.mark.parametrize(
@@ -1583,6 +2019,34 @@ def test_expand_dims(axis):
 
         assert_eq(d_e, a_e)
         assert same_keys(d_e, da.expand_dims(d, axis=axis))
+
+
+def test_expand_dims_2d():
+    a = np.arange(6).reshape(2, 3)
+    d = da.from_array(a, chunks=(1, 2))
+
+    # Empty and multi-axis tuples, including negative axes and lists.
+    for axis in [(), (0,), (-1,), (0, 2), (-1, 2), (-2, 3), (0, 1, 2, 3), [0, 2]]:
+        assert_eq(da.expand_dims(d, axis=axis), np.expand_dims(a, axis=axis))
+
+
+@pytest.mark.parametrize(
+    "axis",
+    [
+        (0, 0),
+        [0, 0],
+        (-1, 3),
+        (-4, 0),
+        (1, -3),
+        (0, 0, 1),
+    ],
+)
+def test_expand_dims_duplicate_axis(axis):
+    a = np.arange(6).reshape(2, 3)
+    d = da.from_array(a, chunks=(1, 2))
+
+    with pytest.raises(ValueError, match="duplicate axes not allowed"):
+        da.expand_dims(d, axis=axis)
 
 
 @pytest.mark.parametrize("is_func", [True, False])
@@ -2495,6 +2959,31 @@ def test_result_type():
     assert da.result_type(a, c) == np.float64
 
 
+def test_astype():
+    np_x = np.array([1, 2, 3], dtype=np.int32)
+    x = da.from_array(np_x, chunks=2)
+    y = da.astype(x, np.float64)
+    assert_eq(y, np_x.astype(np.float64))
+    assert y.dtype == np.dtype("float64")
+    assert da.astype(x, np.int32, copy=False).dtype == np.dtype("int32")
+
+    # NumPy input must return a Dask array
+    y_np = da.astype(np_x, np.float64)
+    assert isinstance(y_np, da.Array)
+    assert_eq(y_np, np_x.astype(np.float64))
+
+
+def test_can_cast():
+    x = da.asarray([1, 2, 3], dtype=np.int32, chunks=2)
+
+    assert da.can_cast(x, np.float64)
+    assert not da.can_cast(x, np.int8)
+    assert da.can_cast("int32", np.float64)
+
+    assert not da.can_cast(np.float64, np.int32)
+    assert da.can_cast(np.dtype("int32"), np.int64)
+
+
 def _numpy_and_dask_inputs(input_sigs):
     # einsum label dimensions
     _dimensions = {
@@ -2868,25 +3357,45 @@ def test_tril_triu_non_square_arrays():
 def test_tril_triu_indices(n, k, m, chunks):
     actual = da.tril_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.tril_indices(n=n, k=k, m=m)[0]
-
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
     actual = da.triu_indices(n=n, k=k, m=m, chunks=chunks)[0]
     expected = np.triu_indices(n=n, k=k, m=m)[0]
+    assert_eq(actual, expected, check_dtype=not WINDOWS)
 
-    if sys.platform == "win32":
-        assert_eq(
-            actual.astype(expected.dtype),
-            expected,
-        )
-    else:
-        assert_eq(actual, expected)
+
+@pytest.mark.parametrize("func", ["tril_indices", "triu_indices"])
+@pytest.mark.parametrize(
+    "n, m, chunks",
+    [
+        (4, None, "auto"),
+        (5, 5, 2),
+        (5, 7, (2, 3)),
+        (7, 5, ((3, 3, 1), (5,))),
+        (6, 1, 4),
+        (0, 3, "auto"),
+        (3, 0, "auto"),
+    ],
+)
+@pytest.mark.parametrize("k", [-8, -2, -1, 0, 1, 3, 8])
+def test_tril_triu_indices_known_chunks(func, n, m, chunks, k):
+    actual = getattr(da, func)(n, k=k, m=m, chunks=chunks)
+    expected = getattr(np, func)(n, k=k, m=m)
+    assert len(actual) == len(expected) == 2
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        # Also checks that the size of each computed block matches a.chunks
+        assert_eq(a, e, check_dtype=not WINDOWS)
+
+
+@pytest.mark.parametrize("func", ["tril_indices_from", "triu_indices_from"])
+def test_tril_triu_indices_from_known_chunks(func):
+    x = np.ones((5, 7))
+    actual = getattr(da, func)(da.from_array(x, chunks=(2, 3)), k=1)
+    expected = getattr(np, func)(x, k=1)
+    for a, e in zip(actual, expected):
+        assert a.shape == e.shape
+        assert_eq(a, e, check_dtype=not WINDOWS)
 
 
 def test_pickle_vectorized_routines():
@@ -2902,3 +3411,43 @@ def test_pickle_vectorized_routines():
     assert_eq(c, [[0], [1]], check_dtype=False)
     c2 = pickle.loads(pickle.dumps(c))
     assert_eq(c2, [[0], [1]], check_dtype=False)
+
+
+@pytest.mark.parametrize(
+    "array_api_name,numpy_name",
+    [
+        ("acos", "arccos"),
+        ("acosh", "arccosh"),
+        ("asin", "arcsin"),
+        ("asinh", "arcsinh"),
+        ("atan", "arctan"),
+        ("atan2", "arctan2"),
+        ("atanh", "arctanh"),
+        ("bitwise_invert", "invert"),
+        ("bitwise_left_shift", "left_shift"),
+        ("bitwise_right_shift", "right_shift"),
+        ("pow", "power"),
+        ("concat", "concatenate"),
+    ],
+)
+def test_array_api_namespace_aliases(array_api_name, numpy_name):
+    assert getattr(da, array_api_name) is getattr(da, numpy_name)
+
+
+def test_finfo_iinfo():
+    assert da.finfo is np.finfo
+    assert da.iinfo is np.iinfo
+
+
+@pytest.mark.parametrize("axes", [(2, 0, 1), (-1, -3, -2), [1, 2, 0]])
+def test_permute_dims(axes):
+    np_x = np.arange(24).reshape(2, 3, 4)
+    x = da.from_array(np_x, chunks=(1, 2, 2))
+    assert_eq(da.permute_dims(x, axes), np.transpose(np_x, axes))
+    assert_eq(da.permute_dims(x, axes=axes), np.transpose(np_x, axes))
+
+
+def test_permute_dims_empty_axes():
+    x = da.ones((2, 3), chunks=1)
+    with pytest.raises(ValueError, match="axes don't match array"):
+        da.permute_dims(x, ())

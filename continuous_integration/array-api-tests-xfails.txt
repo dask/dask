@@ -1,0 +1,206 @@
+# Tests known to fail against dask.array (Array API 2025.12, tested directly, not via array_api_compat)
+# Tags: [MINOR]/[MAJOR] = effort to resolve.
+
+# Missing 2025.12 linalg extension functions (cross, det, eigh, eigvalsh, eig, eigvals,
+# matrix_norm, matrix_power, matrix_rank, pinv, slogdet, svdvals, vecdot, vector_norm).
+# [MAJOR] Purely additive; array-api-compat already wraps several of them.
+array_api_tests/test_linalg.py::test_cross
+array_api_tests/test_linalg.py::test_det
+array_api_tests/test_linalg.py::test_eigh
+array_api_tests/test_linalg.py::test_eig
+array_api_tests/test_linalg.py::test_eigvalsh
+array_api_tests/test_linalg.py::test_eigvals
+array_api_tests/test_linalg.py::test_matrix_norm
+array_api_tests/test_linalg.py::test_matrix_power
+array_api_tests/test_linalg.py::test_matrix_rank
+array_api_tests/test_linalg.py::test_pinv
+array_api_tests/test_linalg.py::test_slogdet
+array_api_tests/test_linalg.py::test_svdvals
+array_api_tests/test_linalg.py::test_linalg_vecdot
+array_api_tests/test_linalg.py::test_vecdot
+array_api_tests/test_linalg.py::test_vecdot_conj
+array_api_tests/test_linalg.py::test_vector_norm
+array_api_tests/test_has_names.py::test_has_names[linalg-cross]
+array_api_tests/test_has_names.py::test_has_names[linalg-det]
+array_api_tests/test_has_names.py::test_has_names[linalg-eigh]
+array_api_tests/test_has_names.py::test_has_names[linalg-eigvalsh]
+array_api_tests/test_has_names.py::test_has_names[linalg-matrix_norm]
+array_api_tests/test_has_names.py::test_has_names[linalg-matrix_power]
+array_api_tests/test_has_names.py::test_has_names[linalg-matrix_rank]
+array_api_tests/test_has_names.py::test_has_names[linalg-pinv]
+array_api_tests/test_has_names.py::test_has_names[linalg-slogdet]
+array_api_tests/test_has_names.py::test_has_names[linalg-svdvals]
+array_api_tests/test_has_names.py::test_has_names[linear_algebra-vecdot]
+array_api_tests/test_has_names.py::test_has_names[linalg-vecdot]
+array_api_tests/test_has_names.py::test_has_names[linalg-vector_norm]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.cross]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.det]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.eigh]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.eigvalsh]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.matrix_norm]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.matrix_power]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.matrix_rank]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.pinv]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.slogdet]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.svdvals]
+array_api_tests/test_signatures.py::test_func_signature[vecdot]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.vecdot]
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.vector_norm]
+
+# linalg.cholesky: no upper kwarg, default lower=False returns the upper factor (spec defaults to lower),
+# and stacked inputs are rejected.
+# [MINOR] for the kwarg/polarity, [MAJOR] for batching; flipping the documented
+# lower=False default breaks backwards compatibility.
+array_api_tests/test_linalg.py::test_cholesky
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.cholesky]
+
+# [MINOR] linalg.qr: no mode kwarg, returns plain tuple instead of QRResult;
+# [MAJOR] restricted to 2D tall/skinny chunks.
+array_api_tests/test_linalg.py::test_qr
+array_api_tests/test_signatures.py::test_extension_func_signature[linalg.qr]
+
+# linalg.svd: full_matrices=True unsupported (dask defaults to False), no batched/arbitrary chunks,
+# plain tuple instead of SVDResult.
+# [MAJOR]; flipping the documented full_matrices default breaks backwards compatibility.
+array_api_tests/test_linalg.py::test_svd
+
+# linalg.inv / solve: auto_chunks divides by zero on zero-sized dims during input generation;
+# lu is 2D-only with uniform square chunks and solve_triangular restricts b; inv also promotes
+# float32 to float64 via eye()'s default dtype.
+# [MINOR] auto_chunks/dtype, [MAJOR] batching/chunks.
+array_api_tests/test_linalg.py::test_inv
+array_api_tests/test_linalg.py::test_solve
+
+# [MINOR] matmul lacks eager shape validation for mismatched contraction dimensions.
+array_api_tests/test_linalg.py::test_matmul
+array_api_tests/test_linalg.py::test_linalg_matmul
+
+# [MINOR] tensordot does not normalize negative axes before inserting contracted axes.
+array_api_tests/test_linalg.py::test_tensordot
+array_api_tests/test_linalg.py::test_linalg_tensordot
+
+# [MAJOR] Missing top-level helper
+array_api_tests/test_indexing_functions.py::test_take_along_axis
+array_api_tests/test_has_names.py::test_has_names[indexing-take_along_axis]
+array_api_tests/test_signatures.py::test_func_signature[take_along_axis]
+
+# [MAJOR] No DLPack protocol (from_dlpack, __dlpack__, __dlpack_device__).
+array_api_tests/test_dlpack.py::test_dlpack_device
+array_api_tests/test_dlpack.py::test_dunder_dlpack
+array_api_tests/test_dlpack.py::test_from_dlpack
+array_api_tests/test_has_names.py::test_has_names[creation-from_dlpack]
+array_api_tests/test_has_names.py::test_has_names[array_method-__dlpack__]
+array_api_tests/test_has_names.py::test_has_names[array_method-__dlpack_device__]
+array_api_tests/test_signatures.py::test_func_signature[from_dlpack]
+array_api_tests/test_signatures.py::test_array_method_signature[__dlpack__]
+array_api_tests/test_signatures.py::test_array_method_signature[__dlpack_device__]
+
+# [MAJOR] asarray lacks the spec `copy` keyword
+array_api_tests/test_signatures.py::test_func_signature[asarray]
+
+# [MAJOR] asarray ignores/mis-forwards copy (copy=True must not alias a dask Array)
+array_api_tests/test_creation_functions.py::test_asarray_scalars
+array_api_tests/test_creation_functions.py::test_asarray_arrays
+
+# [MAJOR] eye takes chunks as 2nd positional arg instead of n_cols and breaks on
+# non-square/zero-row chunks. Breaks backwards compatibility.
+array_api_tests/test_creation_functions.py::test_eye
+
+# [MINOR] linspace accumulates floating-point error and misses stop exactly when
+# endpoint=True.
+array_api_tests/test_creation_functions.py::test_linspace
+
+# Upstream numpy issue: np.finfo returns np.float32/np.complex64 fields, not Python float
+array_api_tests/test_data_type_functions.py::test_finfo[float32]
+array_api_tests/test_data_type_functions.py::test_finfo[complex64]
+
+# [MINOR] count_nonzero lacks `keepdims` kwarg
+array_api_tests/test_searching_functions.py::test_count_nonzero
+array_api_tests/test_signatures.py::test_func_signature[count_nonzero]
+
+# [MINOR] reshape lacks `copy` kwarg
+array_api_tests/test_manipulation_functions.py::test_reshape
+array_api_tests/test_signatures.py::test_func_signature[reshape]
+
+# [MINOR] std/var lack `correction` kwarg (alias for integer ddof)
+array_api_tests/test_statistical_functions.py::test_std
+array_api_tests/test_statistical_functions.py::test_var
+array_api_tests/test_signatures.py::test_func_signature[std]
+array_api_tests/test_signatures.py::test_func_signature[var]
+
+# [MINOR] clip is wrap_elemwise(np.clip), which rejects all kwargs (no min/max, no
+# inspectable signature)
+array_api_tests/test_operators_and_elementwise_functions.py::test_clip
+array_api_tests/test_signatures.py::test_func_signature[clip]
+
+# [MAJOR] Data-dependent output shapes: dask uses nan in .shape instead of spec's None.
+# Replacing nan with None would be a major break in backwards compatibility.
+# [MINOR] unique_* lacks equals_nan=False
+array_api_tests/test_searching_functions.py::test_nonzero
+array_api_tests/test_set_functions.py::test_unique_all
+array_api_tests/test_set_functions.py::test_unique_counts
+array_api_tests/test_set_functions.py::test_unique_inverse
+array_api_tests/test_set_functions.py::test_unique_values
+
+# [MINOR] nonzero on a 0-D array returns an unusable graph instead of raising eagerly.
+array_api_tests/test_searching_functions.py::test_nonzero_zerodim_error
+
+# Boolean-mask indexing: invalid mask shapes not validated eagerly, 0-D masks
+# unsupported, and unknown output shape uses nan.
+# [MINOR] / [MAJOR] for the shape issue; see above for nan -> None.
+array_api_tests/test_array_object.py::test_getitem_masking
+
+# [MINOR] setitem edge cases: negative-step index misalignment with integer index and
+# spurious rejection of zero-sized assignments (#11800).
+array_api_tests/test_array_object.py::test_setitem
+
+# [MAJOR] Multiple/ND integer array indexers unsupported
+# (only one 0-D/1-D dask integer indexer).
+array_api_tests/test_array_object.py::test_getitem_arrays_and_ints_1[1]
+array_api_tests/test_array_object.py::test_getitem_arrays_and_ints_1[None]
+array_api_tests/test_array_object.py::test_getitem_arrays_and_ints_2[1]
+array_api_tests/test_array_object.py::test_getitem_arrays_and_ints_2[None]
+
+# [MAJOR] repeat lacks array-valued repeats, axis=None flattening, and
+# empty-concatenate guard.
+array_api_tests/test_manipulation_functions.py::test_repeat
+
+# [MINOR] roll with axis=None on zero-sized arrays hits reshape_rechunk failures;
+# XPASSes at 100 examples.
+array_api_tests/test_manipulation_functions.py::test_roll
+
+# [MAJOR] floor_divide results with infinities
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[floor_divide(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_binary[__floordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i > 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is +infinity and isfinite(x2_i) and x2_i < 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i > 0) -> -infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(x1_i is -infinity and isfinite(x2_i) and x2_i < 0) -> +infinity]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i > 0 and x2_i is -infinity) -> -0]
+array_api_tests/test_special_cases.py::test_iop[__ifloordiv__(isfinite(x1_i) and x1_i < 0 and x2_i is +infinity) -> -0]
+
+# Upstream issue: NumPy's complex expm1 ufunc produces spurious NaNs on non-finite inputs
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is +0) -> +infinity + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is +infinity) -> -1 + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is +infinity) -> infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is -infinity and imag(x_i) is NaN) -> -1 + 0j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is +infinity and imag(x_i) is NaN) -> infinity + NaN j]
+array_api_tests/test_special_cases.py::test_unary[expm1(real(x_i) is NaN and imag(x_i) is +0) -> NaN + 0j]
+
+# Upstream issue: C99/NumPy signed-zero conventions for complex expm1/tanh
+array_api_tests/test_special_cases.py::test_unary[expm1((real(x_i) is +0 or real(x_i) == -0) and imag(x_i) is +0) -> 0 + 0j]
+array_api_tests/test_special_cases.py::test_unary[tanh(real(x_i) is +infinity and isfinite(imag(x_i)) and imag(x_i) > 0) -> 1 + 0j]
+
+# Upstream issue: NumPy complex arccosh(+0+NaN j) loses the pi*j/2 imaginary part
+# (cmath.acosh gets it right)
+array_api_tests/test_special_cases.py::test_unary[acosh(real(x_i) is +0 and imag(x_i) is NaN) -> NaN \xb1 \u03c0j/2]

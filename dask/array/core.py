@@ -9,6 +9,7 @@ import pickle
 import re
 import sys
 import traceback
+import types
 import uuid
 import warnings
 from bisect import bisect
@@ -1523,6 +1524,42 @@ class Array(DaskMethodsMixin):
         return dtype
 
     @property
+    def device(self):
+        """Device on which the array is stored.
+
+        This property returns the ``device`` attribute of the array's meta
+        object, delegating to the underlying array library. If the underlying
+        array library does not expose a ``device`` attribute, an
+        :class:`AttributeError` is raised.
+
+        Returns
+        -------
+        device
+            The device object of the underlying array library.
+
+        Raises
+        ------
+        AttributeError
+            If the underlying array library does not expose a ``device``
+            attribute.
+
+        .. warning::
+
+            Device objects are specific to the wrapped array library. Dask
+            does not validate or normalize them, and their meaning may be
+            unreliable across processes or hosts, or they may be outright
+            unserializable.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.device  # doctest: +SKIP
+        'cpu'
+        """
+        return self._meta.device
+
+    @property
     def _chunks(self):
         """Non-public chunks property. Allows setting a chunk value."""
         return self.__chunks
@@ -1776,6 +1813,47 @@ class Array(DaskMethodsMixin):
 
         return da_func(*args, **kwargs)
 
+    def __array_namespace__(
+        self, /, *, api_version: str | None = None
+    ) -> types.ModuleType:
+        """Return the `Array API <https://data-apis.org/array-api/>`_ namespace for
+        dask.array.
+
+        Parameters
+        ----------
+        api_version : str, optional
+            The Array API specification version, in ``'YYYY.MM'`` format. If ``None``,
+            the namespace for the latest supported version is returned. Only
+            :data:`dask.array.__array_api_version__` is supported.
+
+        Returns
+        -------
+        module
+            The :mod:`dask.array` module.
+
+        Raises
+        ------
+        ValueError
+            If ``api_version`` is unsupported.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> x.__array_namespace__() is da
+        True
+        >>> x.__array_namespace__(api_version="2025.12") is da
+        True
+        """
+        import dask.array as da
+
+        if api_version not in (None, da.__array_api_version__):
+            raise ValueError(
+                f"Unsupported Array API version: {api_version!r}. "
+                f"Supported version is {da.__array_api_version__!r}."
+            )
+        return da
+
     @property
     def _elemwise(self):
         return elemwise
@@ -1851,6 +1929,56 @@ class Array(DaskMethodsMixin):
         from dask.dataframe import from_dask_array
 
         return from_dask_array(self, columns=columns, index=index, meta=meta)
+
+    def to_device(self, device, /, *, stream=None):
+        """Copy the array to the specified device.
+
+        This method applies the underlying array library's ``to_device`` method
+        to every block through :meth:`Array.map_blocks`.
+
+        Parameters
+        ----------
+        device : device
+            The device to copy the array to, as defined by the underlying array
+            library.
+        stream : object, optional
+            Stream to use during the copy, as defined by the underlying array
+            library.
+
+        Returns
+        -------
+        Array
+            An array with the same data and dtype, located on ``device``.
+
+        Raises
+        ------
+        AttributeError
+            If the underlying array library does not implement ``to_device``.
+        TypeError
+            If the underlying array library does not accept ``device`` or
+            ``stream``.
+
+        .. warning::
+
+            The ``device`` and ``stream`` objects are stored in the task graph
+            and sent to workers. Device objects are specific to the wrapped
+            array library and may be unreliable across processes or hosts, or
+            could be outright unserializable.
+
+        See Also
+        --------
+        Array.device : device on which the array resides
+        dask.array.Array.map_blocks : map a function over blocks
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.ones(3, chunks=3)
+        >>> y = x.to_device("cpu")  # doctest: +SKIP
+        """
+        return self.map_blocks(
+            chunk.to_device, device=device, stream=stream, dtype=self.dtype
+        )
 
     def to_backend(self, backend: str | None = None, **kwargs):
         """Move to a new Array backend
@@ -2197,7 +2325,49 @@ class Array(DaskMethodsMixin):
 
     @property
     def T(self):
+        """Shorthand for .transpose()"""
         return self.transpose()
+
+    @property
+    def mT(self):
+        """Transpose of a matrix (or a stack of matrices).
+
+        For an array of shape ``(..., M, N)``, the returned array has shape
+        ``(..., N, M)``, with the last two axes swapped. For a 2D array this
+        is equivalent to ``.T``.
+
+        Returns
+        -------
+        Array
+            Array whose last two axes are transposed.
+
+        Raises
+        ------
+        ValueError
+            If the array has fewer than two dimensions.
+
+        Examples
+        --------
+        >>> import dask.array as da
+        >>> x = da.arange(6, chunks=2).reshape((2, 3))
+        >>> x.mT.shape
+        (3, 2)
+        >>> x.mT.compute()
+        array([[0, 3],
+               [1, 4],
+               [2, 5]])
+        >>> y = da.arange(24, chunks=6).reshape((2, 3, 4))
+        >>> y.mT.shape
+        (2, 4, 3)
+
+        See Also
+        --------
+        dask.array.matrix_transpose : equivalent function
+        dask.array.Array.T : reverse the order of all axes
+        """
+        from dask.array.routines import matrix_transpose
+
+        return matrix_transpose(self)
 
     def transpose(self, *axes):
         """Reverse or permute the axes of an array. Return the modified array.
@@ -2316,18 +2486,22 @@ class Array(DaskMethodsMixin):
                 Dask does not respect the contiguous memory layout of the array,
                 and will ignore the ``order`` keyword argument.
                 The default order is 'C' contiguous.
+        device : device, optional
+            The device on which to place the returned array. Forwarded to the
+            underlying array library, which must support the ``device`` keyword
+            (NumPy >= 2.1). Default is ``None``.
         """
         kwargs.pop("order", None)  # `order` is not respected, so we remove this kwarg
         # Scalars don't take `casting` or `copy` kwargs - as such we only pass
         # them to `map_blocks` if specified by user (different than defaults).
-        extra = set(kwargs) - {"casting", "copy"}
+        extra = set(kwargs) - {"casting", "copy", "device"}
         if extra:
             raise TypeError(
                 f"astype does not take the following keyword arguments: {list(extra)}"
             )
         casting = kwargs.get("casting", "unsafe")
         dtype = np.dtype(dtype)
-        if self.dtype == dtype:
+        if self.dtype == dtype and kwargs.get("device") is None:
             return self
         elif not np.can_cast(self.dtype, dtype, casting=casting):
             raise TypeError(
@@ -4852,7 +5026,14 @@ def _as_dtype(a, dtype):
 
 
 def asarray(
-    a, allow_unknown_chunksizes=False, dtype=None, order=None, *, like=None, **kwargs
+    a,
+    allow_unknown_chunksizes=False,
+    dtype=None,
+    order=None,
+    *,
+    like=None,
+    device=None,
+    **kwargs,
 ):
     """Convert the input to a dask array.
 
@@ -4883,6 +5064,10 @@ def asarray(
         argument. If ``like`` is a Dask array, the chunk type of the
         resulting array will be defined by the chunk type of ``like``.
         Requires NumPy 1.20.0 or higher.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library, which may not support
+        it.
 
     Returns
     -------
@@ -4905,31 +5090,52 @@ def asarray(
         `order` is ignored if `a` is an `Array`, has the attribute ``to_dask_array``,
         or is a list or tuple of `Array`'s.
     """
+    device_kwargs = {} if device is None else {"device": device}
+
+    def maybe_to_device(x):
+        return x if device is None else x.to_device(device)
+
     if like is None:
         if isinstance(a, Array):
-            return _as_dtype(a, dtype)
+            return maybe_to_device(_as_dtype(a, dtype))
         elif hasattr(a, "to_dask_array"):
-            return _as_dtype(a.to_dask_array(), dtype)
+            return maybe_to_device(_as_dtype(a.to_dask_array(), dtype))
         elif type(a).__module__.split(".")[0] == "xarray" and hasattr(a, "data"):
-            return _as_dtype(asarray(a.data, order=order), dtype)
+            return _as_dtype(asarray(a.data, order=order, device=device), dtype)
         elif isinstance(a, (list, tuple)) and any(isinstance(i, Array) for i in a):
-            return _as_dtype(
-                stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
+            return maybe_to_device(
+                _as_dtype(
+                    stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
+                )
             )
-        elif not isinstance(getattr(a, "shape", None), Iterable):
-            a = np.asarray(a, dtype=dtype, order=order)
+        elif not isinstance(getattr(a, "shape", None), Iterable) or (
+            type(a) is np.ndarray and device is not None
+        ):
+            a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
+            a = from_array(a, getitem=getter_inline, **kwargs)
+            return _as_dtype(a, dtype)
+
+        a = from_array(a, getitem=getter_inline, **kwargs)
+        return maybe_to_device(_as_dtype(a, dtype))
     else:
         like_meta = meta_from_array(like)
         if isinstance(a, Array):
             return a.map_blocks(
                 # Pass the dtype parameter to np.asarray, not to map_blocks
-                partial(asarray_safe, like=like_meta, dtype=dtype, order=order)
+                partial(
+                    asarray_safe,
+                    like=like_meta,
+                    dtype=dtype,
+                    order=order,
+                    **device_kwargs,
+                )
             )
         else:
-            a = asarray_safe(a, like=like_meta, dtype=dtype, order=order)
-
-    a = from_array(a, getitem=getter_inline, **kwargs)
-    return _as_dtype(a, dtype)
+            a = asarray_safe(
+                a, like=like_meta, dtype=dtype, order=order, **device_kwargs
+            )
+            a = from_array(a, getitem=getter_inline, **kwargs)
+            return _as_dtype(a, dtype)
 
 
 def asanyarray(a, dtype=None, order=None, *, like=None, inline_array=False):
@@ -5050,9 +5256,12 @@ def is_scalar_for_elemwise(arg):
     )
 
 
+@derived_from(np)
 def broadcast_shapes(*shapes):
     """
     Determines output shape from broadcasting arrays.
+
+    This function differs from np.broadcast_shapes as it needs to handle NaNs.
 
     Parameters
     ----------
