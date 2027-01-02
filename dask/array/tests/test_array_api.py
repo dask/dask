@@ -174,7 +174,7 @@ def test_clip_numpy_compat_kwargs():
     with pytest.raises(TypeError, match="multiple values for argument 'min'"):
         da.clip(x, 0, a_min=1)
     with pytest.raises(TypeError, match="multiple values for argument 'max'"):
-        da.clip(x, 0, 1, amax=2)
+        da.clip(x, 0, 1, a_max=2)
 
 
 def test_array_namespace():
