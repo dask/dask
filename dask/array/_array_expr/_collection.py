@@ -917,19 +917,41 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
     --------
     blockwise
     """
-    if where is not True:
-        # TODO(expr-soon): Need asarray for this
-        where = True
+    if where is True:
+        pass
+    elif where is False or where is None:
+        where = False
+    elif not isinstance(where, Array):
+        where = asarray(where)
 
-    if out is not None:
-        raise NotImplementedError("elemwise does not support out=")
+    if isinstance(out, tuple):
+        if len(out) == 1:
+            out = out[0]
+        elif len(out) > 1:
+            raise NotImplementedError("The out parameter is not fully supported")
+        else:
+            out = None
+    if out is not None and not isinstance(out, Array):
+        raise NotImplementedError(
+            "The out parameter is not fully supported."
+            f" Received type {type(out).__name__}, expected Dask Array"
+        )
 
     args = [np.asarray(a) if isinstance(a, (list, tuple)) else a for a in args]
 
     # TODO(expr-soon): We should probably go through blockwise here
     args = [a if is_scalar_for_elemwise(a) else asanyarray(a) for a in args]
 
-    return new_collection(Elemwise(op, dtype, name, where, *args))
+    result = new_collection(Elemwise(op, dtype, name, where, out, *args))
+    if out is not None:
+        if out.shape != result.shape:
+            raise ValueError(
+                "Mismatched shapes between result and out parameter. "
+                f"out={out.shape}, result={result.shape}"
+            )
+        out._expr = result._expr
+        return out
+    return result
 
 
 def rechunk(
