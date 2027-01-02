@@ -49,6 +49,11 @@ def wrap_func_shape_as_first_arg(func, *args, **kwargs):
     """
     Transform np creation function into blocked version
     """
+    # `device=None` is the default and must not be forwarded to libraries
+    # (e.g. NumPy < 2.0) whose creation functions lack the keyword.
+    if kwargs.get("device") is None:
+        kwargs.pop("device", None)
+
     if "shape" not in kwargs:
         shape, args = args[0], args[1:]
     else:
@@ -216,19 +221,24 @@ if _full.__doc__ is not None:
     )
 
 
-def full(shape, fill_value, *args, **kwargs):
+def full(shape, fill_value, *args, dtype=None, device=None, **kwargs):
     # np.isscalar has somewhat strange behavior:
     # https://docs.scipy.org/doc/numpy/reference/generated/numpy.isscalar.html
     if np.ndim(fill_value) != 0:
         raise ValueError(
             f"fill_value must be scalar. Received {type(fill_value).__name__} instead."
         )
-    if kwargs.get("dtype") is None:
-        if hasattr(fill_value, "dtype"):
-            kwargs["dtype"] = fill_value.dtype
-        else:
-            kwargs["dtype"] = type(fill_value)
-    return _full(*args, shape=shape, fill_value=fill_value, **kwargs)
+    if dtype is None:
+        dtype = fill_value.dtype if hasattr(fill_value, "dtype") else type(fill_value)
+    device_kwargs = {} if device is None else {"device": device}
+    return _full(
+        *args,
+        shape=shape,
+        fill_value=fill_value,
+        dtype=dtype,
+        **device_kwargs,
+        **kwargs,
+    )
 
 
 def full_like(a, fill_value, *args, **kwargs):

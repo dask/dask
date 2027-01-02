@@ -57,7 +57,9 @@ def to_backend(x: Array, backend: str | None = None, **kwargs):
     return backend_entrypoint.to_backend(x, **kwargs)
 
 
-def empty_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
+def empty_like(
+    a, dtype=None, order="C", chunks=None, name=None, shape=None, *, device=None
+):
     """
     Return a new array with the same shape and type as a given array.
 
@@ -79,6 +81,9 @@ def empty_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         keyword arguments.
     shape : int or sequence of ints, optional.
         Overrides the shape of the result.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -103,11 +108,17 @@ def empty_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
 
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
+    device_kwargs = {} if device is None else {"device": device}
+    meta = a._meta
+    if device is not None and hasattr(meta, "to_device"):
+        meta = meta.to_device(device)
 
     # if shape is nan we cannot rely on regular empty function, we use
     # generic map_blocks.
     if np.isnan(shape).any():
-        return a.map_blocks(partial(np.empty_like, dtype=(dtype or a.dtype)))
+        return a.map_blocks(
+            partial(np.empty_like, dtype=(dtype or a.dtype), **device_kwargs)
+        )
 
     return empty(
         shape,
@@ -115,11 +126,14 @@ def empty_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        meta=meta,
+        **device_kwargs,
     )
 
 
-def ones_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
+def ones_like(
+    a, dtype=None, order="C", chunks=None, name=None, shape=None, *, device=None
+):
     """
     Return an array of ones with the same shape and type as a given array.
 
@@ -141,6 +155,9 @@ def ones_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         keyword arguments.
     shape : int or sequence of ints, optional.
         Overrides the shape of the result.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -158,11 +175,17 @@ def ones_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
 
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
+    device_kwargs = {} if device is None else {"device": device}
+    meta = a._meta
+    if device is not None and hasattr(meta, "to_device"):
+        meta = meta.to_device(device)
 
     # if shape is nan we cannot rely on regular ones function, we use
     # generic map_blocks.
     if np.isnan(shape).any():
-        return a.map_blocks(partial(np.ones_like, dtype=(dtype or a.dtype)))
+        return a.map_blocks(
+            partial(np.ones_like, dtype=(dtype or a.dtype), **device_kwargs)
+        )
 
     return ones(
         shape,
@@ -170,11 +193,14 @@ def ones_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        meta=meta,
+        **device_kwargs,
     )
 
 
-def zeros_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
+def zeros_like(
+    a, dtype=None, order="C", chunks=None, name=None, shape=None, *, device=None
+):
     """
     Return an array of zeros with the same shape and type as a given array.
 
@@ -196,6 +222,9 @@ def zeros_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         keyword arguments.
     shape : int or sequence of ints, optional.
         Overrides the shape of the result.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -213,11 +242,17 @@ def zeros_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
 
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
+    device_kwargs = {} if device is None else {"device": device}
+    meta = a._meta
+    if device is not None and hasattr(meta, "to_device"):
+        meta = meta.to_device(device)
 
     # if shape is nan we cannot rely on regular zeros function, we use
     # generic map_blocks.
     if np.isnan(shape).any():
-        return a.map_blocks(partial(np.zeros_like, dtype=(dtype or a.dtype)))
+        return a.map_blocks(
+            partial(np.zeros_like, dtype=(dtype or a.dtype), **device_kwargs)
+        )
 
     return zeros(
         shape,
@@ -225,11 +260,22 @@ def zeros_like(a, dtype=None, order="C", chunks=None, name=None, shape=None):
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        meta=meta,
+        **device_kwargs,
     )
 
 
-def full_like(a, fill_value, order="C", dtype=None, chunks=None, name=None, shape=None):
+def full_like(
+    a,
+    fill_value,
+    order="C",
+    dtype=None,
+    chunks=None,
+    name=None,
+    shape=None,
+    *,
+    device=None,
+):
     """
     Return a full array with the same shape and type as a given array.
 
@@ -253,6 +299,9 @@ def full_like(a, fill_value, order="C", dtype=None, chunks=None, name=None, shap
         keyword arguments.
     shape : int or sequence of ints, optional.
         Overrides the shape of the result.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -272,11 +321,18 @@ def full_like(a, fill_value, order="C", dtype=None, chunks=None, name=None, shap
 
     a = asarray(a, name=False)
     shape, chunks = _get_like_function_shapes_chunks(a, chunks, shape)
+    device_kwargs = {} if device is None else {"device": device}
+    meta = a._meta
+    if device is not None and hasattr(meta, "to_device"):
+        meta = meta.to_device(device)
 
     # if shape is nan we cannot rely on regular full function, we use
     # generic map_blocks.
     if np.isnan(shape).any():
-        return a.map_blocks(partial(np.full_like, dtype=(dtype or a.dtype)), fill_value)
+        return a.map_blocks(
+            partial(np.full_like, dtype=(dtype or a.dtype), **device_kwargs),
+            fill_value,
+        )
 
     return full(
         shape,
@@ -285,7 +341,8 @@ def full_like(a, fill_value, order="C", dtype=None, chunks=None, name=None, shap
         order=order,
         chunks=chunks,
         name=name,
-        meta=a._meta,
+        meta=meta,
+        **device_kwargs,
     )
 
 
@@ -304,7 +361,15 @@ def _get_like_function_shapes_chunks(a, chunks, shape):
 
 
 def linspace(
-    start, stop, num=50, endpoint=True, retstep=False, chunks="auto", dtype=None
+    start,
+    stop,
+    num=50,
+    endpoint=True,
+    retstep=False,
+    chunks="auto",
+    dtype=None,
+    *,
+    device=None,
 ):
     """
     Return `num` evenly spaced values over the closed interval [`start`,
@@ -330,6 +395,9 @@ def linspace(
         fewer samples if `num % blocksize != 0`
     dtype : dtype, optional
         The type of the output array.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -357,7 +425,7 @@ def linspace(
 
     step = float(range_) / div
 
-    name = "linspace-" + tokenize((start, stop, num, endpoint, chunks, dtype))
+    name = "linspace-" + tokenize((start, stop, num, endpoint, chunks, dtype, device))
 
     dsk = {}
     blockstart = start
@@ -367,7 +435,7 @@ def linspace(
         blockstop = blockstart + (bs_space * step)
         task = Task(
             (name, i),
-            partial(chunk.linspace, endpoint=endpoint, dtype=dtype),
+            partial(chunk.linspace, endpoint=endpoint, dtype=dtype, device=device),
             blockstart,
             blockstop,
             bs,
@@ -382,7 +450,17 @@ def linspace(
 
 
 @array_creation_dispatch.register_inplace("numpy")
-def arange(start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=None):
+def arange(
+    start=None,
+    /,
+    stop=None,
+    step=1,
+    *,
+    chunks="auto",
+    like=None,
+    dtype=None,
+    device=None,
+):
     """
     Return evenly spaced values from `start` to `stop` with step size `step`.
 
@@ -413,6 +491,9 @@ def arange(start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=
         Defaults to ``None``.
     like : array type or ``None``
         Array to extract meta from. Defaults to ``None``.
+    device : device, optional
+        The device on which to place the returned array. This argument is
+        passed through to the underlying array library.
 
     Returns
     -------
@@ -432,7 +513,9 @@ def arange(start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=
     # Avoid loss of precision calculating blockstart and blockstop below
     # when start is a very large int (~2**63) and step is a small float
     if start != 0 and not np.isclose(start + step - start, step, atol=0):
-        r = arange(0, stop - start, step, chunks=chunks, dtype=dtype, like=like)
+        r = arange(
+            0, stop - start, step, chunks=chunks, dtype=dtype, like=like, device=device
+        )
         return r + start
 
     num = int(max(np.ceil((stop - start) / step), 0))
@@ -444,7 +527,7 @@ def arange(start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=
 
     chunks = normalize_chunks(chunks, (num,), dtype=dtype)
 
-    name = "arange-" + tokenize((start, stop, step, chunks, dtype))
+    name = "arange-" + tokenize((start, stop, step, chunks, dtype, device))
     dsk = {}
     elem_count = 0
 
@@ -454,7 +537,7 @@ def arange(start=None, /, stop=None, step=1, *, chunks="auto", like=None, dtype=
 
         task = Task(
             (name, i),
-            partial(chunk.arange, like=meta),
+            partial(chunk.arange, like=meta, device=device),
             blockstart,
             blockstop,
             step,
@@ -560,7 +643,7 @@ def indices(dimensions, dtype=int, chunks="auto"):
     return grid
 
 
-def eye(N, chunks="auto", M=None, k=0, dtype=float):
+def eye(N, chunks="auto", M=None, k=0, dtype=float, *, device=None):
     """
     Return a 2-D Array with ones on the diagonal and zeros elsewhere.
 
@@ -584,6 +667,9 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float):
       to a lower diagonal.
     dtype : data-type, optional
       Data-type of the returned array.
+    device : device, optional
+      The device on which to place the returned array. This argument is passed
+      through to the underlying array library.
 
     Returns
     -------
@@ -602,8 +688,10 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float):
     vchunks, hchunks = normalize_chunks(chunks, shape=(N, M), dtype=dtype)
     chunks = vchunks[0]
 
-    token = tokenize(N, chunks, M, k, dtype)
+    token = tokenize(N, chunks, M, k, dtype, device)
     name_eye = f"eye-{token}"
+    eye_func = np.eye if device is None else partial(np.eye, device=device)
+    zeros_func = np.zeros if device is None else partial(np.zeros, device=device)
 
     dsk = {}
     for i, vchunk in enumerate(vchunks):
@@ -612,14 +700,14 @@ def eye(N, chunks="auto", M=None, k=0, dtype=float):
             if (j - i - 1) * chunks <= k <= (j - i + 1) * chunks:
                 t = Task(
                     key,
-                    np.eye,
+                    eye_func,
                     vchunk,
                     hchunk,
                     k - (j - i) * chunks,
                     dtype,
                 )
             else:
-                t = Task(key, np.zeros, (vchunk, hchunk), dtype)
+                t = Task(key, zeros_func, (vchunk, hchunk), dtype)
             dsk[t.key] = t
     return Array(dsk, name_eye, shape=(N, M), chunks=(chunks, chunks), dtype=dtype)
 
