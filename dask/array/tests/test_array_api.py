@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import array
 import inspect
 
 import numpy as np
@@ -564,3 +565,64 @@ def test_device_none_matches_default():
     assert da.zeros(4, device=None).dask == da.zeros(4).dask
     assert da.empty(4, device=None).dask == da.empty(4).dask
     assert da.full(4, 1, device=None).dask == da.full(4, 1).dask
+
+
+@pytest.mark.parametrize("copy", [None, True, False])
+def test_asarray_copy_dask_array(copy):
+    np_x = np.arange(6)
+    x = da.from_array(np_x, chunks=2)
+
+    out = da.asarray(x, copy=copy)
+    x[0] = 42
+
+    expected = np_x.copy()
+    if copy is not True:
+        expected[0] = 42
+    assert_eq(out, expected)
+
+
+def test_asarray_copy_false_dtype():
+    x = da.from_array(np.arange(4), chunks=2)
+
+    with pytest.raises(ValueError, match="Unable to avoid copy when changing dtype"):
+        da.asarray(x, dtype=np.float64, copy=False)
+
+
+def test_asarray_copy_false_device():
+    x = da.from_array(np.arange(4), chunks=2)
+
+    with pytest.raises(ValueError, match="Unable to avoid copy when changing device"):
+        da.asarray(x, device="gpu", copy=False)
+
+
+def test_asarray_copy_numpy():
+    np_x = np.arange(4)
+
+    out = da.asarray(np_x, copy=False)
+    np_x[0] = 42
+    assert_eq(out, np.array([42, 1, 2, 3]))
+
+    np_x = np.arange(4)
+    out = da.asarray(np_x, copy=True)
+    np_x[0] = 42
+    assert_eq(out, np.arange(4))
+
+
+@pytest.mark.parametrize("copy", [None, True, False])
+def test_asarray_copy_buffer(copy):
+    buf = array.array("f", [1.0, 2.0])
+
+    if copy is False:
+        out = da.asarray(buf, copy=copy)
+        buf[0] = 0.0
+        assert_eq(out, np.array([0.0, 2.0], dtype=np.float32))
+    else:
+        out = da.asarray(buf, copy=copy)
+        buf[0] = 0.0
+        assert_eq(out, np.array([1.0, 2.0], dtype=np.float32))
+
+
+@pytest.mark.parametrize("obj", [1, [1, 2]])
+def test_asarray_copy_false_non_buffer(obj):
+    with pytest.raises(ValueError, match="Unable to avoid copy"):
+        da.asarray(obj, copy=False)

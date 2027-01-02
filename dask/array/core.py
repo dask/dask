@@ -3801,6 +3801,33 @@ def from_array(
     >>> x = rng.random((100, 6))
     >>> a = da.from_array(x, chunks=((67, 33), (6,)))
     """
+    return _from_array(
+        x,
+        chunks=chunks,
+        name=name,
+        lock=lock,
+        asarray=asarray,
+        fancy=fancy,
+        getitem=getitem,
+        meta=meta,
+        inline_array=inline_array,
+        _copy=True,
+    )
+
+
+def _from_array(
+    x,
+    chunks="auto",
+    name=None,
+    lock=False,
+    asarray=None,
+    fancy=True,
+    getitem=None,
+    meta=None,
+    inline_array=False,
+    *,
+    _copy=True,
+):
     if isinstance(x, Array):
         raise TypeError(
             "Array is already a dask array. Use 'asarray' or 'rechunk' instead."
@@ -3819,7 +3846,7 @@ def from_array(
     if isinstance(x, (list, tuple, memoryview) + np.ScalarType):
         x = np.array(x)
 
-    if is_arraylike(x) and hasattr(x, "copy"):
+    if _copy and is_arraylike(x) and hasattr(x, "copy"):
         x = x.copy()
 
     if asarray is None:
@@ -5025,6 +5052,45 @@ def _as_dtype(a, dtype):
         return a.astype(dtype)
 
 
+def _np_asarray_no_copy(a, **kwargs):
+    """Call ``np.asarray(a, copy=False, **kwargs)`` on any NumPy version."""
+    if NUMPY_GE_200:
+        return np.asarray(a, copy=False, **kwargs)
+
+    out = np.asarray(a, **kwargs)
+    try:
+        base = np.asarray(memoryview(a))
+    except (TypeError, ValueError):
+        raise ValueError(
+            "Unable to avoid copy while creating an array as requested"
+        ) from None
+    if out.dtype != base.dtype or not np.shares_memory(out, base):
+        raise ValueError("Unable to avoid copy while creating an array as requested")
+    return out
+
+
+def _asarray_dask_array(a, dtype, device, copy):
+    """Handle the ``dtype``, ``device`` and ``copy`` arguments for a dask Array."""
+    if copy is False:
+        if dtype is not None and np.dtype(dtype) != a.dtype:
+            raise ValueError("Unable to avoid copy when changing dtype")
+        if device is not None:
+            try:
+                same_device = a.device == device
+            except AttributeError:
+                same_device = False
+            if not same_device:
+                raise ValueError("Unable to avoid copy when changing device")
+        return a
+
+    out = _as_dtype(a, dtype)
+    if device is not None:
+        out = out.to_device(device)
+    if copy is True:
+        out = out.copy()
+    return out
+
+
 def asarray(
     a,
     allow_unknown_chunksizes=False,
@@ -5033,6 +5099,7 @@ def asarray(
     *,
     like=None,
     device=None,
+    copy=None,
     **kwargs,
 ):
     """Convert the input to a dask array.
@@ -5068,6 +5135,11 @@ def asarray(
         The device on which to place the returned array. This argument is
         passed through to the underlying array library, which may not support
         it.
+    copy : bool, optional
+        If True, a copy of the input is always made. If False, a copy is
+        avoided when possible and a ValueError is raised if a copy would be
+        necessary. If None (default), the input is reused when possible and
+        copied otherwise.
 
     Returns
     -------
@@ -5095,31 +5167,22 @@ def asarray(
     def maybe_to_device(x):
         return x if device is None else x.to_device(device)
 
-    if like is None:
-        if isinstance(a, Array):
-            return maybe_to_device(_as_dtype(a, dtype))
-        elif hasattr(a, "to_dask_array"):
-            return maybe_to_device(_as_dtype(a.to_dask_array(), dtype))
-        elif type(a).__module__.split(".")[0] == "xarray" and hasattr(a, "data"):
-            return _as_dtype(asarray(a.data, order=order, device=device), dtype)
-        elif isinstance(a, (list, tuple)) and any(isinstance(i, Array) for i in a):
-            return maybe_to_device(
-                _as_dtype(
-                    stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes), dtype
-                )
-            )
-        elif not isinstance(getattr(a, "shape", None), Iterable) or (
-            type(a) is np.ndarray and device is not None
-        ):
-            a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
-            a = from_array(a, getitem=getter_inline, **kwargs)
-            return _as_dtype(a, dtype)
-
-        a = from_array(a, getitem=getter_inline, **kwargs)
-        return maybe_to_device(_as_dtype(a, dtype))
-    else:
+    if like is not None:
         like_meta = meta_from_array(like)
         if isinstance(a, Array):
+            if copy is False:
+                if dtype is not None and np.dtype(dtype) != a.dtype:
+                    raise ValueError("Unable to avoid copy when changing dtype")
+                if device is not None:
+                    try:
+                        same_device = a.device == device
+                    except AttributeError:
+                        same_device = False
+                    if not same_device:
+                        raise ValueError("Unable to avoid copy when changing device")
+                copy_kwargs = {"copy": False} if NUMPY_GE_200 else {}
+            else:
+                copy_kwargs = {}
             return a.map_blocks(
                 # Pass the dtype parameter to np.asarray, not to map_blocks
                 partial(
@@ -5128,14 +5191,61 @@ def asarray(
                     dtype=dtype,
                     order=order,
                     **device_kwargs,
+                    **copy_kwargs,
                 )
             )
-        else:
-            a = asarray_safe(
-                a, like=like_meta, dtype=dtype, order=order, **device_kwargs
+        if copy is False:
+            raise ValueError(
+                "Unable to avoid copy when converting a non-dask object to a "
+                "dask array"
             )
-            a = from_array(a, getitem=getter_inline, **kwargs)
-            return _as_dtype(a, dtype)
+        a = asarray_safe(a, like=like_meta, dtype=dtype, order=order, **device_kwargs)
+        a = from_array(a, getitem=getter_inline, **kwargs)
+        return _as_dtype(a, dtype)
+
+    if isinstance(a, Array):
+        return _asarray_dask_array(a, dtype, device, copy)
+    elif hasattr(a, "to_dask_array"):
+        return _asarray_dask_array(a.to_dask_array(), dtype, device, copy)
+    elif type(a).__module__.split(".")[0] == "xarray" and hasattr(a, "data"):
+        return asarray(a.data, dtype=dtype, order=order, device=device, copy=copy)
+    elif isinstance(a, (list, tuple)) and any(isinstance(i, Array) for i in a):
+        if copy is False:
+            raise ValueError(
+                "Unable to avoid copy when converting a sequence of arrays to a "
+                "dask array"
+            )
+        out = stack(a, allow_unknown_chunksizes=allow_unknown_chunksizes)
+        return _asarray_dask_array(out, dtype, device, copy)
+    elif not isinstance(getattr(a, "shape", None), Iterable) or (
+        type(a) is np.ndarray and device is not None
+    ):
+        if copy is False:
+            a = _np_asarray_no_copy(a, dtype=dtype, order=order, **device_kwargs)
+            return _from_array(a, getitem=getter_inline, _copy=False, **kwargs)
+        a = np.asarray(a, dtype=dtype, order=order, **device_kwargs)
+        a = from_array(a, getitem=getter_inline, **kwargs)
+        return _as_dtype(a, dtype)
+
+    if copy is False:
+        if isinstance(a, (list, tuple) + np.ScalarType):
+            raise ValueError("Unable to avoid copy when creating a dask array")
+        if isinstance(a, memoryview):
+            a = _np_asarray_no_copy(a, dtype=dtype, order=order, **device_kwargs)
+            return _from_array(a, getitem=getter_inline, _copy=False, **kwargs)
+        if dtype is not None and np.dtype(dtype) != a.dtype:
+            raise ValueError("Unable to avoid copy when changing dtype")
+        if device is not None:
+            try:
+                same_device = a.device == device
+            except AttributeError:
+                same_device = False
+            if not same_device:
+                raise ValueError("Unable to avoid copy when changing device")
+        return _from_array(a, getitem=getter_inline, _copy=False, **kwargs)
+
+    a = from_array(a, getitem=getter_inline, **kwargs)
+    return maybe_to_device(_as_dtype(a, dtype))
 
 
 def asanyarray(a, dtype=None, order=None, *, like=None, inline_array=False):
