@@ -1764,6 +1764,60 @@ def test_unique_kwargs(return_index, return_inverse, return_counts):
         assert_eq(e_r_d, e_r_a)
 
 
+@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.int64, np.uint16, np.uint64])
+@pytest.mark.parametrize("layout", ["scalar", "empty", "one", "strided", "multiblock"])
+@pytest.mark.parametrize("return_index", [False, True])
+@pytest.mark.parametrize("return_counts", [False, True])
+def test_unique_integer_inverse(dtype, layout, return_index, return_counts):
+    rng = np.random.default_rng(6828)
+    if layout == "scalar":
+        a, chunks = np.array(7, dtype=dtype), ()
+    elif layout == "empty":
+        a, chunks = np.array([], dtype=dtype), (3,)
+    elif layout == "one":
+        a, chunks = np.array([7] * 12, dtype=dtype), (4,)
+    else:
+        a = rng.integers(0, 7, size=(6, 8)).astype(dtype)
+        if layout == "strided":
+            a = a[::-1, ::2]
+        if dtype == np.uint64:
+            a += np.uint64(2**64 - 7)
+        elif np.issubdtype(dtype, np.signedinteger):
+            a -= 3
+        chunks = (2, 3)
+
+    d = da.from_array(a, chunks=chunks)
+    kwargs = {
+        "return_inverse": True,
+        "return_index": return_index,
+        "return_counts": return_counts,
+    }
+    expected = np.unique(a, **kwargs)
+    actual = da.unique(d, **kwargs)
+    with dask.config.set(scheduler="threads", num_workers=2):
+        for result, ref in zip(dask.compute(*actual), expected):
+            np.testing.assert_array_equal(result, ref)
+            assert result.dtype == ref.dtype
+    inverse = actual[1 + int(return_index)]
+    if np.lib.NumpyVersion(np.__version__) >= "2.0.0":
+        assert inverse.shape == a.shape
+    assert inverse.dtype == np.intp
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    ["float64", "complex128", "U2", "object", "datetime64[D]", "timedelta64[D]"],
+)
+def test_unique_inverse_non_integer(dtype):
+    a = np.array([3, 1, 3, 2, 1], dtype=dtype)
+    d = da.from_array(a, chunks=2)
+    expected = np.unique(a, return_inverse=True)
+    actual = da.unique(d, return_inverse=True)
+    for result, ref in zip(dask.compute(*actual), expected):
+        np.testing.assert_array_equal(result, ref)
+        assert result.dtype == ref.dtype
+
+
 @pytest.mark.parametrize("seed", [23, 796])
 @pytest.mark.parametrize(
     "shape, chunks",
