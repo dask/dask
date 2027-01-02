@@ -312,21 +312,6 @@ def clip(
     dtype=None,
     **kwargs,
 ):
-    """Clamp each element of an array to the interval ``[min, max]``.
-
-    Parameters
-    ----------
-    a : dask.array.Array
-        Input array.
-    min : int, float, array-like, optional
-        Lower bound. If ``None``, no lower bound is applied.
-    max : int, float, array-like, optional
-        Upper bound. If ``None``, no upper bound is applied.
-    out : dask.array.Array, optional
-        Output array in which to place the result.
-    dtype : dtype, optional
-        Output dtype. Defaults to the dtype of ``x``.
-    """
     x = a
     if a_min is not None:
         if min is not None:
