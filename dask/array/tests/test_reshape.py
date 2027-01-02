@@ -107,11 +107,32 @@ def test_reshape_copy():
     dask_array = da.from_array(array, chunks=4)
     assert_eq(dask_array.reshape((3, 4), copy=False), array.reshape((3, 4)))
     assert_eq(dask_array.reshape((3, 4), copy=True), array.reshape((3, 4)))
+
+    # copy=True must not take the shape-preserving early return
+    copied = dask_array.reshape(dask_array.shape, copy=True)
+    assert copied.name != dask_array.name
+    assert_eq(copied, array)
+
+    # copy=True on the unknown-size 1D fastpath
+    unknown = da.from_array(array, chunks=4)
+    unknown = unknown[unknown % 2 == 0]
+    assert_eq(unknown.reshape((-1,), copy=True), np.arange(0, 12, 2))
+
     assert_eq(da.asarray(False).reshape((1,), copy=False), np.array([False]))
     assert_eq(da.zeros((0,), chunks=(0,)).reshape((0,), copy=False), np.zeros(0))
 
     with pytest.raises(ValueError, match="Unable to avoid"):
         da.from_array(array.reshape((3, 4)), chunks=(2, 2)).reshape((12,), copy=False)
+
+    # copy=False is only detected when a block cannot be reshaped as a view
+    transposed = da.from_array(array.reshape((3, 4)), chunks=(3, 4)).T
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        transposed.reshape((12,), copy=False).compute()
+
+    # merge_chunks=False forces a rechunk, which is incompatible with copy=False
+    multidim = da.from_array(np.arange(24).reshape((2, 3, 4)), chunks=(2, 3, 2))
+    with pytest.raises(ValueError, match="Unable to avoid"):
+        multidim.reshape((24,), merge_chunks=False, copy=False)
 
 
 @pytest.mark.parametrize(
