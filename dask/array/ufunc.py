@@ -299,17 +299,24 @@ def _clip_bound(bound, dtype):
 
 @derived_from(np)
 def clip(
-    a,
+    x=None,
+    /,
     min=None,
     max=None,
     out=None,
     *,
+    a=None,
     a_min=None,
     a_max=None,
     dtype=None,
     **kwargs,
 ):
-    x = a
+    if a is not None:
+        if x is not None:
+            raise TypeError("clip() got multiple values for argument 'x'")
+        x = a
+    if x is None:
+        raise TypeError("clip() missing 1 required positional argument: 'x'")
     if a_min is not None:
         if min is not None:
             raise TypeError("clip() got multiple values for argument 'min'")
@@ -318,10 +325,6 @@ def clip(
         if max is not None:
             raise TypeError("clip() got multiple values for argument 'max'")
         max = a_max
-    if "x" in kwargs:
-        if x is not None:
-            raise TypeError("clip() got multiple values for argument 'a'")
-        x = kwargs.pop("x")
 
     where = kwargs.pop("where", True)
     if kwargs:
