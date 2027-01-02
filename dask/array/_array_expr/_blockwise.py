@@ -234,6 +234,16 @@ class Elemwise(Blockwise):
     def elemwise_args(self):
         return self.operands[len(self._parameters) :]
 
+    def _lower(self):
+        if self.align_arrays:
+            _, arrays, changed = unify_chunks_expr(*self.args)
+            if changed:
+                if self.where is not True:
+                    operands = (*self.operands[:3], arrays[-1], *arrays[:-1])
+                else:
+                    operands = (*self.operands[:4], *arrays)
+                return type(self)(*operands)
+
     @property
     def out_ind(self):
         shapes = []

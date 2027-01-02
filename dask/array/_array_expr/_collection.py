@@ -24,6 +24,7 @@ from dask.array.core import (
     check_if_handled_given_other,
     finalize,
     getter_inline,
+    is_scalar_for_elemwise,
 )
 from dask.array.dispatch import concatenate_lookup
 from dask.array.utils import meta_from_array
@@ -613,7 +614,6 @@ class Array(DaskMethodsMixin):
 
     def clip(self, min=None, max=None):
         """Return an array whose values are limited to ``[min, max]``.
-        One of max or min must be given.
 
         Refer to :func:`dask.array.clip` for full documentation.
 
@@ -926,7 +926,7 @@ def elemwise(op, *args, out=None, where=True, dtype=None, name=None, **kwargs):
     args = [np.asarray(a) if isinstance(a, (list, tuple)) else a for a in args]
 
     # TODO(expr-soon): We should probably go through blockwise here
-    args = [asanyarray(a) for a in args]
+    args = [a if is_scalar_for_elemwise(a) else asanyarray(a) for a in args]
 
     return new_collection(Elemwise(op, dtype, name, where, *args))
 

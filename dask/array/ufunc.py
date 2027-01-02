@@ -8,6 +8,7 @@ import numpy as np
 
 from dask import core
 from dask.array.core import Array, apply_infer_dtype, asarray, blockwise, elemwise
+from dask.array.numpy_compat import NUMPY_GE_200
 from dask.base import is_dask_collection
 from dask.highlevelgraph import HighLevelGraph
 from dask.tokenize import normalize_token
@@ -273,8 +274,84 @@ sign = ufunc(np.sign)
 absolute = ufunc(np.absolute)
 abs = absolute
 
+
+def _clip_bound(bound, dtype):
+    # Convert compatible Python scalar bounds to x.dtype per Array API scalar
+    # promotion so they do not promote the result (including on NumPy < 2).
+    # Out-of-range or differently typed bounds are left unchanged; their
+    # promotion behavior is unspecified by the Array API.
+    if isinstance(bound, np.ndarray) and bound.ndim == 0:
+        bound = bound[()]
+    if type(bound) is int and np.issubdtype(dtype, np.integer):
+        info = np.iinfo(dtype)
+        if info.min <= bound <= info.max:
+            return np.asarray(bound, dtype=dtype)[()]
+    elif (
+        type(bound) in (int, float)
+        and np.issubdtype(dtype, np.floating)
+        and (
+            (type(bound) is float and not np.isfinite(bound))
+            or abs(bound) <= np.finfo(dtype).max
+        )
+    ):
+        return np.asarray(bound, dtype=dtype)[()]
+    return bound
+
+
+def _clip_min_max(x, min, max):
+    if min is not None:
+        x = np.maximum(x, min)
+    if max is not None:
+        x = np.minimum(x, max)
+    return x
+
+
+@derived_from(np)
+def clip(x, /, min=None, max=None, out=None, *, dtype=None, where=True):
+    if not isinstance(x, Array):
+        # Preserve wrap_elemwise dispatch for dask.dataframe collections and
+        # eager NumPy/pandas behavior for non-dask inputs.
+        dsks = [arg for arg in (x, min, max) if hasattr(arg, "_elemwise")]
+        extra = {}
+        if out is not None:
+            extra["out"] = out
+        if dtype is not None:
+            extra["dtype"] = dtype
+        if where is not True:
+            extra["where"] = where
+        if dsks:
+            return dsks[0]._elemwise(np.clip, x, min, max, **extra)
+        return np.clip(x, min, max, **extra)
+
+    x_dtype = x.dtype
+    if dtype is not None:
+        dtype = np.dtype(dtype)
+    min = _clip_bound(min, x_dtype)
+    max = _clip_bound(max, x_dtype)
+
+    if min is None and max is None:
+        # NumPy < 2 raises in np.clip(x, None, None); np.positive is the
+        # Array API identity operation and matches NumPy 2 behavior.
+        return elemwise(np.positive, x, out=out, where=where, dtype=dtype)
+
+    if (isinstance(min, (float, np.floating)) and np.isnan(min)) or (
+        isinstance(max, (float, np.floating)) and np.isnan(max)
+    ):
+        # NumPy < 2 ignores scalar NaN bounds in np.clip (and warns); the
+        # Array API requires NaN bounds to produce NaN.
+        nan = np.asarray(np.nan, dtype=x_dtype)[()]
+        return elemwise(np.multiply, x, nan, out=out, where=where, dtype=dtype)
+
+    if not NUMPY_GE_200 and any(
+        isinstance(b, Array) and b.ndim == 0 for b in (min, max)
+    ):
+        # NumPy < 2 fast path also ignores NaN in 0-D array bounds; ufuncs propagate it.
+        return elemwise(_clip_min_max, x, min, max, out=out, dtype=dtype)
+
+    return elemwise(np.clip, x, min, max, out=out, where=where, dtype=dtype)
+
+
 # non-ufunc elementwise functions
-clip = wrap_elemwise(np.clip)
 isreal = wrap_elemwise(np.isreal)
 iscomplex = wrap_elemwise(np.iscomplex)
 real = wrap_elemwise(np.real)
